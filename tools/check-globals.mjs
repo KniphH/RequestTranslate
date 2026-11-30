@@ -38,6 +38,7 @@ const DEFAULT_TARGETS = [
   'lib/panel-styles.js',
   'lib/crypto.js',
   'lib/clipboard-read.js',
+  'lib/mdui-helpers.js',
   'frame-bridge.js'
 ];
 
