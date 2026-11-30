@@ -29,6 +29,7 @@ async function loadPopupPack() {
     const got = await chrome.storage.local.get('rt_i18n');
     const p = got && got.rt_i18n;
     packStrings = p && p.strings ? p.strings : null;
+    document.documentElement.lang = packStrings && p.lang ? p.lang : 'zh-CN';
   } catch {
     packStrings = null;
   }

@@ -209,6 +209,7 @@ async function init() {
   const loadPack = i18nApi && i18nApi.loadPack ? i18nApi.loadPack() : Promise.resolve(null);
   const [state0] = await Promise.all([loadState(), loadPack]);
   state = state0;
+  document.documentElement.lang = i18nApi?.currentPack()?.lang || 'zh-CN';
 
   /* HTML 里带 data-i18n / data-i18n-title / data-i18n-ph 的节点在这里统一填。
      只做一次：那些文案是静态的，后续重渲染不会碰它们。 */
@@ -259,7 +260,6 @@ async function init() {
   renderSettings();
   setSaveStatus(T('opt_ui_saved', '已保存'), true);
   const settings = document.querySelector('[data-panel="settings"]');
-  settings.lang = i18nApi?.currentPack()?.lang || document.documentElement.lang;
   bindSettingHelp(document);
   bindSettingsDirectory(settings, key => T(key, ''), settingHelp, key => {
     /* 上游 e86f74e 取消了 pvNeedsRender 的延迟重绘标记，改为切到面板分类时直接重绘，
@@ -2224,9 +2224,9 @@ function renderOcrEditor() {
   els.oName.value = p.name || '';
   els.oName.title = els.oName.value;
   els.oName.placeholder = T('opt_unnamed', '(未命名)');
-  /* note 是内置供应商数据，但它是给人看的一句话 —— 界面切成英文时留着中文很扎眼。
-     所以每条带一个 noteKey，有就走查表（查不到回退 p.note 原文）。 */
-  const noteText = p.noteKey ? T(p.noteKey, p.note || '') : (p.note || '');
+  // 只翻译内置说明，用户自己编辑或导入的备注原样显示。
+  const builtin = OCR_PROVIDERS.find(item => item.id === p.id && item.note === p.note);
+  const noteText = builtin?.noteKey ? T(builtin.noteKey, p.note) : (p.note || '');
   els.oNote.textContent = noteText;
   els.oNote.title = noteText;
   // 主请求 + 后备，和配置栏同一套块（blockHtml 的 ocr 变体）
@@ -3245,7 +3245,7 @@ function renderHistory() {
         `<div class="h-dst">${escapeHtml(h.dst)}</div>` +
         `<div class="h-acts">` +
       `<button type="button" class="ghost h-act" data-act="copy" title="${escapeHtml(T('opt_copy_this_translation', '复制这条译文'))}">${inline(T('opt_copy_translation', '复制译文'))}</button>` +
-        `<button type="button" class="ghost h-act" data-act="redo" title="${escapeHtml(redoHint(h))}">重翻</button>` +
+        `<button type="button" class="ghost h-act" data-act="redo" title="${escapeHtml(redoHint(h))}">${escapeHtml(T('panel_retry', '重新翻译'))}</button>` +
         `</div>` +
         '</div>'
       );
@@ -3831,13 +3831,22 @@ async function bindUiLang() {
 
   /* 当前装了哪种就停在哪。装的是下载来的包时，那个 <option> 还不存在 ——
      先补一个（不联网），否则重载设置页会看到下拉停在「中文（内置）」而界面是英文。 */
-  const cur = api.currentPack && api.currentPack();
+  const cur = api.currentPack();
+  const fromPreviousSource = cur?.lang && cur.source !== api.packSource;
+  const cachedOption = fromPreviousSource ? 'cached:' + cur.lang : '';
+  const selectedLanguage = () => {
+    const installed = api.currentPack();
+    if (!installed?.lang) return '';
+    return installed.source === api.packSource ? installed.lang : cachedOption;
+  };
   if (cur && cur.lang) {
     const o = document.createElement('option');
-    o.value = cur.lang;
+    // 旧包仍可离线使用。语言清单加载后，用户可以重新选中同一语言下载当前包。
+    o.value = selectedLanguage();
     o.textContent = cur.lang;
+    o.hidden = o.disabled = Boolean(fromPreviousSource);
     sel.appendChild(o);
-    sel.value = cur.lang;
+    sel.value = o.value;
   }
 
   /** code → 清单里的文件名（verifyIndex 探的就是它，下载必须用同一个） */
@@ -3854,8 +3863,6 @@ async function bindUiLang() {
       const index = await api.fetchIndex();
       const usable = api.verifyIndex ? await api.verifyIndex(index) : [];
       usable.sort((a, b) => String(a.meta.name || a.code).localeCompare(String(b.meta.name || b.code)));
-      const now = api.currentPack && api.currentPack();
-      const keep = now && now.lang ? now.lang : '';
       for (const item of usable) {
         if ([...sel.options].some((o) => o.value === item.code)) continue;
         const o = document.createElement('option');
@@ -3869,7 +3876,7 @@ async function bindUiLang() {
       /* code → 清单里的文件名：下载时必须和 verifyIndex 探的是同一个字段 */
       for (const k of Object.keys(langFiles)) delete langFiles[k];
       for (const item of usable) langFiles[item.code] = item.meta.file || '';
-      sel.value = keep || '';
+      sel.value = selectedLanguage();
       if (usable.length) {
         say(T('opt_ui_lang_count_pre', '核实到') + ' ' + usable.length + ' ' + T('opt_ui_lang_count_post', '种可用语言，选中即会下载。'), false, true);
       } else {
@@ -3918,8 +3925,9 @@ async function bindUiLang() {
       setTimeout(() => location.reload(), 600);
       return;
     }
-    const now = api.currentPack && api.currentPack();
-    if (now && now.lang === code) {
+    const now = api.currentPack();
+    const sameLanguage = now?.lang === code;
+    if (sameLanguage && now.source === api.packSource) {
       say(T('opt_ui_lang_same', '这就是当前语言。'));
       return;
     }
@@ -3931,21 +3939,19 @@ async function bindUiLang() {
       /* 换了界面语言 → 目标语言的名字**整份重新生成**（kniph 2026-11-13：
          「替换语言相当于给所有 code 修改了一次」，用户之前手改的会被覆盖）。
          下次打开设置页时按新语言包里那套名字填满。 */
-      try {
-        const newPack = api.currentPack && api.currentPack();
-        const packStrings = (newPack && newPack.strings) || {};
-        const tOfPack = (k) => (packStrings[k] || k);
-        state.settings.targetNames = defaultTargetNames(tOfPack);
-        await saveState(state);
-      } catch {
-        /* 重置失败不该挡住切语言本身 */
+      if (!sameLanguage) {
+        try {
+          state.settings.targetNames = defaultTargetNames(key => api.t(key));
+          await saveState(state);
+        } catch {
+          /* 重置失败不该挡住切语言本身 */
+        }
       }
       say(T('opt_ui_lang_ok_pre', '已装好') + ' ' + r.count + ' ' + T('opt_ui_lang_ok_post', '条，正在重载…'));
       setTimeout(() => location.reload(), 600);
     } else {
       /* 失败不动现有包：把选中项退回当前语言，界面保持原样，只报错 */
-      const back = api.currentPack && api.currentPack();
-      sel.value = back && back.lang ? back.lang : '';
+      sel.value = selectedLanguage();
       say(T('opt_ui_lang_fail', '下载失败：') + r.why, true);
     }
   });

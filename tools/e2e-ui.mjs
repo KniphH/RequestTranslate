@@ -6765,6 +6765,84 @@ try {
 
   await opt5.close();
 
+  console.log('\n18. 旧语言包可以原地更新，Options 与 Popup 共用更新后的文案');
+  const localeFiles = ['index.json', 'en.json'];
+  const languagePackRequests = [];
+  const languageRoute = /^https:\/\/raw\.githubusercontent\.com\/.*\/i18n\/(index|en)\.json$/;
+  await ctx.route(languageRoute, route => {
+    const url = route.request().url();
+    languagePackRequests.push(url);
+    const file = localeFiles.find(name => url.endsWith('/' + name));
+    if (!url.startsWith('https://raw.githubusercontent.com/ayyyyano/RequestTranslate/main/')) {
+      return route.fulfill({status: 404});
+    }
+    return route.fulfill({path: path.join(ROOT, 'i18n', file), contentType: 'application/json'});
+  });
+  const savedLanguageFixture = await sw.evaluate(async () => {
+    const {state, rt_i18n} = await chrome.storage.local.get(['state', 'rt_i18n']);
+    const fixture = structuredClone(state);
+    fixture.ocr.disabled = false;
+    fixture.ocr.activeId = 'builtin-siliconflow';
+    fixture.settings.targetNames = {EN: 'Custom English name'};
+    fixture.settings.historyMax = 10;
+    fixture.history = [{src: 'Example', dst: 'Sample', configName: 'Fixture', lang: 'EN', ts: Date.now()}];
+    fixture.configs.find(config => config.id === fixture.activeConfigId).imageRequest = 'curl https://example.test/';
+    await chrome.storage.local.set({state: fixture, rt_i18n: {lang: 'en', strings: {opt_cfg_004: 'Config'}}});
+    return {state, rt_i18n: rt_i18n ?? null};
+  });
+  const localeOptions = await ctx.newPage();
+  const localePopup = await ctx.newPage();
+  try {
+    await localeOptions.goto(`chrome-extension://${extId}/options.html`);
+    const language = localeOptions.locator('#s-ui-lang');
+    await localeOptions.locator('.cfg-item').first().waitFor();
+    check('打开 Options 只用已安装的语言包，不联网', languagePackRequests.length === 0);
+    const namesBefore = await sw.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.targetNames);
+    await language.focus();
+    await language.locator('option[value="en"]').waitFor({state: 'attached', timeout: 5000});
+    await language.selectOption({value: 'en'});
+    await localeOptions.waitForFunction(() =>
+      document.querySelector('#panel-configs .request-heading')?.textContent === 'Requests');
+    check('重新选 English 迁移旧包，配置测试文案同步切换',
+      await localeOptions.locator('#test-text').getAttribute('placeholder') === 'Defaults to Hello, world!' &&
+      languagePackRequests.some(url => url.endsWith('/en.json')));
+    check('图片模板标记使用现有语言包的无障碍名称',
+      await localeOptions.locator('#req-blocks .rb-badge').first().getAttribute('aria-label') === 'Image request template');
+    const namesAfter = await sw.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.targetNames);
+    check('更新当前界面语言包不会重置目标语言显示名称', JSON.stringify(namesAfter) === JSON.stringify(namesBefore));
+
+    await localeOptions.locator('#tab-ocr').click();
+    check('OCR 测试和内置说明使用更新后的语言包',
+      await localeOptions.locator('#o-test-label').textContent() === 'OCR test' &&
+      (await localeOptions.locator('#o-note').textContent()).startsWith('Set apiKey'));
+    await localeOptions.locator('#tab-vars').click();
+    check('变量表单字段使用更新后的语言包',
+      await localeOptions.locator('[data-i18n="opt_ui_var_name"]').textContent() === 'Variable name' &&
+      await localeOptions.locator('[data-i18n="opt_ui_var_value"]').textContent() === 'Variable value');
+    await localeOptions.locator('#tab-settings').click();
+    check('设置搜索和分类概要使用更新后的语言包',
+      await localeOptions.locator('#settings-search').getAttribute('placeholder') === 'Search settings' &&
+      await localeOptions.locator('[data-category="selection"] .settings-entry-copy small').textContent() === 'Trigger, shortcuts');
+    await localeOptions.locator('#settings-categories [data-category="history"]').click();
+    check('翻译记录的重翻按钮也使用语言包',
+      await localeOptions.locator('.history-item [data-act="redo"]').first().textContent() === 'Translate again');
+
+    await localePopup.goto(`chrome-extension://${extId}/popup.html`);
+    await localePopup.waitForFunction(() => document.querySelector('[data-i18n="popup_source"]')?.textContent === 'Source text');
+    check('Popup 读取同一缓存，原文和翻译配置标签同步切换',
+      await localePopup.locator('[data-i18n="popup_config"]').textContent() === 'Translation config' &&
+      await localePopup.locator('html').getAttribute('lang') === 'en');
+  } finally {
+    await localeOptions.close();
+    await localePopup.close();
+    await sw.evaluate(async ({state, rt_i18n}) => {
+      await chrome.storage.local.set({state});
+      if (rt_i18n) await chrome.storage.local.set({rt_i18n});
+      else await chrome.storage.local.remove('rt_i18n');
+    }, savedLanguageFixture);
+    await ctx.unroute(languageRoute);
+  }
+
   /* ------------------------------------------------------------------ */
 
   console.log('\n' + '='.repeat(46));
