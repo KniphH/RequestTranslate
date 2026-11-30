@@ -534,6 +534,7 @@
     "opt_ui_test_text": "Test source text",
     "opt_ui_add_fallback": "Add fallback request",
     "opt_ui_config_name": "Configuration name",
+    "opt_ui_rename": "Edit name",
     "opt_ui_invalid_var": "Use letters, digits, underscores, periods, and hyphens for variable names.",
     "opt_ui_var_name": "Variable name",
     "opt_ui_var_value": "Variable value",

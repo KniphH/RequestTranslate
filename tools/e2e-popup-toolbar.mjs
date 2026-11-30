@@ -138,7 +138,7 @@ try {
     assert.equal(r['#sel'].y, r['#lang'].y);
     assert(Math.abs((r['#lang'].y + r['#lang'].height / 2) - (r['#link-options'].y + r['#link-options'].height / 2)) <= 2);
     assert(r['#lang'].right < r['#link-options'].x);
-    assert.equal(r['#link-options'].width, 38);
+    assert.equal(r['#link-options'].width, 40);
     for (const selector of ['#lang','#txt','#btn-go','#link-options']) assert(r[selector].right < r['.popup'].right);
     if (state === 'success') assert(geometry.translationHeight <= 150 && geometry.translationScroll > geometry.translationHeight);
     measurements[state] = geometry;

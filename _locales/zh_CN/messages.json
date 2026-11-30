@@ -2740,5 +2740,9 @@
   "opt_lang_map_bad_code": {
     "message": "语言代码只能用字母开头，由字母、数字、- 或 _ 组成。",
     "description": "语言代码表"
+  },
+  "opt_ui_rename": {
+    "message": "编辑名称",
+    "description": "详情页标题旁的编辑图标提示"
   }
 }

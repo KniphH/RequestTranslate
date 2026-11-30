@@ -2070,7 +2070,7 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   check('块头 cursor: pointer + 文字不可选（拖选文字会顺手把块折了）',
     /\.rb-head \{[\s\S]{0,260}cursor: pointer;[\s\S]{0,80}user-select: none;/.test(css));
   check('折叠图标使用统一 SVG，沿用请求启闭行为',
-    opt.includes('uiIcon("chevron")') && /\.rb-mini, \.rb-fold \{[^}]*width: 28px/.test(css) &&
+    opt.includes('uiIcon("chevron")') && /\.rb-mini, \.rb-fold \{[^}]*width: (?:28|32)px/.test(css) &&
     opt.includes('mdui-button-icon variant="standard" class="rb-fold"'));
   check('往框里插标签前先把模板那层折块摊开（收起时 selectionStart 恒为 0）',
     /textarea\.closest\('details\.tpl-fold'\)[\s\S]{0,80}fold\.open = true/.test(opt));
@@ -2123,8 +2123,8 @@ section('15f. 设置页的「图片配置」那条线也认后备');
     /function moveOcrProvider\(id, to\)/.test(opt) &&
       /bindSortDrag\(els\.ocrList, moveOcrProvider\)/.test(opt) &&
       /onMove: moveOcrProvider/.test(opt));
-  check('桌面顺序控件尺寸固定并使用竖排',
-    /\.cfg-mv \.cfg-mv-btn\{[^}]*width:2[46]px/.test(css) && /\.cfg-mv\{display:grid/.test(css));
+  check('桌面顺序控件尺寸固定并使用横向排列',
+    /\.cfg-mv \.cfg-mv-btn\{[^}]*width:2[46]px/.test(css) && /\.cfg-mv\{display:(?:flex|grid)/.test(css));
   /* 三处共用一套行 ⇒ CSS 里**不许再按 id 给某一处开特例**。以前那两条补丁
      （OCR 列表没有 .cfg-row 时的宽度 / 间距）统一之后一条是死的、另一条给条目加了 3px
      下外边距 —— 行高因此比另外两处高 3px（63 vs 60），肉眼就是「三个列表不一样高」。 */

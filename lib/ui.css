@@ -73,13 +73,19 @@ mdui-button-icon.danger {
   color: rgb(var(--mdui-color-error));
   --mdui-comp-ripple-state-layer-color: var(--mdui-color-error);
 }
+mdui-fab:not([extended])::part(button) { width: 100%; padding: 0; }
+mdui-fab:not([extended])::part(label) { display: none; }
 mdui-fab[size=small] svg.icon { width: 20px; height: 20px; }
+mdui-fab[size=normal] svg.icon { width: 24px; height: 24px; }
+mdui-top-app-bar { display: flex; font-family: var(--body); }
+mdui-top-app-bar-title { font-family: var(--body); }
 
-/* Native M3 Outlined Text Field (comfortable 48px single-line height with genuine floating label) */
+/* Native M3 Outlined Text Field & Select (exact 48px single-line height with floating label) */
 mdui-text-field { display: block; width: 100%; min-width: 0; font-family: var(--body); }
-mdui-text-field::part(container) { height: auto; }
+:where(mdui-text-field:not([rows]):not([type=number]))::part(container) { height: 48px; min-height: 48px; }
+mdui-text-field[rows]::part(container) { height: auto; }
 mdui-text-field:not([rows])::part(input) {
-  padding-block: 12px; font-size: 14px; line-height: 22px; font-family: var(--body);
+  padding-block: 11px; font-size: 14px; line-height: 22px; font-family: var(--body);
 }
 mdui-text-field[rows]::part(input) {
   font-size: 14px; line-height: 1.55; font-family: var(--body); resize: vertical;
@@ -94,8 +100,9 @@ mdui-text-field [slot=clear-button] svg.icon, mdui-text-field [slot=toggle-passw
 
 /* Native M3 Outlined Select */
 mdui-select { display: block; width: 100%; min-width: 0; font-family: var(--body); }
+:where(mdui-select)::part(text-field__container) { height: 48px; min-height: 48px; }
 mdui-select::part(text-field__input) {
-  padding-block: 12px; font-size: 14px; line-height: 22px; font-family: var(--body);
+  padding-block: 11px; font-size: 14px; line-height: 22px; font-family: var(--body);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 mdui-select::part(text-field__label) { font-size: 14px; }
@@ -111,6 +118,16 @@ mdui-menu {
   scrollbar-width: thin; scrollbar-color: var(--m3-outline) var(--m3-surface-container-high);
 }
 mdui-menu-item { font-family: var(--body); }
+
+/* Compact M3 Switch (44x26 visual track, keeping 40px accessible touch target & centered thumb/ripple) */
+mdui-switch { height: 40px; vertical-align: middle; }
+mdui-switch::part(track) { width: 44px; height: 26px; }
+mdui-switch::part(thumb) { left: 4px; }
+mdui-switch[pressed]::part(thumb) { width: 22px; height: 22px; left: 1px; }
+mdui-switch[checked]::part(thumb) { width: 22px; height: 22px; left: 20px; }
+mdui-switch[pressed][checked]::part(thumb) { width: 24px; height: 24px; left: 19px; }
+mdui-switch::part(checked-icon),
+mdui-switch::part(unchecked-icon) { font-size: 14px; }
 
 /* Native M3 full-pill Segmented Button Group */
 mdui-segmented-button-group { font-family: var(--body); }
@@ -138,10 +155,10 @@ mdui-dialog::part(headline) { font-size: 20px; font-weight: 660; line-height: 1.
 mdui-dialog::part(body) { color: var(--text); font-size: 14px; }
 mdui-dialog::part(action) { gap: 8px; }
 
-/* Retained accessible native file picker */
+/* Retained accessible native file picker (matched to 48px Outlined field height) */
 .file-picker {
   position: relative; display: flex; align-items: center; gap: 4px; min-width: 0;
-  height: 44px; padding-inline: 8px; border: 1px solid var(--strong); border-radius: 8px;
+  height: 48px; padding-inline: 10px 8px; border: 1px solid var(--strong); border-radius: 8px;
   background: var(--surface); color: var(--ink);
 }
 .file-picker:hover, .file-picker:focus-within { border-color: var(--ink); }

@@ -80,6 +80,158 @@ try {
   const initialStatus = await opt.locator('#save-status').textContent();
   assert(initialStatus.includes('已保存'), `Expected saved status on load, got: ${initialStatus}`);
 
+  // 2d. Phase 03: Desktop mdui-top-app-bar, full-row horizontal sort, compact Switch, and title edit discoverability
+  const appBarCheck = await opt.evaluate(() => {
+    const bar = document.getElementById('desktop-top-bar');
+    const tabs = document.getElementById('desktop-tabs');
+    const ind = tabs.shadowRoot.querySelector('.indicator').getBoundingClientRect();
+    const br = bar.getBoundingClientRect();
+    return {
+      tag: bar.tagName,
+      bodyPadTop: getComputedStyle(document.body).paddingTop,
+      borderBottom: getComputedStyle(bar).borderBottomWidth,
+      widthMatch: Math.abs(br.width - document.documentElement.clientWidth) <= 1,
+      indicatorAboveDivider: ind.bottom <= br.bottom - 0.5
+    };
+  });
+  assert.deepEqual(appBarCheck, {
+    tag: 'MDUI-TOP-APP-BAR',
+    bodyPadTop: '0px',
+    borderBottom: '1px',
+    widthMatch: true,
+    indicatorAboveDivider: true
+  });
+
+  // Title edit discoverability: Configs (#btn-cfg-rename -> #f-name -> Enter -> blur -> saved)
+  await opt.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
+  const origCfgName = await opt.locator('#f-name').inputValue();
+  const statusXBefore = await opt.locator('#save-status').evaluate(el => el.getBoundingClientRect().left);
+  await opt.locator('#btn-cfg-rename').click();
+  assert.equal(await opt.evaluate(() => document.activeElement?.id), 'f-name', 'Clicking #btn-cfg-rename must focus #f-name');
+  const statusXFocused = await opt.locator('#save-status').evaluate(el => el.getBoundingClientRect().left);
+  assert(Math.abs(statusXFocused - statusXBefore) <= 1, 'Focusing title must not shift #save-status');
+  await opt.locator('#f-name').fill(origCfgName + ' X');
+  await opt.keyboard.press('Enter');
+  assert.equal(await opt.evaluate(() => document.activeElement?.id !== 'f-name'), true, 'Pressing Enter must finish title editing');
+  assert(await opt.locator('#cfg-list .cfg-row.current .name').textContent() === origCfgName + ' X');
+  // Restore original name
+  await opt.locator('#f-name').fill(origCfgName);
+
+  // Alignments: #test-text vs #btn-test and .rb-mode vs .rb-path (both 48px)
+  const testAlign = await opt.evaluate(() => {
+    const tf = document.getElementById('test-text').shadowRoot.querySelector('[part="container"]').getBoundingClientRect();
+    const btn = document.getElementById('btn-test').getBoundingClientRect();
+    return { tfH: Math.round(tf.height), btnH: Math.round(btn.height), sameCenter: Math.abs((tf.top + tf.height / 2) - (btn.top + btn.height / 2)) <= 1 };
+  });
+  assert.deepEqual(testAlign, { tfH: 48, btnH: 48, sameCenter: true });
+
+  // OCR tab: compact Switch (44x26 track), 48px file-picker vs #btn-ocr-test, and #btn-ocr-rename visibility in imgcfg mode
+  await opt.locator('[data-tab="ocr"]').click();
+  const ocrPhase03 = await opt.evaluate(() => {
+    const sw = document.getElementById('o-disabled');
+    const tr = sw.shadowRoot.querySelector('[part="track"]').getBoundingClientRect();
+    const fp = document.querySelector('#panel-ocr .file-picker').getBoundingClientRect();
+    const btn = document.getElementById('btn-ocr-test').getBoundingClientRect();
+    return {
+      trackW: Math.round(tr.width), trackH: Math.round(tr.height),
+      fpH: Math.round(fp.height), btnH: Math.round(btn.height),
+      renameVisible: !document.getElementById('btn-ocr-rename').hidden && getComputedStyle(document.getElementById('btn-ocr-rename')).display !== 'none'
+    };
+  });
+  assert.deepEqual(ocrPhase03, { trackW: 44, trackH: 26, fpH: 48, btnH: 48, renameVisible: true });
+  await opt.locator('#o-disabled').click();
+  assert.equal(await opt.locator('#btn-ocr-rename').isVisible(), false, '.is-imgcfg must hide #btn-ocr-rename');
+  await opt.locator('#o-disabled').click();
+
+  // Vars tab: clicking #btn-var-rename focuses #var-name
+  await opt.locator('[data-tab="vars"]').click();
+  if (await opt.locator('#vars-body .cfg-row').count() === 0) {
+    await opt.locator('#btn-add-var').click();
+  } else {
+    await opt.locator('#vars-body .cfg-item').first().click();
+  }
+  await opt.locator('#btn-var-rename').click();
+  assert.equal(await opt.evaluate(() => document.activeElement?.id), 'var-name', 'Clicking #btn-var-rename must focus #var-name');
+
+  // Desktop FAB alignment & full-row state feedback across Configs, OCR, and Vars
+  const desktopFabAlign = await opt.evaluate(() => {
+    const out = {};
+    for (const [tab, sel, fabId, rowSel] of [
+      ['configs', '#panel-configs .list-title', 'btn-new', '#cfg-list .cfg-row'],
+      ['ocr', '#panel-ocr .list-title', 'btn-ocr-new', '#ocr-list .cfg-row'],
+      ['vars', '#panel-vars .list-title', 'btn-add-var', '#vars-body .cfg-row']
+    ]) {
+      document.querySelector(`[data-tab="${tab}"]`).click();
+      const bar = document.querySelector(sel);
+      const h2 = bar.querySelector('h2').getBoundingClientRect();
+      const fab = document.getElementById(fabId);
+      const fr = fab.getBoundingClientRect();
+      const br = fab.shadowRoot.querySelector('[part="button"]').getBoundingClientRect();
+      const svg = fab.querySelector('svg').getBoundingClientRect();
+      const row = document.querySelector(rowSel).getBoundingClientRect();
+      out[tab] = {
+        size: fab.getAttribute('size'),
+        rightAligned: Math.abs(fr.right - row.right) <= 0.5,
+        shadowAligned: Math.abs(br.right - fr.right) <= 0.5 && Math.abs(br.width - fr.width) <= 0.5,
+        iconCentered: Math.abs(((svg.left + svg.right) / 2) - ((fr.left + fr.right) / 2)) <= 0.5,
+        vertCentered: Math.abs(((h2.top + h2.bottom) / 2) - ((fr.top + fr.bottom) / 2)) <= 1
+      };
+    }
+    return out;
+  });
+  for (const tab of ['configs', 'ocr', 'vars']) {
+    assert.deepEqual(desktopFabAlign[tab], {
+      size: 'small',
+      rightAligned: true,
+      shadowAligned: true,
+      iconCentered: true,
+      vertCentered: true
+    }, `Desktop FAB alignment failed on ${tab}: ${JSON.stringify(desktopFabAlign[tab])}`);
+  }
+
+  await opt.locator('[data-tab="configs"]').click();
+  await opt.waitForFunction(() => (document.getElementById('save-status')?.textContent || '').includes('已保存'), null, { timeout: 3000 });
+
+  // Full-row .cfg-row hover/press Ripple vs .cfg-mv-btn isolation
+  const unselectedRow = opt.locator('#cfg-list .cfg-row:not(.current)').first();
+  const unselectedItemBox = await unselectedRow.locator('.cfg-item').boundingBox();
+  await opt.mouse.move(unselectedItemBox.x + unselectedItemBox.width / 2, unselectedItemBox.y + unselectedItemBox.height / 2);
+  await opt.mouse.down();
+  const rowRippleCheck = await unselectedRow.evaluate(row => {
+    const rip = row.querySelector('.cfg-row-ripple');
+    const item = row.querySelector('.cfg-item');
+    return {
+      hasHover: row.classList.contains('is-hover'),
+      hasPressed: row.classList.contains('is-pressed'),
+      ripHover: Boolean(rip.shadowRoot?.querySelector('.hover')),
+      waveCount: rip.shadowRoot?.querySelectorAll('.wave').length || 0,
+      itemWaveCount: item.shadowRoot?.querySelector('mdui-ripple')?.shadowRoot?.querySelectorAll('.wave').length || 0
+    };
+  });
+  await opt.mouse.up();
+  assert.deepEqual(rowRippleCheck, {
+    hasHover: true,
+    hasPressed: true,
+    ripHover: true,
+    waveCount: 1,
+    itemWaveCount: 0
+  });
+  // Verify .cfg-mv-btn keeps row press/ripple isolated when pressed (use disabled button or check non-trigger)
+  const mvBtnBox = await unselectedRow.locator('.cfg-mv-btn').nth(1).boundingBox();
+  await opt.mouse.move(mvBtnBox.x + mvBtnBox.width / 2, mvBtnBox.y + mvBtnBox.height / 2);
+  await opt.mouse.down();
+  const mvIsolation = await unselectedRow.evaluate(row => {
+    const rip = row.querySelector('.cfg-row-ripple');
+    return {
+      hasPressed: row.classList.contains('is-pressed'),
+      waveCount: rip.shadowRoot?.querySelectorAll('.wave').length || 0
+    };
+  });
+  await opt.mouse.up();
+  assert.deepEqual(mvIsolation, { hasPressed: false, waveCount: 0 });
+  await opt.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
+  await opt.waitForFunction(() => (document.getElementById('save-status')?.textContent || '').includes('已保存'), null, { timeout: 3000 });
+
   // 2b. Desktop mdui-tabs primary indicator, inline layout & keyboard Arrow navigation
   const desktopTabsInfo = await opt.evaluate(() => {
     const tabs = document.getElementById('desktop-tabs');
@@ -241,13 +393,26 @@ try {
     }
   }
 
-  // 8b. Mobile 390px floating mdui-navigation-bar: single fixed layer, shared state & scroll-to-bottom non-occlusion
+  // 8b. Mobile 390px floating mdui-navigation-bar: single fixed layer, zero ripple offset, sticky Top App Bars & scroll-to-bottom non-occlusion
   await opt.setViewportSize({ width: 390, height: 700 });
   await opt.locator('[data-tab="configs"]').click();
+  // Press on an inactive item to verify live Ripple & indicator alignment on hover/press
+  const ocrItemBox = await opt.locator('#mobile-nav mdui-navigation-bar-item[value="ocr"]').boundingBox();
+  await opt.mouse.move(ocrItemBox.x + ocrItemBox.width / 2, ocrItemBox.y + ocrItemBox.height / 2);
+  await opt.mouse.down();
   const mobileNavCheck = await opt.evaluate(() => {
     const shell = document.getElementById('mobile-nav-shell');
     const nav = document.getElementById('mobile-nav');
     const items = [...nav.querySelectorAll('mdui-navigation-bar-item')];
+    const rippleAligned = items.every(item => {
+      const ind = item.shadowRoot.querySelector('[part="indicator"]').getBoundingClientRect();
+      const rip = item.shadowRoot.querySelector('mdui-ripple').getBoundingClientRect();
+      return Math.abs((rip.top + rip.height / 2) - (ind.top + ind.height / 2)) <= 0.5 && Math.abs(rip.width - 64) <= 1;
+    });
+    const listAppBar = document.querySelector('#panel-configs [data-mobile-app-bar]');
+    const curRow = document.querySelector('#cfg-list .cfg-row.current');
+    const gripRect = curRow.querySelector('.cfg-grip').getBoundingClientRect();
+    const rowRect = curRow.getBoundingClientRect();
     window.scrollTo(0, document.documentElement.scrollHeight);
     const lastRow = [...document.querySelectorAll('#cfg-list .cfg-row')].at(-1);
     const shellRect = shell.getBoundingClientRect();
@@ -255,38 +420,102 @@ try {
     return {
       shellTag: shell.tagName,
       navTag: nav.tagName,
+      appBarTag: listAppBar.tagName,
       labelVisibility: nav.getAttribute('label-visibility'),
       itemCount: items.length,
       shellPos: getComputedStyle(shell).position,
       navPos: getComputedStyle(nav).position,
       bodyPadBottom: getComputedStyle(document.body).paddingBottom,
+      rippleAligned,
+      gripInsideFullRowSelection: getComputedStyle(curRow).backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+        gripRect.left >= rowRect.left && gripRect.right <= rowRect.right,
       listLastUncovered: lastRect.bottom <= shellRect.top + 1
     };
   });
+  await opt.mouse.up();
   assert.deepEqual(mobileNavCheck, {
     shellTag: 'MDUI-CARD',
     navTag: 'MDUI-NAVIGATION-BAR',
+    appBarTag: 'MDUI-TOP-APP-BAR',
     labelVisibility: 'labeled',
     itemCount: 4,
     shellPos: 'fixed',
     navPos: 'relative',
     bodyPadBottom: '0px',
+    rippleAligned: true,
+    gripInsideFullRowSelection: true,
     listLastUncovered: true
   });
-  // Verify detail page bottom element also scrolls completely clear of floating nav
+
+  // Mobile bottom-right floating normal FAB across list tabs (configs/ocr/vars), hidden on settings & detail
+  const mobileFabCheck = await opt.evaluate(() => {
+    const shell = document.getElementById('mobile-nav-shell');
+    const shellRect = shell.getBoundingClientRect();
+    const out = {};
+    for (const [tab, fabId, lastSel] of [
+      ['configs', 'btn-new', '#cfg-list .cfg-row'],
+      ['ocr', 'btn-ocr-new', '#ocr-list .cfg-row'],
+      ['vars', 'btn-add-var', '#builtin-body .builtin-row']
+    ]) {
+      document.querySelector(`[data-tab="${tab}"]`).click();
+      const panel = document.getElementById(`panel-${tab}`);
+      const appBar = panel.querySelector('.list [data-mobile-app-bar]');
+      const fab = document.getElementById(fabId);
+      const fr = fab.getBoundingClientRect();
+      const br = fab.shadowRoot.querySelector('[part="button"]').getBoundingClientRect();
+      const svg = fab.querySelector('svg').getBoundingClientRect();
+      const gapAboveNav = Math.round(shellRect.top - fr.bottom);
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const lastRect = [...document.querySelectorAll(lastSel)].at(-1).getBoundingClientRect();
+      const frAfterScroll = fab.getBoundingClientRect();
+      out[tab] = {
+        size: fab.getAttribute('size'),
+        inAppBar: appBar.contains(fab),
+        rightAligned: Math.abs(fr.right - shellRect.right) <= 1,
+        shadowAligned: Math.abs(br.right - fr.right) <= 0.5 && Math.abs(br.width - fr.width) <= 0.5,
+        iconCentered: Math.abs(((svg.left + svg.right) / 2) - ((fr.left + fr.right) / 2)) <= 0.5,
+        gapOk: gapAboveNav >= 12 && gapAboveNav <= 16,
+        stableOnScroll: Math.abs(frAfterScroll.top - fr.top) <= 0.5,
+        lastClearOfFab: lastRect.bottom <= fr.top + 1
+      };
+    }
+    document.querySelector('[data-tab="settings"]').click();
+    const visibleFabsOnSettings = ['btn-new', 'btn-ocr-new', 'btn-add-var']
+      .filter(id => document.getElementById(id).getBoundingClientRect().width > 0);
+    window.scrollTo(0, 0);
+    return { ...out, visibleFabsOnSettings };
+  });
+  for (const tab of ['configs', 'ocr', 'vars']) {
+    assert.deepEqual(mobileFabCheck[tab], {
+      size: 'normal',
+      inAppBar: false,
+      rightAligned: true,
+      shadowAligned: true,
+      iconCentered: true,
+      gapOk: true,
+      stableOnScroll: true,
+      lastClearOfFab: true
+    }, `Mobile bottom-right FAB failed on ${tab}: ${JSON.stringify(mobileFabCheck[tab])}`);
+  }
+  assert.deepEqual(mobileFabCheck.visibleFabsOnSettings, []);
+
+  await opt.locator('#mobile-nav mdui-navigation-bar-item[value="configs"]').click();
+  // Verify detail page bottom element also scrolls completely clear of floating nav and hides FAB
   await opt.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
   const detailUncovered = await opt.evaluate(() => {
     window.scrollTo(0, document.documentElement.scrollHeight);
     const shellRect = document.getElementById('mobile-nav-shell').getBoundingClientRect();
     const previewSummary = document.querySelector('#editor details.preview summary').getBoundingClientRect();
-    return previewSummary.bottom <= shellRect.top + 1;
+    const fabVisible = document.getElementById('btn-new').getBoundingClientRect().width > 0;
+    return previewSummary.bottom <= shellRect.top + 1 && !fabVisible;
   });
-  assert.equal(detailUncovered, true, 'Mobile detail bottom content must scroll clear of floating navigation bar');
+  assert.equal(detailUncovered, true, 'Mobile detail bottom content must scroll clear of floating navigation bar and hide FAB');
   // Verify shared navigation state across mobile -> desktop resize
   await opt.locator('[data-tab="vars"]').click();
   await opt.locator('#builtin-body .builtin-row mdui-button-icon').first().click();
   await opt.locator('mdui-snackbar').first().waitFor({ state: 'attached' });
   await opt.setViewportSize({ width: 1440, height: 900 });
+  await opt.locator('#desktop-tabs').waitFor({ state: 'attached' });
   assert.equal(await opt.evaluate(() => document.getElementById('desktop-tabs').value), 'vars', 'Desktop tabs must preserve mobile tab state');
 
   // 9. Popup basic keyboard & select check

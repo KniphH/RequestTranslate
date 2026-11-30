@@ -12,29 +12,29 @@ html, body {
 }
 .popup .selects {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(94px, .55fr) 38px;
+  grid-template-columns: minmax(0, 1fr) minmax(94px, .55fr) 40px;
   align-items: center;
   gap: 8px;
 }
 .popup .selects mdui-select { min-width: 0; width: 100%; }
 .popup .selects mdui-select::part(text-field__container) {
-  min-height: 44px;
-  height: 44px;
+  min-height: 46px;
+  height: 46px;
   padding-left: 12px;
   padding-right: 6px;
 }
 .popup .selects mdui-select::part(text-field__input) {
-  padding-block: 10px;
+  padding-block: 11px;
   font-size: 13.5px;
-  line-height: 20px;
+  line-height: 22px;
 }
 .popup .selects mdui-select::part(menu) { max-height: 196px; }
-.popup .selects #link-options { width: 38px; height: 38px; }
+.popup .selects #link-options { width: 40px; height: 40px; }
 
 .popup-source mdui-text-field { width: 100%; }
 .popup-source mdui-text-field::part(container) {
   align-items: flex-start;
-  padding: 4px 8px 4px 12px;
+  padding: 6px 8px 6px 12px;
 }
 .popup-source mdui-text-field::part(input) {
   font-size: 14px;
@@ -44,9 +44,8 @@ html, body {
   resize: vertical;
 }
 .popup-source #btn-clear {
-  width: 32px;
-  height: 32px;
-  margin-top: 2px;
+  width: 34px;
+  height: 34px;
 }
 
 .popup-action mdui-button { width: 100%; height: 40px; }

@@ -311,6 +311,7 @@ async function init() {
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme());
   bindConfigList();
   bindEditor();
+  bindTitleEdit();
   bindOcr();
   bindVars();
   bindSettings();
@@ -602,8 +603,11 @@ function syncSlotsHint() {
  */
 function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, onSelect, onMove, onAddToCompare, onRemoveFromCompare }) {
   const row = document.createElement('div');
-  row.className = active ? 'cfg-row current' : 'cfg-row';
+  row.className = 'cfg-row' + (active ? ' current' : '') + (inCompare ? ' in-compare' : '');
   row.dataset.id = id;
+
+  const rowRipple = document.createElement('mdui-ripple');
+  rowRipple.className = 'cfg-row-ripple';
 
   const grip = document.createElement('mdui-button-icon');
   grip.variant = 'standard';
@@ -631,6 +635,7 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
 
   const btn = document.createElement('mdui-list-item');
   btn.rounded = true;
+  btn.noRipple = true;
   btn.headlineLine = 1;
   btn.descriptionLine = 1;
   btn.active = Boolean(active);
@@ -670,6 +675,41 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
     });
   }
 
+  /* Full-row M3 state feedback (Hover / Focus / Pressed) on .cfg-row via single mdui-ripple */
+  row.addEventListener('pointerenter', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    row.classList.add('is-hover');
+    rowRipple.startHover?.();
+  });
+  row.addEventListener('pointerleave', () => {
+    row.classList.remove('is-hover');
+    rowRipple.endHover?.();
+  });
+  btn.addEventListener('focus', () => {
+    if (!btn.matches(':focus-visible')) return;
+    row.setAttribute('focus-visible', '');
+    rowRipple.startFocus?.();
+  });
+  btn.addEventListener('blur', () => {
+    row.removeAttribute('focus-visible');
+    rowRipple.endFocus?.();
+  });
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    row.classList.add('is-pressed');
+    rowRipple.startPress?.(e);
+    const finish = () => {
+      row.classList.remove('is-pressed');
+      rowRipple.endPress?.();
+      btn.removeEventListener('pointerup', finish);
+      btn.removeEventListener('pointercancel', finish);
+      btn.removeEventListener('pointerleave', finish);
+    };
+    btn.addEventListener('pointerup', finish);
+    btn.addEventListener('pointercancel', finish);
+    btn.addEventListener('pointerleave', finish);
+  });
+
   const mv = document.createElement('div');
   mv.className = 'cfg-mv';
   mv.append(
@@ -677,7 +717,7 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
     moveButton({ listEl, id, name, index, delta: 1, total, onMove })
   );
 
-  row.append(grip, btn, mv);
+  row.append(rowRipple, grip, btn, mv);
   return row;
 }
 
@@ -1424,6 +1464,37 @@ function bindConfigList() {
     els.name.focus();
     els.name.select();
   });
+}
+
+function bindTitleEdit() {
+  const focusTitleTarget = (targetId) => {
+    const target = document.getElementById(targetId);
+    if (!target) return;
+    if (target.tagName === 'INPUT') {
+      target.focus({ preventScroll: true });
+      const end = target.value.length;
+      target.setSelectionRange?.(end, end);
+      return;
+    }
+    focusWhenReady(target, { preventScroll: true });
+  };
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.title-edit-btn');
+    if (btn) {
+      focusTitleTarget(btn.dataset.editTarget);
+      return;
+    }
+    if (e.target.closest('#var-title')) focusTitleTarget('var-name');
+  });
+  for (const input of [els.name, els.oName]) {
+    if (!input) continue;
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        input.blur();
+      }
+    });
+  }
 }
 
 function bindEditor() {
