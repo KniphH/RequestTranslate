@@ -3208,7 +3208,7 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
   check('多行变量摘要提供首行及实际行数',
     opt.includes("lines[0] + ' · ' + T('opt_ui_value_lines'"));
   check('变量编辑器提供独立名称和值字段',
-    opt.includes("$('#var-name')") && opt.includes("$('#var-value')") && /\.var-form\{max-width:710px/.test(css));
+    opt.includes("$('#var-name')") && opt.includes("$('#var-value')"));
   check('变量宽屏具有单侧列表和独立编辑区',
     css.includes('.variable-layout > .list') && css.includes('grid-template-rows: repeat(2, minmax(0, 1fr))'));
   check('变量沿用指针排序及桌面顺序按钮',
