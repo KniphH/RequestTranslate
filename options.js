@@ -67,6 +67,7 @@ function inline(html) {
 import { uid, allRequests, requestChain, requestTemplateFor } from './lib/requests.js';
 import { runRequest, previewRequest } from './lib/engine.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
+import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
 import { bindOptionsNavigation, bindSettingsDirectory, narrowOptions, openOptionsDetail } from './lib/options-navigation.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
@@ -197,6 +198,7 @@ function escapeHtml(s) {  return String(s ?? '')
 }
 /* ---- 启动 ---- */
 
+fillUiIcons();
 init().catch((err) => {
   document.body.innerHTML =
     '<pre style="padding:24px;color:#f87171">' + inline(T('opt_err_boot', '设置页初始化失败：')) + escapeHtml(err && err.message) + '</pre>';
@@ -237,8 +239,7 @@ async function init() {
   bindFilePicker(els.fileImport);
   $('#theme-toggle').addEventListener('click', () => {
     state.settings.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    $('#s-theme').value = state.settings.theme;
-    syncSettingsSegments();
+    setSingleValue($('#s-theme'), state.settings.theme);
     applyTheme();
     persist(false);
   });
@@ -522,58 +523,63 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   row.className = active ? 'cfg-row current' : 'cfg-row';
   row.dataset.id = id;
 
-  const grip = document.createElement('button');
-  grip.type = 'button';
-  grip.className = 'cfg-grip ghost';
+  const grip = document.createElement('mdui-button-icon');
+  grip.variant = 'standard';
+  grip.className = 'cfg-grip';
   grip.innerHTML = uiIcon('grip');
   grip.title = T('opt_ui_order', '拖动或点按排序');
   grip.setAttribute('aria-label', grip.title + ' · ' + name);
   grip.setAttribute('aria-expanded', 'false');
   grip.disabled = total < 2;
   grip.addEventListener('click', event => {
+    event.stopPropagation();
     if (event.detail && grip.dataset.dragged) return;
     const open = !row.classList.contains('order-open');
     listEl.querySelector('.order-open')?.classList.remove('order-open');
     listEl.querySelector('[aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
     row.classList.toggle('order-open', open);
     grip.setAttribute('aria-expanded', String(open));
-    if (open && event.detail === 0) row.querySelector('.cfg-mv-btn:not(:disabled)')?.focus();
+    if (open && event.detail === 0) row.querySelector('.cfg-mv-btn:not([disabled])')?.focus();
   });
 
   const order = document.createElement('span');
+  order.slot = 'icon';
   order.className = 'order';
   order.textContent = String(index + 1).padStart(2, '0');
 
-  const btn = document.createElement('button');
-  btn.type = 'button';
+  const btn = document.createElement('mdui-list-item');
+  btn.rounded = true;
+  btn.headlineLine = 1;
+  btn.descriptionLine = 1;
+  btn.active = Boolean(active);
   // is-active = 正在编辑的那条（永远只有一条）；in-compare = 参与对比（可以多条）
   btn.className = 'cfg-item' + (active ? ' is-active' : '') + (inCompare ? ' in-compare' : '');
 
-  const nameEl = document.createElement('div');
+  const nameEl = document.createElement('span');
   nameEl.className = 'name';
   nameEl.textContent = name || T('opt_unnamed', '(未命名)');
 
-  const subEl = document.createElement('div');
+  const subEl = document.createElement('span');
+  subEl.slot = 'description';
   subEl.className = 'sub';
   subEl.textContent = sub;
 
   btn.title = nameEl.textContent;
   btn.setAttribute('aria-pressed', String(active));
-  btn.append(nameEl, subEl);
-  /* 左键 = 选中来编辑；**已点亮的不再取消**（kniph 2026-10-17 报的：
-     「左键可能只是想查看一下、改请求」，不该顺手把对比关掉）。
-     所以左键只在「还没点亮」时加入对比；已经点亮了就只管切换编辑。
-     取消对比一律走右键（明确的意图，见下）。
-     **先改对比集合、再 onSelect** —— onSelect 里会 renderConfigList() 重画一次，
-     那时读到的就是刚更新的 slotConfigs，所以不需要各自画一次（会闪）。 */
-  btn.addEventListener('click', () => {
+  btn.append(order, nameEl, subEl);
+  const activate = () => {
     if (!inCompare && typeof onAddToCompare === 'function') {
       onAddToCompare(id, { redraw: false });
     }
     if (typeof onSelect === 'function') onSelect();
+  };
+  btn.addEventListener('click', activate);
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      activate();
+    }
   });
-  /* 右键 = 取消这条的对比点亮（kniph 2026-10-17：「右键取消应用」）。
-     不在对比里就不拦，交给浏览器（比如「在新标签打开」这类原生菜单）。 */
   if (typeof onRemoveFromCompare === 'function') {
     btn.addEventListener('contextmenu', (e) => {
       if (!inCompare) return;
@@ -589,15 +595,15 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
     moveButton({ listEl, id, name, index, delta: 1, total, onMove })
   );
 
-  row.append(grip, order, btn, mv);
+  row.append(grip, btn, mv);
   return row;
 }
 
 /** 上移 / 下移按钮。头尾各禁用一边，省得点了没反应还不知道为什么 */
 function moveButton({ listEl, id, name, index, delta, total, onMove }) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'cfg-mv-btn ghost';
+  const b = document.createElement('mdui-button-icon');
+  b.variant = 'standard';
+  b.className = 'cfg-mv-btn';
   b.dataset.mv = String(delta);
   b.innerHTML = uiIcon(delta < 0 ? 'up' : 'down');
   b.disabled = delta < 0 ? index === 0 : index === total - 1;
@@ -605,12 +611,14 @@ function moveButton({ listEl, id, name, index, delta, total, onMove }) {
   b.title = label;
   b.setAttribute('aria-label', `${label} ${name || T('opt_unnamed', '(未命名)')}`);
 
-  b.addEventListener('click', () => {
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
     onMove(id, index + delta);
     const moved = listEl.children[index + delta];
-    const same = moved?.querySelector(`[data-mv="${delta}"]:not(:disabled)`);
-    const alternate = moved?.querySelector('.cfg-mv-btn:not(:disabled)');
-    (narrowOptions.matches ? moved?.querySelector('.cfg-grip') : same || alternate)?.focus({preventScroll: true});
+    const same = moved?.querySelector(`[data-mv="${delta}"]:not([disabled])`);
+    const alternate = moved?.querySelector('.cfg-mv-btn:not([disabled])');
+    (narrowOptions.matches ? moved?.querySelector('.cfg-grip') : same || alternate) &&
+      focusWhenReady(narrowOptions.matches ? moved?.querySelector('.cfg-grip') : same || alternate, {preventScroll: true});
   });
   return b;
 }
@@ -635,27 +643,30 @@ function moveButton({ listEl, id, name, index, delta, total, onMove }) {
     请求块是动态画的 → 事件全挂容器上（委托），别在每个块上各挂一遍。
     两栏是同一个 `blockHtml` 画的，这套委托也共用一份 —— 只差 `after` 里各刷新什么。 */
 function bindBlockInputs(container, after) {
+  const applyRequestField = (field) => {
+    const block = field.closest('.req-block');
+    const box = block.querySelector('.rb-request');
+    const next = updateRequestField(box.value, requestFields(box.value, container === els.ocrBlocks), field.dataset.requestField, field.value);
+    const message = next === null ? T('opt_request_field_invalid', '这个值无法写入当前模板。') : '';
+    field.setCustomValidity?.(message);
+    if (message) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+    block.querySelector('.basic-error').textContent = block.querySelector('[data-request-field][aria-invalid=true]')?.validationMessage || '';
+    if (next === null) return false;
+    box.value = next;
+    const ref = field.closest('label')?.querySelector('.basic-reference');
+    if (ref) ref.textContent = fieldReference(field.value);
+    block.querySelector('.rb-sub').textContent = blockSummary(readBlock(block), 'request');
+    return true;
+  };
   container.addEventListener('input', (e) => {
     const field = e.target;
-    if (field.hasAttribute('data-request-view')) return;
+    if (field.classList.contains('request-modes')) return;
     if (field.hasAttribute('data-request-field')) {
-      const block = field.closest('.req-block');
-      const box = block.querySelector('.rb-request');
-      const next = updateRequestField(box.value, requestFields(box.value, container === els.ocrBlocks), field.dataset.requestField, field.value);
-      const message = next === null ? T('opt_request_field_invalid', '这个值无法写入当前模板。') : '';
-      field.setCustomValidity(message);
-      if (message) field.setAttribute('aria-invalid', 'true');
-      else field.removeAttribute('aria-invalid');
-      block.querySelector('.basic-error').textContent = block.querySelector('[data-request-field][aria-invalid=true]')?.validationMessage || '';
-      if (next === null) return;
-      box.value = next;
-      const ref = field.closest('label').querySelector('.basic-reference');
-      if (ref) ref.textContent = fieldReference(field.value);
-      block.querySelector('.rb-sub').textContent = blockSummary(readBlock(block), 'request');
+      if (!applyRequestField(field)) return;
     }
-    if (e.target.classList.contains('rb-request')) {
-      // 块头那句「这条打到哪儿」跟着请求模板走（收起时全靠它认人）
-      const node = e.target.closest('.req-block');
+    if (field.classList.contains('rb-request')) {
+      const node = field.closest('.req-block');
       const b = readBlock(node);
       node.querySelector('.rb-sub').textContent = blockSummary(b, b.kind);
       paintRequestView(node, 'advanced');
@@ -664,22 +675,34 @@ function bindBlockInputs(container, after) {
   });
   container.addEventListener('change', (e) => {
     const t = e.target;
-    if (t.hasAttribute('data-request-view')) {
+    if (t.classList.contains('request-modes')) {
+      if (!keepSingleValue(t, 'basic')) return;
       const block = t.closest('.req-block');
       const invalid = block.querySelector('[data-request-field][aria-invalid=true]');
       if (invalid) {
-        block.querySelector('[value=basic]').checked = true;
-        invalid.reportValidity();
+        setSingleValue(t, 'basic');
+        invalid.reportValidity?.();
         return;
       }
       paintRequestView(block, t.value);
       return;
     }
+    if (t.matches('mdui-select[data-request-field]')) {
+      if (!keepSingleValue(t)) return;
+      if (!applyRequestField(t)) return;
+      after();
+      return;
+    }
+    if (t.classList.contains('rb-mode')) {
+      if (!keepSingleValue(t, 'auto')) return;
+      after();
+      return;
+    }
     if (t.classList.contains('rb-enable')) {
       // 勾掉了整块压暗：一眼看出这条不参与
       t.closest('.req-block').classList.toggle('rb-off', !t.checked);
+      after();
     }
-    after();
   });
 }
 
@@ -694,7 +717,7 @@ function bindBlockActions({ collect, render }, container) {
       return;
     }
 
-    const btn = e.target.closest('button');
+    const btn = e.target.closest('mdui-button-icon, mdui-button, button');
     const node = btn && btn.closest('.req-block');
     if (!btn || !node) return;
     const cfg = collect();
@@ -727,7 +750,7 @@ function bindBlockActions({ collect, render }, container) {
       const again = container.querySelector(
         `.req-block[data-id="${node.dataset.id}"] .rb-${btn.classList.contains('rb-up') ? 'up' : 'down'}`
       );
-      if (again) again.focus();
+      if (again) focusWhenReady(again);
     }
   });
 }
@@ -929,9 +952,9 @@ const MODE_OPTIONS = [
   { v: 'text', t: '纯文本', k: 'opt_mode_text' }
 ];
 
-function optionsHtml(list, value) {
+function menuItemsHtml(list) {
   return list
-    .map((o) => `<option value="${escapeHtml(o.v)}"${o.v === value ? ' selected' : ''}>${escapeHtml(o.k ? T(o.k, o.t) : o.t)}</option>`)
+    .map((o) => `<mdui-menu-item value="${escapeHtml(o.v)}">${escapeHtml(o.k ? T(o.k, o.t) : o.t)}</mdui-menu-item>`)
     .join('');
 }
 
@@ -1045,14 +1068,14 @@ function basicFieldsHtml(mapping) {
     const caption = escapeHtml(T(...BASIC_FIELDS[key]));
     let control;
     if (key === 'prompt') {
-      control = '<textarea ' + attributes + ' rows="3" spellcheck="false">' + escapeHtml(value) + '</textarea>';
+      control = '<mdui-text-field variant="outlined" ' + attributes + ' rows="3" spellcheck="false"></mdui-text-field>';
     } else if (key === 'language') {
       const choices = OCR_LANGUAGES.map(([v, k, t]) => ({v, k, t}));
       if (!choices.some(choice => choice.v === value)) choices.push({v: value, t: value});
-      control = '<select ' + attributes + '>' + optionsHtml(choices, value) + '</select>';
+      control = '<mdui-select variant="outlined" ' + attributes + '><span slot="end-icon">' + uiIcon('chevron') + '</span>' + menuItemsHtml(choices) + '</mdui-select>';
     } else {
-      control = '<input ' + attributes + ' type="' + (secret ? 'password' : 'text')
-        + '" autocomplete="off" spellcheck="false" value="' + escapeHtml(value) + '">';
+      control = '<mdui-text-field variant="outlined" ' + attributes + ' type="' + (secret ? 'password' : 'text') + '"'
+        + (secret ? ' toggle-password' : '') + ' autocomplete="off" spellcheck="false"></mdui-text-field>';
     }
     const reference = secret ? '<span class="subtle basic-reference">' + escapeHtml(fieldReference(value)) + '</span>' : '';
     return '<label class="field' + (key === 'url' || key === 'prompt' ? ' full' : '') + '"><span class="field-heading"><span>'
@@ -1070,12 +1093,21 @@ function paintRequestView(node, requested) {
   const modes = node.querySelector('.request-modes');
   if (mapping) node.dataset.supportsBasic = '';
   modes.hidden = !node.hasAttribute('data-supports-basic');
-  modes.querySelector('[value=basic]').disabled = !mapping;
-  modes.querySelector('[value="' + mode + '"]').checked = true;
+  const basicBtn = modes.querySelector('[value=basic]');
+  if (basicBtn) basicBtn.disabled = !mapping;
+  setSingleValue(modes, mode);
   const basic = node.querySelector('.rb-basic');
   basic.hidden = mode !== 'basic';
   node.querySelector('.rb-advanced').hidden = mode !== 'advanced';
-  if (mode === 'basic') basic.innerHTML = basicFieldsHtml(mapping);
+  if (mode === 'basic') {
+    basic.innerHTML = basicFieldsHtml(mapping);
+    for (const field of mapping.fields) {
+      const ctrl = basic.querySelector(`[data-request-field="${field.key}"]`);
+      if (!ctrl) continue;
+      if (ctrl.tagName === 'MDUI-SELECT') setSingleValue(ctrl, field.value);
+      else ctrl.value = field.value;
+    }
+  }
 }
 
 function blockHtml(item, idx, lastIdx, opts = {}) {
@@ -1087,18 +1119,18 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
   return `
     <div class="req-block" data-id="${escapeHtml(item.id)}" data-adapter="${escapeHtml(item.adapter || '')}">
       <div class="rb-head">
-        <label class="rb-on" title="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换（测试也不跑它）'))}">
-          <input type="checkbox" class="rb-enable" aria-label="${escapeHtml(T('opt_ui_enable_request', '启用请求'))}"${item.enabled ? ' checked' : ''}>
-        </label>
+        <span class="rb-on" title="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换（测试也不跑它）'))}">
+          <mdui-checkbox class="rb-enable" aria-label="${escapeHtml(T('opt_ui_enable_request', '启用请求'))}"${item.enabled ? ' checked' : ''}></mdui-checkbox>
+        </span>
         <span class="rb-tag">${escapeHtml(isMain ? T('opt_main_req', '主请求') : T('opt_ui_fallback_index', '后备 $1$', [String(idx)]))}</span>
         <small class="rb-sub">${escapeHtml(blockSummary(item, kind))}</small>
         ${item.imageRequest && item.imageRequest.trim() ? `<span class="rb-badge" role="img" aria-label="${escapeHtml(T('opt_ui_image_template', '图片请求模板'))}" title="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）'))}">${uiIcon('image')}</span>` : ''}
         <span class="rb-actions">
         ${isMain ? '' : `
-          <button type="button" class="rb-mini rb-up" title="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}"${idx <= 1 ? ' disabled' : ''}>${uiIcon("up")}</button>
-          <button type="button" class="rb-mini rb-down" title="${escapeHtml(T('opt_down', '下移'))}"${idx >= lastIdx ? ' disabled' : ''}>${uiIcon("down")}</button>
-          <button type="button" class="rb-mini rb-del" title="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}">${uiIcon("trash")}</button>`}
-          <button type="button" class="rb-fold" title="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}">${uiIcon("chevron")}</button>
+          <mdui-button-icon variant="standard" class="rb-mini rb-up" title="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}" aria-label="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}"${idx <= 1 ? ' disabled' : ''}>${uiIcon("up")}</mdui-button-icon>
+          <mdui-button-icon variant="standard" class="rb-mini rb-down" title="${escapeHtml(T('opt_down', '下移'))}" aria-label="${escapeHtml(T('opt_down', '下移'))}"${idx >= lastIdx ? ' disabled' : ''}>${uiIcon("down")}</mdui-button-icon>
+          <mdui-button-icon variant="standard" class="rb-mini rb-del danger" title="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}" aria-label="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}">${uiIcon("trash")}</mdui-button-icon>`}
+          <mdui-button-icon variant="standard" class="rb-fold" title="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}" aria-label="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}">${uiIcon("chevron")}</mdui-button-icon>
         </span>
       </div>
       <div class="rb-body">
@@ -1107,10 +1139,10 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
           <label>${escapeHtml(T('opt_label_adapter', '内置适配器'))}</label>
           <p class="rb-adapter-note">${escapeHtml(adapterLabel(item.adapter))}</p>
         </div>` : ''}
-        <div class="segments request-modes" role="radiogroup" aria-label="${escapeHtml(T('opt_request_mode', '请求编辑方式'))}" hidden>
-          <label><input type="radio" name="${escapeHtml(opts.ownerId)}-${idx}-view" value="basic" data-request-view><span>${escapeHtml(T('opt_request_basic', '基础配置'))}</span></label>
-          <label><input type="radio" name="${escapeHtml(opts.ownerId)}-${idx}-view" value="advanced" data-request-view><span>${escapeHtml(T('opt_request_advanced', '高级配置'))}</span></label>
-        </div>
+        <mdui-segmented-button-group class="request-modes" selects="single" full-width aria-label="${escapeHtml(T('opt_request_mode', '请求编辑方式'))}" hidden>
+          <mdui-segmented-button value="basic">${escapeHtml(T('opt_request_basic', '基础配置'))}</mdui-segmented-button>
+          <mdui-segmented-button value="advanced">${escapeHtml(T('opt_request_advanced', '高级配置'))}</mdui-segmented-button>
+        </mdui-segmented-button-group>
         <div class="rb-basic" hidden></div>
         <div class="rb-advanced">
         ${templateFieldHtml({
@@ -1134,11 +1166,11 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
         <div class="field-pair"${hideReq}>
           ${ocr ? '' : `<label class="field rb-only-request">
             <span>${escapeHtml(T('opt_label_mode', '响应格式'))}</span>
-            <select class="rb-mode">${optionsHtml(MODE_OPTIONS, item.responseMode)}</select>
+            <mdui-select variant="outlined" class="rb-mode" data-init-mode="${escapeHtml(item.responseMode || 'auto')}"><span slot="end-icon">${uiIcon('chevron')}</span>${menuItemsHtml(MODE_OPTIONS)}</mdui-select>
           </label>`}
           <label class="field rb-only-request">
             <span>${escapeHtml(T('opt_ui_response_path', '响应提取路径'))}</span>
-            <input class="rb-path" type="text" spellcheck="false" placeholder="${escapeHtml(T('opt_ui_auto_path', '留空自动识别'))}" value="${escapeHtml(item.path)}">
+            <mdui-text-field variant="outlined" class="rb-path" spellcheck="false" placeholder="${escapeHtml(T('opt_ui_auto_path', '留空自动识别'))}" value="${escapeHtml(item.path)}"></mdui-text-field>
           </label>
         </div>
         </div>
@@ -1162,6 +1194,8 @@ function renderBlocksInto(host, owner, opts) {
   /* 折叠 / 勾选这两个状态是**这里贴上去的**，不写进模板 —— 模板里 `class="req-block${…}"`
      一旦插值，`check-dom` 那套「从 class="…" 字面量里收类名」就认不出 `req-block` 了。 */
   host.querySelectorAll('.req-block').forEach((node) => {
+    const modeSel = node.querySelector('.rb-mode');
+    if (modeSel) setSingleValue(modeSel, modeSel.dataset.initMode || 'auto');
     node.dataset.viewKey = host.id + '/' + owner.id + '/' + node.dataset.id;
     paintRequestView(node);
     const open = foldOpen(node.dataset.id, node === host.firstElementChild);
@@ -1402,7 +1436,7 @@ $('#btn-duplicate').addEventListener('click', () => {
     const cfg = currentConfig();
     if (!cfg) return;
     if (state.configs.length === 1) {
-      alert(T('opt_need_one_cfg', '至少要留一条配置。'));
+      await showActionDialog(T('opt_ui_delete_config', '删除配置'), T('opt_need_one_cfg', '至少要留一条配置。'));
       return;
     }
     if (!await confirmAction(T('opt_ui_delete_config', '删除配置'), T('opt_del_confirm_a', '确定删除「') +
@@ -1869,7 +1903,7 @@ function bindVars() {
   });
   $('#var-value').addEventListener('input', event => {
     const row = state.vars[editingVarIdx];
-    if (!row || event.target.readOnly) return;
+    if (!row || event.target.readonly || event.target.readOnly) return;
     row.value = event.target.value;
     renderVariableList();
     scheduleSave();
@@ -1922,7 +1956,7 @@ function renderVarValue(variable) {
   const secret = isSecretVar(variable.name);
   const masked = secret && !revealVariable;
   const field = $('#var-value');
-  field.readOnly = masked;
+  field.readonly = masked;
   field.value = masked ? '••••••' : variable.value;
   const eye = $('#var-eye');
   eye.hidden = !secret;
@@ -1974,8 +2008,8 @@ function renderBuiltinVariables() {
     const token = '{{' + key + '}}';
     const description = escapeHtml(VAR_HINT_KEYS[key] ? T(VAR_HINT_KEYS[key], hint) : hint);
     const label = escapeHtml(T('opt_ui_copy_variable', '复制 $1$', [token]));
-    return `<div class="builtin-row"><details><summary><code>${token}</code>${uiIcon('right')}</summary><p>${description}</p></details>
-      <button type="button" class="ghost icon-btn" data-copy-variable="${token}" aria-label="${label}" title="${label}">${uiIcon('copy')}</button></div>`;
+    return `<mdui-list-item class="builtin-row" nonclickable alignment="start"><details><summary><code>${token}</code>${uiIcon('right')}</summary><p>${description}</p></details>
+      <mdui-button-icon slot="end-icon" variant="standard" data-copy-variable="${token}" aria-label="${label}" title="${label}">${uiIcon('copy')}</mdui-button-icon></mdui-list-item>`;
   }).join('');
   const syncBuiltins = () => {
     for (const detail of els.builtinBody.querySelectorAll('details')) detail.open = narrowOptions.matches;
@@ -2073,7 +2107,7 @@ function renderImageConfigList() {
   els.imgcfgList.innerHTML = '';
   const select = $('#image-config-select');
   $('#ocr-count').textContent = list.length;
-  select.replaceChildren(...list.map(config => newOption(config.id, config.name)));
+  setSelectItems(select, list.map(config => ({ value: config.id, text: config.name })));
   select.disabled = !list.length;
   syncImageConfigUi(list.length > 0);
 
@@ -2099,7 +2133,7 @@ function renderImageConfigList() {
     scheduleSave();
   }
 
-  select.value = state.ocr.imageConfigId;
+  setSingleValue(select, state.ocr.imageConfigId);
   const config = imageTestConfig();
   const imageName = config.name;
   const item = imageItem(config);
@@ -2336,6 +2370,7 @@ function bindOcr() {
   bindSortDrag(els.ocrList, moveOcrProvider);
 
   $('#image-config-select').addEventListener('change', event => {
+    if (!keepSingleValue(event.target, state.ocr.imageConfigId)) return;
     toggleImgSlotConfig(event.target.value, {force: true, redraw: false});
     selectImageConfig(event.target.value);
   });
@@ -2380,7 +2415,7 @@ function bindOcr() {
     persist();
   });
 
-  els.oDisabled.addEventListener('input', () => {
+  els.oDisabled.addEventListener('change', () => {
     state.ocr.disabled = els.oDisabled.checked;
     renderOcrDisabled();
     // 预览换对象了（供应商 ↔ 图片配置），上次的测试结果也不再是这一套的了
@@ -3076,54 +3111,8 @@ function syncSlotInsertRow() {
   if (!row) return;
   const n = clampSlots(state.settings.panelSlots);
   row.hidden = n <= 1 && !row.hasAttribute('data-search-revealed');
-  row.querySelector('select').disabled = n <= 1;
-}
-
-function syncSettingsSegments() {
-  for (const select of document.querySelectorAll('select[data-segment]')) {
-    const group = select.nextElementSibling?.classList.contains('segments')
-      ? select.nextElementSibling : document.createElement('div');
-    if (!group.isConnected) {
-      group.className = 'segments';
-      group.setAttribute('role', 'radiogroup');
-      group.setAttribute('aria-label', select.labels[0]?.textContent.trim() || select.id);
-      select.after(group);
-      group.addEventListener('change', event => {
-        if (!event.target.checked) return;
-        select.value = event.target.value;
-        select.dispatchEvent(new Event('input', {bubbles: true}));
-        select.dispatchEvent(new Event('change', {bubbles: true}));
-      });
-      select.addEventListener('input', syncSettingsSegments);
-    }
-
-    const options = [...select.options];
-    const existing = [...group.querySelectorAll('input')];
-    if (existing.length !== options.length || options.some((option, i) =>
-      existing[i].value !== option.value || existing[i].nextSibling.textContent !== option.textContent)) {
-      group.replaceChildren(...options.map(option => {
-        const label = document.createElement('label');
-        const radio = document.createElement('input');
-        radio.type = 'radio';
-        radio.name = select.id + '-segment';
-        radio.value = option.value;
-        const text = document.createElement('span');
-        text.textContent = option.textContent;
-        label.append(radio, text);
-        if (select === els.trigStyles) {
-          const preview = document.createElement('div');
-          preview.className = 'trig-preview';
-          preview.dataset.previewStyle = option.value;
-          label.append(preview);
-        }
-        return label;
-      }));
-    }
-    for (const radio of group.querySelectorAll('input')) {
-      radio.checked = radio.value === select.value;
-      radio.disabled = select.disabled || options.find(option => option.value === radio.value).disabled;
-    }
-  }
+  const ctrl = row.querySelector('mdui-select, select');
+  if (ctrl) ctrl.disabled = n <= 1;
 }
 
 function settingHelp(keys) {
@@ -3134,9 +3123,9 @@ function bindSettingHelp(root) {
   for (const label of root.querySelectorAll('.card-label[data-setting-help]')) {
     const title = label.firstElementChild.textContent.trim();
     const name = T('opt_setting_info_label', '查看「$1$」的说明', [title]);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'icon-btn ghost setting-info';
+    const button = document.createElement('mdui-button-icon');
+    button.variant = 'standard';
+    button.className = 'setting-info';
     button.title = name;
     button.setAttribute('aria-label', name);
     button.setAttribute('aria-haspopup', 'dialog');
@@ -3151,17 +3140,35 @@ async function showActionDialog(title, description, action = '') {
   if (dialog.open) return false;
   $('#confirm-title').textContent = title;
   $('#confirm-description').textContent = description;
-  const confirm = dialog.querySelector('[value=confirm]');
-  confirm.hidden = !action;
-  confirm.textContent = action;
-  dialog.querySelector('[value=cancel]').textContent = action
+  const confirmBtn = $('#confirm-ok');
+  const cancelBtn = $('#confirm-cancel');
+  confirmBtn.hidden = !action;
+  confirmBtn.textContent = action;
+  cancelBtn.textContent = action
     ? T('opt_set_121', '取消')
     : T('opt_setting_close', '关闭');
-  dialog.returnValue = '';
-  const closed = new Promise(resolve => dialog.addEventListener('close', resolve, {once: true}));
-  dialog.showModal();
-  await closed;
-  return dialog.returnValue === 'confirm';
+  return new Promise((resolve) => {
+    let result = false;
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      result = ok;
+      confirmBtn.removeEventListener('click', onConfirm);
+      cancelBtn.removeEventListener('click', onCancel);
+      dialog.removeEventListener('close', onClose);
+      if (dialog.open) dialog.open = false;
+      resolve(result);
+    };
+    const onConfirm = () => finish(true);
+    const onCancel = () => finish(false);
+    const onClose = () => finish(false);
+    confirmBtn.addEventListener('click', onConfirm);
+    cancelBtn.addEventListener('click', onCancel);
+    dialog.addEventListener('close', onClose, { once: true });
+    dialog.open = true;
+    requestAnimationFrame(() => (action ? cancelBtn : cancelBtn).focus?.());
+  });
 }
 
 function confirmAction(title, description, action = title) {
@@ -3173,14 +3180,14 @@ function renderSettings() {
     const el = $(row.sel);
     const v = row.load(state.settings[row.key]);
     if (row.kind === 'checked') el.checked = v;
-    else el.value = v;
+    else if (el.tagName === 'MDUI-SELECT' || el.tagName === 'MDUI-SEGMENTED-BUTTON-GROUP') setSingleValue(el, v);
+    else el.value = String(v ?? '');
   }
   syncSlotInsertRow();
 
   // 这两条不是原生控件驱动的，单独走
   renderTargetLang();
   renderTriggerStyles();
-  syncSettingsSegments();
   updateTriggerSvgMsg();
   renderPreview();
   renderHistory();
@@ -3244,8 +3251,8 @@ function renderHistory() {
         `<div class="h-src">${escapeHtml(h.src)}</div>` +
         `<div class="h-dst">${escapeHtml(h.dst)}</div>` +
         `<div class="h-acts">` +
-      `<button type="button" class="ghost h-act" data-act="copy" title="${escapeHtml(T('opt_copy_this_translation', '复制这条译文'))}">${inline(T('opt_copy_translation', '复制译文'))}</button>` +
-        `<button type="button" class="ghost h-act" data-act="redo" title="${escapeHtml(redoHint(h))}">${escapeHtml(T('panel_retry', '重新翻译'))}</button>` +
+      `<mdui-button variant="text" class="h-act" data-act="copy" title="${escapeHtml(T('opt_copy_this_translation', '复制这条译文'))}">${inline(T('opt_copy_translation', '复制译文'))}</mdui-button>` +
+        `<mdui-button variant="text" class="h-act" data-act="redo" title="${escapeHtml(redoHint(h))}">${escapeHtml(T('panel_retry', '重新翻译'))}</mdui-button>` +
         `</div>` +
         '</div>'
       );
@@ -3320,12 +3327,52 @@ async function onHistoryAction(e) {
 }
 /* ---- 翻译按钮 ---- */
 
+function syncTriggerPreviewSelection(cur) {
+  for (const card of document.querySelectorAll('#trig-previews .trig-preview-card')) {
+    card.classList.toggle('is-selected', card.dataset.cardStyle === cur);
+  }
+}
+
+function selectTriggerStyle(id) {
+  const next = getTriggerStyle(id).id;
+  setSingleValue(els.trigStyles, next);
+  state.settings.triggerStyle = next;
+  syncTriggerPreviewSelection(next);
+  // 切到「自定义」而图标栏是空的 → 那一行要跳出来提醒（切回去就得消失）
+  updateTriggerSvgMsg();
+  renderPreview();
+  scheduleSave();
+}
+
 function renderTriggerStyles() {
   // 用 getTriggerStyle 归一过一次：存档里留着已经删掉的预设（比如原来的「笔尖」）时，
   // 直接比 id 会一张卡都点不亮
   const cur = getTriggerStyle(state.settings.triggerStyle).id;
-  els.trigStyles.replaceChildren(...TRIGGER_STYLES.map(style => newOption(style.id, style.key ? T(style.key, style.name) : style.name)));
-  els.trigStyles.value = cur;
+  els.trigStyles.replaceChildren(...TRIGGER_STYLES.map(style => {
+    const btn = document.createElement('mdui-segmented-button');
+    btn.value = style.id;
+    btn.textContent = style.key ? T(style.key, style.name) : style.name;
+    return btn;
+  }));
+  setSingleValue(els.trigStyles, cur);
+
+  const previews = $('#trig-previews');
+  if (previews && previews.children.length !== TRIGGER_STYLES.length) {
+    previews.replaceChildren(...TRIGGER_STYLES.map(style => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'trig-preview-card';
+      card.dataset.cardStyle = style.id;
+      card.setAttribute('aria-label', style.key ? T(style.key, style.name) : style.name);
+      const preview = document.createElement('div');
+      preview.className = 'trig-preview';
+      preview.dataset.previewStyle = style.id;
+      card.append(preview);
+      card.addEventListener('click', () => selectTriggerStyle(style.id));
+      return card;
+    }));
+  }
+  syncTriggerPreviewSelection(cur);
 }
 
 /** 自定义 SVG 的检查结果 + 「选了自定义却没填图标」的提醒，都写在这一行里 */
@@ -3397,7 +3444,7 @@ function updatePalette() {
   });
 }
 function bindPalette() {
-  const toggle = $('#palette-toggle'), menu = $('#palette-menu');
+  const dropdown = $('#palette-dropdown'), toggle = $('#palette-toggle'), menu = $('#palette-menu');
   for (const [name, seed] of Object.entries(colorSeeds)) {
     const button = document.createElement('button');
     button.type = 'button'; button.dataset.color = name;
@@ -3407,26 +3454,26 @@ function bindPalette() {
     button.addEventListener('click', () => {
       state.settings.themeColor = name;
       colorTouched = true;
-      applyTheme(); close(); persist(false);
+      applyTheme();
+      dropdown.open = false;
+      persist(false);
     });
     menu.append(button);
   }
-  const close = (focus = false) => { menu.hidden = true; toggle.setAttribute('aria-expanded', 'false'); if (focus) toggle.focus(); };
-  toggle.addEventListener('click', () => {
-    menu.hidden = !menu.hidden;
-    toggle.setAttribute('aria-expanded', String(!menu.hidden));
-    if (!menu.hidden) (menu.querySelector('[aria-pressed=true]') || menu.firstElementChild)?.focus();
+  dropdown.addEventListener('open', () => {
+    toggle.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => (menu.querySelector('[aria-pressed=true]') || menu.firstElementChild)?.focus());
   });
-  document.addEventListener('pointerdown', e => { if (!e.target.closest('.palette-picker')) close(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); close(true); } });
+  dropdown.addEventListener('close', () => {
+    toggle.setAttribute('aria-expanded', 'false');
+  });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes.state || !state || colorTouched) return;
     const settings = changes.state.newValue?.settings;
     if (!settings) return;
     state.settings.themeColor = settings.themeColor || 'purple';
     state.settings.theme = settings.theme || 'auto';
-    $('#s-theme').value = state.settings.theme;
-    syncSettingsSegments();
+    setSingleValue($('#s-theme'), state.settings.theme);
     applyTheme();
   });
   updatePalette();
@@ -3507,11 +3554,17 @@ function bindSettings() {
   if (histList) histList.addEventListener('click', onHistoryAction);
   /* 搜索框：输入即过滤。不防抖 —— 记录最多 200 条，同步过滤足够快 */
   const histSearch = $('#history-search');
-  if (histSearch) histSearch.addEventListener('input', () => renderHistory());
+  if (histSearch) {
+    histSearch.addEventListener('input', () => renderHistory());
+    histSearch.addEventListener('clear', () => renderHistory());
+  }
   // 绑定也走同一张表 —— 加设置只改 SETTING_MAP 一行
   for (const row of SETTING_MAP) {
     const el = $(row.sel);
-    el.addEventListener('input', () => {
+    const isSingleChoice = el.tagName === 'MDUI-SELECT' || el.tagName === 'MDUI-SEGMENTED-BUTTON-GROUP';
+    const isChangeDriven = isSingleChoice || el.tagName === 'MDUI-SWITCH' || el.tagName === 'MDUI-CHECKBOX';
+    el.addEventListener(isChangeDriven ? 'change' : 'input', () => {
+      if (isSingleChoice && !keepSingleValue(el, String(row.load(state.settings[row.key])))) return;
       state.settings[row.key] = row.save(el);
       // 用户亲自动的，保存时以页面为准（别被存档里面板写的那份盖掉）
       if (PANEL_OWNED_SETTING_KEYS.includes(row.key)) panelTouched.add(row.key);
@@ -3558,11 +3611,8 @@ function bindSettings() {
   els.btnPanelCssClear.addEventListener('click', () => setPanelCss(''));
 
   els.trigStyles.addEventListener('change', () => {
-    state.settings.triggerStyle = els.trigStyles.value;
-    // 切到「自定义」而图标栏是空的 → 那一行要跳出来提醒（切回去就得消失）
-    updateTriggerSvgMsg();
-    renderPreview();
-    scheduleSave();
+    if (!keepSingleValue(els.trigStyles, getTriggerStyle(state.settings.triggerStyle).id)) return;
+    selectTriggerStyle(els.trigStyles.value);
   });
 
   // 示例图标 / 清空：都走 input 事件，保存和预览跟着走同一套
@@ -3647,8 +3697,8 @@ function pickImportConfigs(parsed, exportedAt) {
     if (!dlg || !list) { resolve(null); return; }
 
     const mine = new Set(state.configs.map((c) => c.name));
-  const when = exportedAt ? T('opt_exported_at', '导出于 $1$', [exportedAt.slice(0, 16).replace('T', ' ')]) : '';
-  noteEl.textContent = T('opt_import_note_n', '文件里有 $1$ 条配置$2$。勾选要导入的：', [String(parsed.configs.length), when ? T('opt_import_note_when', '，$1$', [when]) : '']);
+    const when = exportedAt ? T('opt_exported_at', '导出于 $1$', [exportedAt.slice(0, 16).replace('T', ' ')]) : '';
+    noteEl.textContent = T('opt_import_note_n', '文件里有 $1$ 条配置$2$。勾选要导入的：', [String(parsed.configs.length), when ? T('opt_import_note_when', '，$1$', [when]) : '']);
     errEl.textContent = '';
     errEl.classList.remove('is-err');
     mergeBox.checked = false;
@@ -3657,22 +3707,19 @@ function pickImportConfigs(parsed, exportedAt) {
     };
     showRisk();
 
-    /* 默认全勾（原行为是「全都要」，不能因为加了勾选就让老用户多点一次）。
-       已存在的同名配置在副标题里标一下，用户能看出「这条会覆盖」 */
     list.innerHTML = parsed.configs.map((c, i) => {
-    const dup = mine.has(c.name) ? `<span class="imp-sub">${inline(T('opt_import_dup', '同名，导入后会覆盖现有的这条'))}</span>` : '';
+      const dup = mine.has(c.name) ? `<span class="imp-sub">${inline(T('opt_import_dup', '同名，导入后会覆盖现有的这条'))}</span>` : '';
       const host = requestHostOf(c.request || '');
-      return ('<label class="imp-row">' +
-        `<input type="checkbox" data-ci="${i}" checked>` +
-        `<span><span class="imp-name">${escapeHtml(c.name || T('opt_unnamed', '(未命名)'))}</span>` +
+      return (`<mdui-checkbox class="imp-row" data-ci="${i}" checked>` +
+        `<span class="imp-row-copy"><span class="imp-name">${escapeHtml(c.name || T('opt_unnamed', '(未命名)'))}</span>` +
         (host ? '<span class="imp-sub">' + escapeHtml(host) + '</span>' : '') +
         dup +
         '</span>' +
-        '</label>');
+        '</mdui-checkbox>');
     }).join('');
     allBox.checked = true;
 
-    const boxes = () => [...list.querySelectorAll('input[data-ci]')];
+    const boxes = () => [...list.querySelectorAll('mdui-checkbox[data-ci]')];
     const checkedCount = () => boxes().filter((b) => b.checked).length;
 
     const onAll = () => {
@@ -3680,44 +3727,47 @@ function pickImportConfigs(parsed, exportedAt) {
       for (const b of boxes()) b.checked = want;
     };
     const onOne = () => {
-      /* 全选框跟随逐条勾选：全勾 → 勾上，否则不勾（不搞「半选」那个中间态，
-         原生 indeterminate 要手动设，值得不偿失） */
       allBox.checked = checkedCount() === boxes().length;
     };
     allBox.addEventListener('change', onAll);
     list.addEventListener('change', onOne);
     mergeBox.addEventListener('change', showRisk);
 
+    let settled = false;
     const done = (ok) => {
+      if (settled) return;
+      settled = true;
       allBox.removeEventListener('change', onAll);
       list.removeEventListener('change', onOne);
       mergeBox.removeEventListener('change', showRisk);
       $('#import-ok').removeEventListener('click', okYes);
       $('#import-cancel').removeEventListener('click', okNo);
-      dlg.hidden = true;
+      dlg.removeEventListener('close', onClose);
+      if (dlg.open) dlg.open = false;
       resolve(ok);
     };
 
     function okYes() {
       const picked = boxes()
-        .map((b, i) => (b.checked ? parsed.configs[Number(b.dataset.ci)] : null))
+        .map((b) => (b.checked ? parsed.configs[Number(b.dataset.ci)] : null))
         .filter(Boolean);
       if (!picked.length) {
-    errEl.textContent = T('opt_pick_at_least_one', '至少勾一条');
+        errEl.textContent = T('opt_pick_at_least_one', '至少勾一条');
         errEl.classList.add('is-err');
         return;
       }
       done({ configs: picked, merge: mergeBox.checked });
     }
     function okNo() { done(null); }
+    function onClose() { done(null); }
 
     $('#import-ok').addEventListener('click', okYes);
     $('#import-cancel').addEventListener('click', okNo);
-    dlg.hidden = false;
+    dlg.addEventListener('close', onClose, { once: true });
+    dlg.open = true;
   });
 }
-/* 口令小模态。`twice` = 设置口令（输两遍防手误）；取消返回 null。
-   用页面内 DOM 而不是 window.prompt：密码框不回显明文，且一次能收两个输入。 */
+/* 口令小模态。`twice` = 设置口令（输两遍防手误）；取消返回 null。 */
 function askPassphrase({ title, note, twice }) {
   return new Promise((resolve) => {
     const dlg = els.passDialog;
@@ -3733,41 +3783,47 @@ function askPassphrase({ title, note, twice }) {
     input.value = '';
     again.value = '';
     again.hidden = !twice;
-    dlg.hidden = false;
-    input.focus();
 
+    let settled = false;
     const done = async () => {
       const a = input.value;
       if (twice && a !== again.value) {
-    noteEl.textContent = T('opt_password_mismatch', '两次输入的不一致，再试一次');
+        noteEl.textContent = T('opt_password_mismatch', '两次输入的不一致，再试一次');
         noteEl.classList.add('is-err');
         return;
       }
       if (!a) {
-    noteEl.textContent = T('opt_password_empty', '口令不能是空的');
+        noteEl.textContent = T('opt_password_empty', '口令不能是空的');
         noteEl.classList.add('is-err');
         return;
       }
-      cleanup();
-      resolve(a);
+      finish(a);
     };
-    const cancel = () => {
-      cleanup();
-      resolve(null);
-    };
+    const cancel = () => finish(null);
     const onKey = (e) => {
-      if (e.key === 'Escape') cancel();
-      if (e.key === 'Enter') done();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        done();
+      }
     };
-    const cleanup = () => {
-      dlg.hidden = true;
+    const onOpened = () => input.focus();
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
       btnOk.removeEventListener('click', done);
       btnCancel.removeEventListener('click', cancel);
-      document.removeEventListener('keydown', onKey);
+      dlg.removeEventListener('keydown', onKey);
+      dlg.removeEventListener('close', cancel);
+      dlg.removeEventListener('opened', onOpened);
+      if (dlg.open) dlg.open = false;
+      resolve(val);
     };
     btnOk.addEventListener('click', done);
     btnCancel.addEventListener('click', cancel);
-    document.addEventListener('keydown', onKey);
+    dlg.addEventListener('keydown', onKey);
+    dlg.addEventListener('close', cancel, { once: true });
+    dlg.addEventListener('opened', onOpened, { once: true });
+    dlg.open = true;
   });
 }
 
@@ -3803,13 +3859,16 @@ function downloadJson(text) {
  * 只在用户真的操作那个下拉时才连。
  */
 async function bindUiLang() {
+  const dropdown = $('#ui-lang-dropdown');
+  const toggle = $('#ui-lang-toggle');
   const sel = $('#s-ui-lang');
   const status = $('#ui-lang-status');
   const statusText = $('#ui-lang-status-text');
   const closeStatus = $('#ui-lang-status-close');
-  if (!sel) return;
+  if (!sel || !dropdown) return;
   const api = window.RTI18n;
   if (!api || !api.fetchIndex) return;
+  const BUILTIN = '__builtin__';
 
   let statusTimer;
   const dismissStatus = () => {
@@ -3829,32 +3888,25 @@ async function bindUiLang() {
     if (dismissible) statusTimer = setTimeout(dismissStatus, 6000);
   };
 
-  /* 当前装了哪种就停在哪。装的是下载来的包时，那个 <option> 还不存在 ——
-     先补一个（不联网），否则重载设置页会看到下拉停在「中文（内置）」而界面是英文。 */
   const cur = api.currentPack();
   const fromPreviousSource = cur?.lang && cur.source !== api.packSource;
   const cachedOption = fromPreviousSource ? 'cached:' + cur.lang : '';
   const selectedLanguage = () => {
     const installed = api.currentPack();
-    if (!installed?.lang) return '';
+    if (!installed?.lang) return BUILTIN;
     return installed.source === api.packSource ? installed.lang : cachedOption;
   };
   if (cur && cur.lang) {
-    const o = document.createElement('option');
-    // 旧包仍可离线使用。语言清单加载后，用户可以重新选中同一语言下载当前包。
-    o.value = selectedLanguage();
-    o.textContent = cur.lang;
+    const o = newMenuItem(selectedLanguage(), cur.lang);
     o.hidden = o.disabled = Boolean(fromPreviousSource);
     sel.appendChild(o);
-    sel.value = o.value;
   }
+  setSingleValue(sel, selectedLanguage());
 
-  /** code → 清单里的文件名（verifyIndex 探的就是它，下载必须用同一个） */
   const langFiles = {};
-  let probing = false;   // 正在探测，避免 focus + mousedown 连开两次
-  let probed = false;    // 探测过了（成功或失败都算，别反复骚扰仓库）
+  let probing = false;
+  let probed = false;
 
-  /** 取清单 + 逐个核实文件存在，才填进下拉 */
   const probeOnce = async () => {
     if (probed || probing) return;
     probing = true;
@@ -3864,19 +3916,15 @@ async function bindUiLang() {
       const usable = api.verifyIndex ? await api.verifyIndex(index) : [];
       usable.sort((a, b) => String(a.meta.name || a.code).localeCompare(String(b.meta.name || b.code)));
       for (const item of usable) {
-        if ([...sel.options].some((o) => o.value === item.code)) continue;
-        const o = document.createElement('option');
-        o.value = item.code;
+        if ([...sel.querySelectorAll('mdui-menu-item')].some((o) => o.value === item.code)) continue;
         const meta = item.meta;
         const pct = typeof meta.progress === 'number' ? Math.round(meta.progress * 100) : 100;
-        o.textContent = (meta.name || item.code) + (pct < 100 ? ' (' + pct + '%)' : '');
-        sel.appendChild(o);
+        const label = (meta.name || item.code) + (pct < 100 ? ' (' + pct + '%)' : '');
+        sel.appendChild(newMenuItem(item.code, label));
       }
-      // 探测完把选中项放回用户当前生效的那个（没装就是内置）
-      /* code → 清单里的文件名：下载时必须和 verifyIndex 探的是同一个字段 */
       for (const k of Object.keys(langFiles)) delete langFiles[k];
       for (const item of usable) langFiles[item.code] = item.meta.file || '';
-      sel.value = selectedLanguage();
+      setSingleValue(sel, selectedLanguage());
       if (usable.length) {
         say(T('opt_ui_lang_count_pre', '核实到') + ' ' + usable.length + ' ' + T('opt_ui_lang_count_post', '种可用语言，选中即会下载。'), false, true);
       } else {
@@ -3885,37 +3933,22 @@ async function bindUiLang() {
     } catch {
       say(T('opt_ui_lang_offline', '取不到语言清单（离线或被挡），先用内置中文。'), true);
     } finally {
-      /* 探测过了（成功或失败都算）—— 这里必须置位，否则每次 focus/mousedown/click
-         都会重跑 fetchIndex + verifyIndex（20×2 个 HEAD），和 PRIVACY 里
-         「不换语言就永远不联网」直接冲突。 */
       probed = true;
       probing = false;
     }
   };
 
-  /* 「点开下拉」有好几种触发方式，覆盖全一点：
-       mousedown  —— 鼠标按下（最快，此时原生下拉还没弹出）
-       focus      —— 键盘 Tab 进来
-       click      —— 触屏 / 某些浏览器
-     探测本身是幂等的（probed 标记），连开几次也只发一轮请求。 */
-  sel.addEventListener('mousedown', () => { probeOnce(); });
-  sel.addEventListener('focus', () => { probeOnce(); });
-  sel.addEventListener('click', () => { probeOnce(); });
+  dropdown.addEventListener('open', () => { probeOnce(); });
 
-  /* 选中即执行：不再需要第二个按钮 */
   sel.addEventListener('change', async () => {
-    const code = sel.value;
-    // 还没探测完就选了（比如键盘快速操作）—— 先补探测，别拿旧的 value 去下载
+    if (!keepSingleValue(sel, selectedLanguage())) return;
+    const raw = sel.value;
+    const code = raw === BUILTIN ? '' : raw;
+    dropdown.open = false;
     if (!probed) { await probeOnce(); }
     if (!code) {
-      /* 选「中文（内置）」= 清掉下载的包，**并且把语言代码表的名字重建回中文**。
-         第十一版之后 kniph 报的 bug：切英文正常，切回中文却仍是英文名字 ——
-         因为这里只 clearPack() 没重建 targetNames，而 targetNames 里存的是
-         切英文时写进去的英文名（上面 r.ok 分支干的），清包不影响它。 */
       await api.clearPack();
       try {
-        /* 包里已经没了 → t 回落到 chrome.i18n（zh_CN），名字自然是中文。
-           tOfPack 用 api.t 而不是包内字符串，这样「没有包」时也能拿到中文名。 */
         state.settings.targetNames = defaultTargetNames((k) => api.t(k));
         await saveState(state);
       } catch {
@@ -3932,13 +3965,10 @@ async function bindUiLang() {
       return;
     }
     say(T('opt_ui_lang_dl', '正在下载…'));
-    sel.disabled = true;
+    if (toggle) toggle.disabled = true;
     const r = await api.downloadPack(code, langFiles[code] || '');
-    sel.disabled = false;
+    if (toggle) toggle.disabled = false;
     if (r.ok) {
-      /* 换了界面语言 → 目标语言的名字**整份重新生成**（kniph 2026-11-13：
-         「替换语言相当于给所有 code 修改了一次」，用户之前手改的会被覆盖）。
-         下次打开设置页时按新语言包里那套名字填满。 */
       if (!sameLanguage) {
         try {
           state.settings.targetNames = defaultTargetNames(key => api.t(key));
@@ -3950,8 +3980,7 @@ async function bindUiLang() {
       say(T('opt_ui_lang_ok_pre', '已装好') + ' ' + r.count + ' ' + T('opt_ui_lang_ok_post', '条，正在重载…'));
       setTimeout(() => location.reload(), 600);
     } else {
-      /* 失败不动现有包：把选中项退回当前语言，界面保持原样，只报错 */
-      sel.value = selectedLanguage();
+      setSingleValue(sel, selectedLanguage());
       say(T('opt_ui_lang_fail', '下载失败：') + r.why, true);
     }
   });
@@ -4002,8 +4031,8 @@ function bindImportExport() {
     }
     for (const p of (shared.ocr && shared.ocr.providers) || []) templates.push(p.request);
     const hardcoded = templates.some(templateLooksLikeSecret);
-    if (hardcoded && !confirm(T('opt_export_share_hardcoded',
-      '请求模板正文里像是写死了密钥。分享版只能清空变量里的值，无法安全改模板；仍要导出吗？'))) return;
+    if (hardcoded && !await confirmAction(T('opt_set_107', '分享配置'), T('opt_export_share_hardcoded',
+      '请求模板正文里像是写死了密钥。分享版只能清空变量里的值，无法安全改模板；仍要导出吗？'), T('opt_share_export', '导出分享版'))) return;
     downloadJson(exportState(shared));
     setSaveStatus(
       cleared
@@ -4014,18 +4043,32 @@ function bindImportExport() {
 
   const fileDialog = $('#import-file-dialog');
   const confirmFile = $('#import-file-confirm');
+  const cancelFile = $('#import-file-cancel');
+  let importAccepted = false;
   $('#btn-import').addEventListener('click', () => {
-    fileDialog.returnValue = '';
-    fileDialog.showModal();
+    importAccepted = false;
+    confirmFile.disabled = !els.fileImport.files.length;
+    fileDialog.open = true;
   });
   els.fileImport.addEventListener('change', () => {
     confirmFile.disabled = !els.fileImport.files.length;
   });
+  cancelFile.addEventListener('click', () => {
+    importAccepted = false;
+    fileDialog.open = false;
+  });
+  confirmFile.addEventListener('click', () => {
+    if (!els.fileImport.files.length) return;
+    importAccepted = true;
+    fileDialog.open = false;
+  });
   fileDialog.addEventListener('close', async () => {
+    const ok = importAccepted;
+    importAccepted = false;
     const file = els.fileImport.files && els.fileImport.files[0];
     els.fileImport.value = '';
     els.fileImport.dispatchEvent(new Event('change', {bubbles: true}));
-    if (!file || fileDialog.returnValue !== 'ok') return;
+    if (!file || !ok) return;
 
     try {
       const text = await file.text();
@@ -4035,14 +4078,14 @@ function bindImportExport() {
       let plainText = text;
       if (isEncryptedExport(text)) {
         const pass = await askPassphrase({
-    title: T('opt_import_password_title', '输入口令'),
-    note: T('opt_import_password_note', '这份配置文件是加密导出的。'),
+          title: T('opt_import_password_title', '输入口令'),
+          note: T('opt_import_password_note', '这份配置文件是加密导出的。'),
         });
         if (!pass) return;
         try {
           plainText = await decryptExport(text, pass);
         } catch (err) {
-    alert(T('opt_import_failed', '导入失败：') + (err && err.message));
+          await showActionDialog(T('opt_set_110', '导入'), T('opt_import_failed', '导入失败：') + (err && err.message));
           return;
         }
       }
@@ -4050,7 +4093,7 @@ function bindImportExport() {
       // exportedAt 只用来写提示 —— 别让它跟着进 state（否则下次导出会顶着旧日期）
       const { exportedAt, ...parsed } = importState(plainText);
       if (!parsed.configs.length) {
-    alert(T('opt_import_no_config', '导入失败：文件里没有配置'));
+        await showActionDialog(T('opt_set_110', '导入'), T('opt_import_no_config', '导入失败：文件里没有配置'));
         return;
       }
 
@@ -4060,13 +4103,7 @@ function bindImportExport() {
       if (!picked) return;   // 取消
 
       if (picked.merge) {
-        /* 合并：勾上的追加 / 同名覆盖，其余（变量、设置、OCR）保持不动。
-           判据是 name（用户认识的是名字，不是 id）。id 撞车由 mergeConfigs 处理。 */
-        /* **逻辑只有一份**：在 lib/store.js 的 mergeConfigs，行为可测。
-           以前这段写在这儿，只能靠源码正则断言 —— 而第十七版那次
-           「寄了 byName 却忘了写回 state.configs」正是正则看不出来的。 */
         state.configs = mergeConfigs(state.configs, picked.configs);
-        /* 配置数变多时槽位也要有个底（真相源是 state.settings.slotConfigs）。 */
         if (!Array.isArray(state.settings.slotConfigs)) state.settings.slotConfigs = [];
         const slotMax = clampSlots(state.settings.panelSlots);
         for (const c of state.configs) {
@@ -4074,44 +4111,29 @@ function bindImportExport() {
             state.settings.slotConfigs.push(c.id);
           }
         }
-        /* 合并导入同样要补图片那份名单，并重跑一次归一化 ——
-           否则新进来的配置在图片那一屏「有但没显示」。 */
         normalizeSlots(state.settings, state.configs);
       } else {
-        /* **导入别人的配置时不带他的自定义 CSS**：panelCss 会被原样注入
-           shadow <style>，能 url() / @import 外连 —— 用户点「导入」时
-           并不知道自己在同意一段可外连的样式。我们自己那份留着。 */
         const myPanelCss = (state.settings && state.settings.panelCss) || '';
         state = { ...state, ...parsed, configs: picked.configs };
         if (state.settings) state.settings.panelCss = myPanelCss;
-        /* **导入后必须重跑归一化**：新配置的 id 和旧的完全不同，
-           而 slotConfigs / imageSlotConfigs 里存的还是旧 id ——
-           不归一化的话面板一个槽都渲染不出来（列表悬空）。
-           normalizeSlots 会去重、滤掉不存在的、按 panelSlots 截断。 */
         normalizeSlots(state.settings, state.configs);
       }
       editingId = state.activeConfigId = state.configs[0].id;
       activeConfigChanged = true;
       editingOcrId = state.ocr.activeId;
-      // 先按新 state 重画，再落盘 —— persist() 会把编辑器里的值收回去，
-      // 顺序反了就是把「上一条」的内容写进「新导入的那条」里
       renderConfigList();
       renderEditor();
       renderOcrList();
       renderOcrEditor();
       renderVars();
       renderSettings();
-      /* **导入 = 全量替换**：下面 persist() 会走 adoptPanelOwned，
-         而它对「没动过的键」一律取**导入前的存档** —— 结果导入包里的
-         targetLang / showOriginal / ocr.imageConfigId 会被静默改回旧值（第七版 §3.1）。
-         把这些键全标进 panelTouched，等于告诉 adoptPanelOwned「这些是我要的」。 */
       for (const k of PANEL_OWNED_SETTING_KEYS) panelTouched.add(k);
       panelTouched.add('imageConfigId');
       await persist();
-      panelTouched.clear();   // 导入落盘完就清掉，别影响后续正常保存的归属判断
-  setSaveStatus(T('opt_import_done_n', '导入完成（$1$ 条配置）', [String(state.configs.length)]));
+      panelTouched.clear();
+      setSaveStatus(T('opt_import_done_n', '导入完成（$1$ 条配置）', [String(state.configs.length)]));
     } catch (err) {
-    alert(T('opt_import_failed', '导入失败：') + (err && err.message));
+      await showActionDialog(T('opt_set_110', '导入'), T('opt_import_failed', '导入失败：') + (err && err.message));
     }
   });
 }
@@ -4217,9 +4239,10 @@ function flashSaved() {
 
 /** 下拉里只显示名字。代码不进下拉 —— 它是内部身份，用户面对的是名字。 */
 function fillTargetLangOptions() {
-  for (const row of currentLangMap()) {
-    els.langSelect.appendChild(newOption(row.code, row.name));
-  }
+  setSelectItems(
+    els.langSelect,
+    currentLangMap().map(row => ({ value: row.code, text: row.name }))
+  );
 }
 
 /** 某个代码现在该显示成什么：优先用户改过的名字，没有就用内置的 */
@@ -4232,13 +4255,6 @@ function targetDisplayOf(code) {
   return langDisplayName(code, T) || code;
 }
 
-function newOption(value, text) {
-  const opt = document.createElement('option');
-  opt.value = value;
-  opt.textContent = text;
-  return opt;
-}
-
 /** 当前这套「代码 → 名字」：用户的 targetNames 打底，缺的用内置名补 */
 function currentLangMap() {
   /* 顺序由 lib/template.js 的 orderedLangCodes 统一给 —— 面板顶栏那个下拉
@@ -4249,12 +4265,14 @@ function currentLangMap() {
 
 function renderTargetLang() {
   const cur = String(state.settings.targetLang || '');
-  /* 存档里的代码不在下拉里（手填的老存档、或者表里的行被删了）→ 临时补一条顶上 */
-  if (cur && ![...els.langSelect.options].some((o) => o.value === cur)) {
-    els.langSelect.appendChild(newOption(cur, targetDisplayOf(cur)));
+  const items = [...els.langSelect.querySelectorAll('mdui-menu-item')];
+  if (cur && !items.some((o) => o.value === cur)) {
+    els.langSelect.appendChild(newMenuItem(cur, targetDisplayOf(cur)));
   }
-  els.langSelect.value = cur || TARGET_PRESETS[0];
-  for (const opt of els.langSelect.options) opt.textContent = targetDisplayOf(opt.value);
+  for (const opt of els.langSelect.querySelectorAll('mdui-menu-item')) {
+    opt.textContent = targetDisplayOf(opt.value);
+  }
+  setSingleValue(els.langSelect, cur || TARGET_PRESETS[0]);
   renderLangMap();
 }
 
@@ -4266,11 +4284,6 @@ function setTargetLang(value) {
   renderPanelPreview();
 }
 
-/**
- * 画那张语言代码表。一行 = 一个 code + 它的名字。
- * 名字可改、行可上下移、也能自己加一行 —— 这就是「增加 code→target 对应关系」的入口。
- * 下拉里只显示名字，所以要有个地方能看见 code。
- */
 function renderLangMap() {
   const host = document.getElementById('lang-map');
   if (!host) return;
@@ -4285,23 +4298,23 @@ function renderLangMap() {
     codeEl.className = 'lang-map-code';
     codeEl.textContent = row.code;
 
-    const input = document.createElement('input');
-    input.type = 'text';
+    const input = document.createElement('mdui-text-field');
+    input.variant = 'outlined';
     input.value = row.name;
     input.className = 'lang-map-name';
     input.placeholder = row.code;
     input.addEventListener('input', () => setLangMapName(row.code, input.value));
 
-    const up = document.createElement('button');
-    up.type = 'button';
+    const up = document.createElement('mdui-button-icon');
+    up.variant = 'standard';
     up.className = 'lang-map-btn';
     up.innerHTML = uiIcon('up');
     up.setAttribute('aria-label', T('opt_up', '上移'));
     up.disabled = rows.indexOf(row) === 0;
     up.addEventListener('click', () => moveLang(row.code, -1));
 
-    const down = document.createElement('button');
-    down.type = 'button';
+    const down = document.createElement('mdui-button-icon');
+    down.variant = 'standard';
     down.className = 'lang-map-btn';
     down.innerHTML = uiIcon('down');
     down.setAttribute('aria-label', T('opt_down', '下移'));
@@ -4318,20 +4331,19 @@ function renderLangMap() {
   /* 末尾一行：加一个新的 code */
   const add = document.createElement('div');
   add.className = 'lang-map-add';
-  const codeIn = document.createElement('input');
-  codeIn.type = 'text';
+  const codeIn = document.createElement('mdui-text-field');
+  codeIn.variant = 'outlined';
   codeIn.className = 'lang-map-code-in';
   codeIn.placeholder = T('opt_lang_map_code_ph', '新代码，如 YUE');
-  const nameIn = document.createElement('input');
-  nameIn.type = 'text';
+  const nameIn = document.createElement('mdui-text-field');
+  nameIn.variant = 'outlined';
   nameIn.className = 'lang-map-name';
   nameIn.placeholder = T('opt_lang_map_name_ph', '它显示成什么');
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'primary';
+  const btn = document.createElement('mdui-button');
+  btn.variant = 'filled';
   btn.textContent = T('opt_lang_map_add', '加一行');
-  btn.addEventListener('click', () => {
-    if (addLangRow(codeIn.value, nameIn.value)) { codeIn.value = ''; nameIn.value = ''; }
+  btn.addEventListener('click', async () => {
+    if (await addLangRow(codeIn.value, nameIn.value)) { codeIn.value = ''; nameIn.value = ''; }
   });
   add.appendChild(codeIn);
   add.appendChild(nameIn);
@@ -4348,8 +4360,11 @@ function setLangMapName(code, value) {
   else delete state.settings.targetNames[code];
   renderPanelPreview();
   /* 下拉里那一项跟着改 */
-  const opt = [...els.langSelect.options].find((o) => o.value === code);
-  if (opt) opt.textContent = targetDisplayOf(code);
+  const opt = [...els.langSelect.querySelectorAll('mdui-menu-item')].find((o) => o.value === code);
+  if (opt) {
+    opt.textContent = targetDisplayOf(code);
+    els.langSelect.requestUpdate?.();
+  }
   scheduleSave();
   updatePreview();
 }
@@ -4377,16 +4392,16 @@ function clampInputNumber(el, fallback, min, max) {
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
-function addLangRow(rawCode, rawName) {
+async function addLangRow(rawCode, rawName) {
   const code = String(rawCode || '').trim().toUpperCase();
   const name = String(rawName || '').trim();
   if (!code) return false;
   if (!LOOKS_LIKE_CODE.test(code)) {
-    alert(T('opt_lang_map_bad_code', '语言代码只能用字母开头，由字母、数字、- 或 _ 组成。'));
+    await showActionDialog(T('opt_lang_map_label', '语言代码表'), T('opt_lang_map_bad_code', '语言代码只能用字母开头，由字母、数字、- 或 _ 组成。'));
     return false;
   }
   if (currentLangMap().some((r) => r.code === code)) {
-    alert(T('opt_lang_map_dup', '这个代码已经在表里了。'));
+    await showActionDialog(T('opt_lang_map_label', '语言代码表'), T('opt_lang_map_dup', '这个代码已经在表里了。'));
     return false;
   }
   if (!state.settings.targetNames) state.settings.targetNames = {};
@@ -4399,13 +4414,13 @@ function addLangRow(rawCode, rawName) {
 
 /** 重建下拉 + 重画表（顺序变了、或者多了行） */
 function rebuildLangSelect() {
-  els.langSelect.innerHTML = '';
   fillTargetLangOptions();
   renderTargetLang();
 }
 
 function bindTargetLang() {
-  els.langSelect.addEventListener('input', () => {
+  els.langSelect.addEventListener('change', () => {
+    if (!keepSingleValue(els.langSelect, state.settings.targetLang || TARGET_PRESETS[0])) return;
     setTargetLang(els.langSelect.value);
   });
 

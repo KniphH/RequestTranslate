@@ -8,8 +8,17 @@ import { maskRequest, runRequest } from './lib/engine.js';
 import { requestFields } from './lib/request-fields.js';
 
 import { fillUiIcons } from './lib/ui-icons.js';
+import { setSelectItems, keepSingleValue } from './lib/mdui-helpers.js';
 
 fillUiIcons();
+// Keep Escape inside an open <mdui-select> from dismissing the native toolbar popup window.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const openSelect = [...document.querySelectorAll('mdui-select')].some(
+    el => el.shadowRoot?.querySelector('mdui-dropdown')?.open
+  );
+  if (openSelect) e.preventDefault();
+}, true);
 const $ = (s) => document.querySelector(s);
 
 const sel = $('#sel');
@@ -234,14 +243,11 @@ async function init() {
 }
 
 function renderSelectors() {
-  sel.replaceChildren(...sel.querySelectorAll(':scope > button'));
-  for (const c of state.configs) {
-    const o = document.createElement('option');
-    o.value = c.id;
-    o.textContent = c.name;
-    sel.appendChild(o);
-  }
-  sel.value = state.activeConfigId;
+  setSelectItems(
+    sel,
+    state.configs.map(c => ({ value: c.id, text: c.name })),
+    state.activeConfigId
+  );
 
   /* 目标语言：和设置页 / 面板顶栏同一个值（settings.targetLang，存的是代码）。
      显示名优先取用户在「语言代码表」里改过的那个。 */
@@ -252,14 +258,11 @@ function renderSelectors() {
     const codes = orderedLangCodes(state.settings && state.settings.langOrder);
     const curLang = String(state.settings.targetLang || '');
     if (curLang && !codes.includes(curLang)) codes.unshift(curLang);
-    langSel.replaceChildren(...langSel.querySelectorAll(':scope > button'));
-    for (const code of codes) {
-      const o = document.createElement('option');
-      o.value = code;
-      o.textContent = langNameOf(code);
-      langSel.appendChild(o);
-    }
-    langSel.value = curLang || codes[0];
+    setSelectItems(
+      langSel,
+      codes.map(code => ({ value: code, text: langNameOf(code) })),
+      curLang || codes[0]
+    );
   }
 }
 
@@ -274,10 +277,12 @@ function updatePreference(apply) {
 }
 
 sel.addEventListener('change', () => {
+  if (!keepSingleValue(sel, state?.activeConfigId || '')) return;
   const value = sel.value;
   updatePreference(latest => { latest.activeConfigId = value; });
 });
 langSel.addEventListener('change', () => {
+  if (!keepSingleValue(langSel, state?.settings?.targetLang || '')) return;
   const value = langSel.value;
   updatePreference(latest => { latest.settings.targetLang = value; });
 });
