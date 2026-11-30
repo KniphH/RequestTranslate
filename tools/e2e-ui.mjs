@@ -6837,8 +6837,8 @@ try {
       (await localeOptions.locator('#o-note').textContent()).startsWith('Set apiKey'));
     await localeOptions.locator('#tab-vars').click();
     check('变量表单字段使用更新后的语言包',
-      await localeOptions.locator('[data-i18n="opt_ui_var_name"]').textContent() === 'Variable name' &&
-      await localeOptions.locator('[data-i18n="opt_ui_var_value"]').textContent() === 'Variable value');
+      await localeOptions.locator('#var-name').getAttribute('label') === 'Variable name' &&
+      await localeOptions.locator('#var-value').getAttribute('label') === 'Variable value');
     await localeOptions.locator('#tab-settings').click();
     check('设置搜索和分类概要使用更新后的语言包',
       await localeOptions.locator('#settings-search').getAttribute('placeholder') === 'Search settings' &&
@@ -6848,9 +6848,9 @@ try {
       await localeOptions.locator('.history-item [data-act="redo"]').first().textContent() === 'Translate again');
 
     await localePopup.goto(`chrome-extension://${extId}/popup.html`);
-    await localePopup.waitForFunction(() => document.querySelector('[data-i18n="popup_source"]')?.textContent === 'Source text');
+    await localePopup.waitForFunction(() => document.querySelector('#txt')?.getAttribute('label') === 'Source text');
     check('Popup 读取同一缓存，原文和翻译配置标签同步切换',
-      await localePopup.locator('[data-i18n="popup_config"]').textContent() === 'Translation config' &&
+      await localePopup.locator('#sel').getAttribute('label') === 'Translation config' &&
       await localePopup.locator('html').getAttribute('lang') === 'en');
   } finally {
     await localeOptions.close();

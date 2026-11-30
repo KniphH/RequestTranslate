@@ -1,98 +1,195 @@
-/* RequestTranslate shared tokens and MDUI 2 compact surface rules for Options and Popup. */
-:root{--ok:#17694f;--ok-bg:#edf8f2;--mono:"Cascadia Mono",Consolas,monospace;--body:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;color-scheme:light}
-*{box-sizing:border-box}
-html{margin:0;background:var(--bg);color:var(--ink);font-size:16px}
-body{margin:0;background:var(--bg);font:14px/1.5 var(--body);color:var(--ink)}
-[hidden]{display:none!important}
-:root[data-theme=dark]{--ok:#93dfc1;--ok-bg:#21392f;color-scheme:dark;color:var(--ink)}
-svg.icon{width:18px;height:18px;display:inline-block;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
-span[data-ui-icon]:not(.mark){display:inline-flex;flex:none;align-items:center;justify-content:center}
-button,input,textarea,select{font:inherit;color:inherit}
-button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-height:34px;padding:5px 11px;white-space:nowrap}
-button:hover:not(:disabled){background:var(--quiet);border-color:var(--strong)}
-button:disabled{opacity:.42;cursor:default}
-button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-button.ghost{border-color:transparent;background:transparent;color:var(--text)}
-button.icon-btn{width:34px;height:34px;padding:0}
-input:not([type=checkbox]):not([type=file]),textarea{display:block;border:1px solid var(--strong);border-radius:7px;background:var(--surface);width:100%;min-width:0;padding:7px 10px}
-textarea{resize:vertical}
-p,h1,h2,h3{margin:0}
-h1{font-size:27px;line-height:1.23;font-weight:690;letter-spacing:-.025em;overflow-wrap:anywhere}
-h2{font-size:16px;font-weight:680}
-h3{font-size:14px;font-weight:650}
-small,.subtle{font-size:12px;color:var(--muted)}
-label.field{display:grid;gap:5px;font-size:12px;font-weight:620;color:var(--text);min-width:0}
-label.field :is(input,textarea){font-size:14px;font-weight:400;color:var(--ink)}
-code,pre,.mono{font-family:var(--mono)}
-summary::-webkit-details-marker{display:none}
-details.simple>summary{list-style:none;display:flex;align-items:center;gap:5px;color:var(--text);cursor:pointer;min-height:32px;font-size:12px}
-details.simple:not([open])>summary .icon{transform:rotate(-90deg)}
+/* RequestTranslate shared M3 tokens and MDUI 2 native surface rules for Options and Popup. */
+:root {
+  --ok: #17694f;
+  --ok-bg: #edf8f2;
+  --mono: "Cascadia Mono", Consolas, monospace;
+  --body: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mdui-shape-corner-extra-small: 8px;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { margin: 0; background: var(--bg); color: var(--ink); font-size: 16px; }
+body { margin: 0; background: var(--bg); font: 14px/1.5 var(--body); color: var(--ink); }
+[hidden] { display: none !important; }
+:root[data-theme=dark] { --ok: #93dfc1; --ok-bg: #21392f; color-scheme: dark; color: var(--ink); }
 
-/* MDUI 2 shared density, icon alignment, danger semantics, and scrollbar styling */
-mdui-button{height:36px;font-family:var(--body);--shape-corner:10px}
-mdui-button[variant=text]{height:32px;--shape-corner:8px}
-mdui-button [slot=icon] svg.icon,mdui-button [slot=end-icon] svg.icon{width:17px;height:17px}
-mdui-button.danger{--mdui-color-primary:var(--mdui-color-error);--mdui-color-on-primary:var(--mdui-color-on-error);--mdui-color-outline:var(--mdui-color-error)}
-mdui-button-icon{width:34px;height:34px;font-size:18px;vertical-align:middle}
-mdui-button-icon svg.icon{width:18px;height:18px}
-mdui-button-icon.danger{color:rgb(var(--mdui-color-error));--mdui-comp-ripple-state-layer-color:var(--mdui-color-error)}
+svg.icon {
+  width: 18px; height: 18px; display: inline-block; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.75;
+  stroke-linecap: round; stroke-linejoin: round; vertical-align: middle;
+}
+span[data-ui-icon]:not(.mark) { display: inline-flex; flex: none; align-items: center; justify-content: center; }
 
-mdui-text-field{display:block;width:100%;min-width:0;font-family:var(--body);font-size:14px;font-weight:400}
-mdui-text-field::part(container){background:var(--surface);border-radius:8px;padding:0 10px}
-mdui-text-field:not([rows])::part(container){height:36px;min-height:36px}
-mdui-text-field::part(input){padding-block:7px;font-size:14px;line-height:20px;font-family:var(--body)}
-mdui-text-field[rows]::part(container){padding:4px 10px}
-mdui-text-field[rows]::part(input){margin-top:4px;padding-block:4px;line-height:1.5}
-mdui-text-field [slot=icon],mdui-text-field [slot=end-icon]{display:inline-flex;align-items:center;color:var(--muted)}
-mdui-text-field::part(toggle-password-button),mdui-text-field::part(clear-button){width:28px;height:28px}
-mdui-text-field [slot=clear-button],mdui-text-field [slot=toggle-password-button]{width:26px;height:26px}
-mdui-text-field [slot=clear-button] svg.icon,mdui-text-field [slot=toggle-password-button] svg.icon{width:15px;height:15px}
+/* Native elements intentionally retained (code textareas, inline headings, swatches, file picker) */
+button, input, textarea, select { font: inherit; color: inherit; }
+button {
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  min-height: 36px; padding: 6px 12px; white-space: nowrap;
+}
+button:hover:not(:disabled) { background: var(--quiet); border-color: var(--strong); }
+button:disabled { opacity: .42; cursor: default; }
+button:focus-visible, summary:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+button.ghost { border-color: transparent; background: transparent; color: var(--text); }
+input:not([type=checkbox]):not([type=file]), textarea {
+  display: block; border: 1px solid var(--strong); border-radius: 8px;
+  background: var(--surface); width: 100%; min-width: 0; padding: 8px 12px;
+}
+textarea { resize: vertical; }
 
-mdui-select{display:block;width:100%;min-width:0;font-family:var(--body);font-size:14px;font-weight:400}
-mdui-select::part(text-field__container){background:var(--surface);border-radius:8px;min-height:36px;height:36px;padding:0 8px 0 10px}
-mdui-select::part(text-field__input){padding-block:6px;font-size:14px;line-height:20px;font-family:var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-mdui-select [slot=end-icon]{display:inline-flex;align-items:center;color:var(--muted)}
-mdui-select [slot=end-icon] svg.icon{width:15px;height:15px}
-mdui-select::part(menu){max-height:min(260px,45dvh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--m3-outline) var(--m3-surface-container-high);background-color:var(--m3-surface-container-high);min-width:140px}
-mdui-menu{background-color:var(--m3-surface-container-high);scrollbar-width:thin;scrollbar-color:var(--m3-outline) var(--m3-surface-container-high)}
-mdui-menu-item{font-family:var(--body)}
+p, h1, h2, h3 { margin: 0; }
+h1 { font-size: 26px; line-height: 1.24; font-weight: 680; letter-spacing: -.02em; overflow-wrap: anywhere; }
+h2 { font-size: 16px; font-weight: 660; letter-spacing: -.01em; }
+h3 { font-size: 14px; font-weight: 650; }
+small, .subtle { font-size: 12px; color: var(--muted); }
+label.field { display: grid; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text); min-width: 0; }
+label.field :is(input, textarea) { font-size: 14px; font-weight: 400; color: var(--ink); }
+code, pre, .mono { font-family: var(--mono); }
+summary::-webkit-details-marker { display: none; }
+details.simple > summary {
+  list-style: none; display: inline-flex; align-items: center; gap: 6px;
+  color: var(--text); cursor: pointer; min-height: 34px; font-size: 12.5px; font-weight: 500;
+}
+details.simple:not([open]) > summary .icon { transform: rotate(-90deg); }
 
-mdui-segmented-button-group{height:36px;--shape-corner:10px;font-family:var(--body)}
-mdui-segmented-button-group[full-width]>mdui-segmented-button{flex:1 1 0;min-width:0}
-mdui-segmented-button{font-size:13px;font-family:var(--body)}
-mdui-segmented-button::part(button){padding-inline:10px}
+/* MDUI 2 native M3 typography, danger roles, floating-label alignment & scrollbars */
+mdui-button { font-family: var(--body); }
+mdui-button[variant=text] { height: 36px; }
+mdui-button [slot=icon] svg.icon, mdui-button [slot=end-icon] svg.icon { width: 18px; height: 18px; }
+mdui-button.danger {
+  --mdui-color-primary: var(--mdui-color-error);
+  --mdui-color-on-primary: var(--mdui-color-on-error);
+  --mdui-color-outline: var(--mdui-color-error);
+}
+mdui-button[variant=outlined].danger {
+  color: rgb(var(--mdui-color-error));
+  --mdui-comp-ripple-state-layer-color: var(--mdui-color-error);
+}
+mdui-button-icon { width: 40px; height: 40px; vertical-align: middle; }
+mdui-button-icon svg.icon { width: 19px; height: 19px; }
+mdui-button-icon.danger {
+  color: rgb(var(--mdui-color-error));
+  --mdui-comp-ripple-state-layer-color: var(--mdui-color-error);
+}
+mdui-fab[size=small] svg.icon { width: 20px; height: 20px; }
 
-mdui-switch{height:32px}
-mdui-checkbox{font-family:var(--body);font-size:13px;color:var(--text)}
-mdui-list{padding:0}
-mdui-list-item{font-family:var(--body);--shape-corner-rounded:10px}
+/* Native M3 Outlined Text Field (comfortable 48px single-line height with genuine floating label) */
+mdui-text-field { display: block; width: 100%; min-width: 0; font-family: var(--body); }
+mdui-text-field::part(container) { height: auto; }
+mdui-text-field:not([rows])::part(input) {
+  padding-block: 12px; font-size: 14px; line-height: 22px; font-family: var(--body);
+}
+mdui-text-field[rows]::part(input) {
+  font-size: 14px; line-height: 1.55; font-family: var(--body); resize: vertical;
+}
+mdui-text-field::part(label) { font-size: 14px; }
+mdui-text-field[focused]::part(label),
+mdui-text-field[focused-style]::part(label) { font-size: 12px; }
+mdui-text-field::part(supporting) { padding: 4px 12px 0; }
+mdui-text-field [slot=icon], mdui-text-field [slot=end-icon] { display: inline-flex; align-items: center; color: var(--muted); }
+mdui-text-field [slot=clear-button], mdui-text-field [slot=toggle-password-button] { width: 34px; height: 34px; }
+mdui-text-field [slot=clear-button] svg.icon, mdui-text-field [slot=toggle-password-button] svg.icon { width: 17px; height: 17px; }
 
-mdui-dialog{--shape-corner:16px;--z-index:2400;padding:16px}
-mdui-dialog::part(panel){width:min(420px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 32px);background:var(--m3-surface-container-high);color:var(--ink)}
-mdui-dialog::part(headline){font-size:18px;font-weight:660;line-height:1.35;color:var(--ink)}
-mdui-dialog::part(body){color:var(--text);font-size:14px}
-mdui-dialog::part(action){gap:8px;padding-top:14px}
+/* Native M3 Outlined Select */
+mdui-select { display: block; width: 100%; min-width: 0; font-family: var(--body); }
+mdui-select::part(text-field__input) {
+  padding-block: 12px; font-size: 14px; line-height: 22px; font-family: var(--body);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+mdui-select::part(text-field__label) { font-size: 14px; }
+mdui-select [slot=end-icon] { display: inline-flex; align-items: center; color: var(--muted); }
+mdui-select [slot=end-icon] svg.icon { width: 16px; height: 16px; }
+mdui-select::part(menu) {
+  max-height: min(280px, 48dvh); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--m3-outline) var(--m3-surface-container-high);
+  background-color: var(--m3-surface-container-high); min-width: 148px;
+}
+mdui-menu {
+  background-color: var(--m3-surface-container-high);
+  scrollbar-width: thin; scrollbar-color: var(--m3-outline) var(--m3-surface-container-high);
+}
+mdui-menu-item { font-family: var(--body); }
 
-.file-picker{position:relative;display:flex;align-items:center;gap:3px;min-width:0;height:36px;padding-inline:3px;border:1px solid var(--strong);border-radius:8px;background:var(--surface);color:var(--ink)}
-.file-picker:hover,.file-picker:focus-within{border-color:var(--control-border)}
-.file-choose{position:relative;display:flex;align-items:center;gap:7px;min-width:0;flex:1;align-self:stretch;padding-inline:6px;border-radius:5px;cursor:pointer}
-.file-choose .icon{width:16px;height:16px;color:var(--muted)}
-.file-choose input[type=file]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
-.file-choose:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:1px}
-.file-picker[data-chosen] .file-choose{flex:0 0 30px;justify-content:center;padding:0}
-.file-picker [data-file-name]{display:block;flex:1;min-width:0;height:30px;min-height:30px;padding:0 3px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.file-picker [data-file-clear]{width:28px;height:28px}
-.file-picker [data-file-clear] .icon{width:15px;height:15px}
-.file-full-name{position:absolute;z-index:3;inset: auto 0 calc(100% + 5px);padding:5px 8px;border:1px solid var(--strong);border-radius:6px;background:var(--surface);color:var(--ink);font-size:12px;overflow-wrap:anywhere}
+/* Native M3 full-pill Segmented Button Group */
+mdui-segmented-button-group { font-family: var(--body); }
+mdui-segmented-button-group[full-width] > mdui-segmented-button { flex: 1 1 0; min-width: 0; }
+mdui-segmented-button { font-size: 13.5px; font-family: var(--body); }
 
-.spin{width:13px;height:13px;border:2px solid var(--strong);border-top-color:var(--brand);border-radius:50%;display:inline-block;animation:spin .8s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+mdui-checkbox { font-family: var(--body); font-size: 13.5px; color: var(--text); }
+mdui-list { padding: 0; }
+mdui-list-item { font-family: var(--body); }
+mdui-card { display: block; font-family: var(--body); }
+mdui-chip { font-family: var(--mono); --shape-corner: 8px; height: 30px; font-size: 12px; }
+mdui-divider { display: block; }
+mdui-tooltip { --z-index: 2500; }
 
-/* Shared M3 semantic roles. */
-:root,:root[data-theme=dark]{
- --bg:var(--m3-surface);--surface:var(--m3-surface-container-low);--quiet:var(--m3-surface-container);--code:var(--m3-surface-container-high);
- --ink:var(--m3-on-surface);--text:var(--m3-on-surface);--muted:var(--m3-on-surface-variant);--line:var(--m3-outline-variant);--strong:var(--m3-outline);
- --brand:var(--m3-primary);--brand-ink:var(--m3-primary);--lilac:var(--m3-secondary-container);--on:var(--m3-on-primary);--focus:var(--m3-primary);
- --bad:var(--m3-error);--bad-bg:var(--m3-error-container);--control-border:var(--m3-outline);--control-disabled:var(--m3-on-surface-variant);
+/* Native M3 Extra-Large 28px Dialog */
+mdui-dialog { --z-index: 2400; padding: 16px; }
+mdui-dialog::part(panel) {
+  width: min(440px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 32px);
+  background: var(--m3-surface-container-high);
+  color: var(--ink);
+}
+mdui-dialog::part(headline) { font-size: 20px; font-weight: 660; line-height: 1.35; color: var(--ink); }
+mdui-dialog::part(body) { color: var(--text); font-size: 14px; }
+mdui-dialog::part(action) { gap: 8px; }
+
+/* Retained accessible native file picker */
+.file-picker {
+  position: relative; display: flex; align-items: center; gap: 4px; min-width: 0;
+  height: 44px; padding-inline: 8px; border: 1px solid var(--strong); border-radius: 8px;
+  background: var(--surface); color: var(--ink);
+}
+.file-picker:hover, .file-picker:focus-within { border-color: var(--ink); }
+.file-choose {
+  position: relative; display: flex; align-items: center; gap: 8px; min-width: 0;
+  flex: 1; align-self: stretch; padding-inline: 6px; border-radius: 6px; cursor: pointer;
+}
+.file-choose .icon { width: 18px; height: 18px; color: var(--brand); }
+.file-choose input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.file-choose:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+.file-picker[data-chosen] .file-choose { flex: 0 0 32px; justify-content: center; padding: 0; }
+.file-picker [data-file-name] {
+  display: block; flex: 1; min-width: 0; height: 32px; min-height: 32px; padding: 0 4px;
+  text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.file-picker [data-file-clear] { width: 32px; height: 32px; }
+.file-picker [data-file-clear] .icon { width: 16px; height: 16px; }
+.file-full-name {
+  position: absolute; z-index: 3; inset: auto 0 calc(100% + 6px); padding: 6px 10px;
+  border: 1px solid var(--strong); border-radius: 8px; background: var(--m3-surface-container-high);
+  color: var(--ink); font-size: 12px; overflow-wrap: anywhere;
+}
+
+.spin {
+  width: 14px; height: 14px; border: 2px solid var(--strong); border-top-color: var(--brand);
+  border-radius: 50%; display: inline-block; animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+/* Shared M3 semantic roles */
+:root, :root[data-theme=dark] {
+  --bg: var(--m3-surface);
+  --surface: var(--m3-surface-container-low);
+  --quiet: var(--m3-surface-container);
+  --code: var(--m3-surface-container-high);
+  --ink: var(--m3-on-surface);
+  --text: var(--m3-on-surface);
+  --muted: var(--m3-on-surface-variant);
+  --line: var(--m3-outline-variant);
+  --strong: var(--m3-outline);
+  --brand: var(--m3-primary);
+  --brand-ink: var(--m3-primary);
+  --lilac: var(--m3-secondary-container);
+  --on: var(--m3-on-primary);
+  --focus: var(--m3-primary);
+  --bad: var(--m3-error);
+  --bad-bg: var(--m3-error-container);
+  --control-border: var(--m3-outline);
+  --control-disabled: var(--m3-on-surface-variant);
 }

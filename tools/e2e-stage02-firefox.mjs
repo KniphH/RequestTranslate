@@ -111,7 +111,7 @@ try {
   await navigate('options.html');
   await evaluate(`new Promise(resolve => {
     const timer = setInterval(() => {
-      if (!document.querySelector('.builtin-entries details')) return;
+      if (!document.querySelector('#cfg-list .cfg-item')) return;
       clearInterval(timer);
       resolve(true);
     }, 30);
@@ -150,8 +150,8 @@ try {
   assert.equal(popup.scrollWidth, popup.width);
   assert.equal(popup.empty, true);
   assert(popup.config.right < popup.language.x && popup.language.right < popup.settings.x);
-  assert.equal(popup.config.y, popup.settings.y);
-  assert.equal(popup.settings.width, 34);
+  assert(Math.abs((popup.config.y + popup.config.height / 2) - (popup.settings.y + popup.settings.height / 2)) <= 2);
+  assert.equal(popup.settings.width, 38);
   writeFileSync(resolve(evidence, 'toolbar-firefox-regression.json'), JSON.stringify({version: capabilities.browserVersion, ...popup}, null, 2) + '\n');
   console.log(`Firefox ${capabilities.browserVersion}: installed the XPI and verified keyboard segments, mobile variables and the native 400 CSS px toolbar popup.`);
 

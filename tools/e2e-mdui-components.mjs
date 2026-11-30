@@ -67,7 +67,9 @@ try {
     const tags = [
       'mdui-dialog', 'mdui-list', 'mdui-list-item', 'mdui-text-field', 'mdui-select',
       'mdui-menu', 'mdui-menu-item', 'mdui-dropdown', 'mdui-segmented-button-group',
-      'mdui-segmented-button', 'mdui-switch', 'mdui-checkbox', 'mdui-button', 'mdui-button-icon'
+      'mdui-segmented-button', 'mdui-switch', 'mdui-checkbox', 'mdui-button', 'mdui-button-icon',
+      'mdui-tabs', 'mdui-tab', 'mdui-navigation-bar', 'mdui-navigation-bar-item',
+      'mdui-fab', 'mdui-card', 'mdui-chip', 'mdui-divider', 'mdui-tooltip', 'mdui-snackbar'
     ];
     return tags.every(t => Boolean(customElements.get(t)));
   });
@@ -77,6 +79,82 @@ try {
   await opt.waitForTimeout(300);
   const initialStatus = await opt.locator('#save-status').textContent();
   assert(initialStatus.includes('已保存'), `Expected saved status on load, got: ${initialStatus}`);
+
+  // 2b. Desktop mdui-tabs primary indicator, inline layout & keyboard Arrow navigation
+  const desktopTabsInfo = await opt.evaluate(() => {
+    const tabs = document.getElementById('desktop-tabs');
+    const items = [...tabs.querySelectorAll('mdui-tab')];
+    return {
+      tag: tabs.tagName,
+      variant: tabs.getAttribute('variant'),
+      value: tabs.value,
+      count: items.length,
+      allInline: items.every(i => i.hasAttribute('inline')),
+      selectedAria: items[0].getAttribute('aria-selected')
+    };
+  });
+  assert.deepEqual(desktopTabsInfo, {
+    tag: 'MDUI-TABS',
+    variant: 'primary',
+    value: 'configs',
+    count: 4,
+    allInline: true,
+    selectedAria: 'true'
+  });
+  await opt.locator('#tab-configs').focus();
+  await opt.keyboard.press('ArrowRight');
+  assert.equal(await opt.evaluate(() => document.getElementById('desktop-tabs').value), 'ocr');
+  assert.equal(await opt.locator('#panel-ocr').isVisible(), true);
+  await opt.keyboard.press('ArrowLeft');
+  assert.equal(await opt.evaluate(() => document.getElementById('desktop-tabs').value), 'configs');
+
+  // 2c. Small FABs, Outlined floating-label fields (zero helper overlap), mdui-card, mdui-chip & mdui-snackbar
+  assert.equal(await opt.locator('#btn-new').evaluate(el => el.tagName + ':' + el.getAttribute('size')), 'MDUI-FAB:small');
+  await opt.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
+  await opt.evaluate(() => {
+    const b = document.querySelector('#req-blocks .req-block');
+    if (b && !b.classList.contains('open')) b.querySelector('.rb-head')?.click();
+  });
+  const basicGeom = await opt.evaluate(() => {
+    const block = document.querySelector('#req-blocks .req-block');
+    const secretWrap = block.querySelector('[data-request-field="key"]').closest('.field');
+    const promptWrap = block.querySelector('[data-request-field="prompt"]').closest('.field');
+    const secretField = block.querySelector('[data-request-field="key"]');
+    const modelField = block.querySelector('[data-request-field="model"]');
+    const sr = secretWrap.getBoundingClientRect();
+    const pr = promptWrap.getBoundingClientRect();
+    const sc = secretField.shadowRoot.querySelector('[part="container"]').getBoundingClientRect();
+    const mc = modelField.shadowRoot.querySelector('[part="container"]').getBoundingClientRect();
+    return {
+      cardTag: block.tagName,
+      secretHelper: secretField.getAttribute('helper'),
+      noOverlap: sr.bottom <= pr.top + 0.5,
+      matchedContainerHeight: Math.abs(sc.height - mc.height) <= 1
+    };
+  });
+  assert.equal(basicGeom.cardTag, 'MDUI-CARD');
+  assert(basicGeom.secretHelper.includes('{{apiKey}}'), 'Secret field must expose variable helper');
+  assert.equal(basicGeom.noOverlap, true, 'Secret helper text must not overlap prompt field');
+  assert.equal(basicGeom.matchedContainerHeight, true, 'Secret and model Outlined containers must match height');
+
+  // Switch to advanced mode and verify mdui-chip inserts placeholder at cursor selectionStart
+  await opt.locator('#req-blocks .request-modes mdui-segmented-button[value="advanced"]').click();
+  const chipInsertOk = await opt.evaluate(() => {
+    const block = document.querySelector('#req-blocks .req-block');
+    const ta = block.querySelector('.rb-request');
+    const orig = ta.value;
+    ta.focus();
+    ta.setSelectionRange(5, 5);
+    const chip = block.querySelector('.chips mdui-chip.chip[data-ins="{{title}}"]');
+    if (!chip) return false;
+    chip.click();
+    const ok = ta.value.slice(5, 5 + '{{title}}'.length) === '{{title}}';
+    ta.value = orig;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    return ok;
+  });
+  assert.equal(chipInsertOk, true, 'mdui-chip must insert placeholder at textarea cursor position');
+  await opt.locator('#req-blocks .request-modes mdui-segmented-button[value="basic"]').click();
 
   // 3. Single-selection guard: clicking already-selected segmented button must NOT clear value
   await opt.locator('[data-tab="settings"]').click();
@@ -162,6 +240,54 @@ try {
       );
     }
   }
+
+  // 8b. Mobile 390px floating mdui-navigation-bar: single fixed layer, shared state & scroll-to-bottom non-occlusion
+  await opt.setViewportSize({ width: 390, height: 700 });
+  await opt.locator('[data-tab="configs"]').click();
+  const mobileNavCheck = await opt.evaluate(() => {
+    const shell = document.getElementById('mobile-nav-shell');
+    const nav = document.getElementById('mobile-nav');
+    const items = [...nav.querySelectorAll('mdui-navigation-bar-item')];
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const lastRow = [...document.querySelectorAll('#cfg-list .cfg-row')].at(-1);
+    const shellRect = shell.getBoundingClientRect();
+    const lastRect = lastRow.getBoundingClientRect();
+    return {
+      shellTag: shell.tagName,
+      navTag: nav.tagName,
+      labelVisibility: nav.getAttribute('label-visibility'),
+      itemCount: items.length,
+      shellPos: getComputedStyle(shell).position,
+      navPos: getComputedStyle(nav).position,
+      bodyPadBottom: getComputedStyle(document.body).paddingBottom,
+      listLastUncovered: lastRect.bottom <= shellRect.top + 1
+    };
+  });
+  assert.deepEqual(mobileNavCheck, {
+    shellTag: 'MDUI-CARD',
+    navTag: 'MDUI-NAVIGATION-BAR',
+    labelVisibility: 'labeled',
+    itemCount: 4,
+    shellPos: 'fixed',
+    navPos: 'relative',
+    bodyPadBottom: '0px',
+    listLastUncovered: true
+  });
+  // Verify detail page bottom element also scrolls completely clear of floating nav
+  await opt.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
+  const detailUncovered = await opt.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const shellRect = document.getElementById('mobile-nav-shell').getBoundingClientRect();
+    const previewSummary = document.querySelector('#editor details.preview summary').getBoundingClientRect();
+    return previewSummary.bottom <= shellRect.top + 1;
+  });
+  assert.equal(detailUncovered, true, 'Mobile detail bottom content must scroll clear of floating navigation bar');
+  // Verify shared navigation state across mobile -> desktop resize
+  await opt.locator('[data-tab="vars"]').click();
+  await opt.locator('#builtin-body .builtin-row mdui-button-icon').first().click();
+  await opt.locator('mdui-snackbar').first().waitFor({ state: 'attached' });
+  await opt.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await opt.evaluate(() => document.getElementById('desktop-tabs').value), 'vars', 'Desktop tabs must preserve mobile tab state');
 
   // 9. Popup basic keyboard & select check
   const popup = await ctx.newPage();

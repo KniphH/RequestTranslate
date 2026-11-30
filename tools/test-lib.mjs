@@ -2093,7 +2093,9 @@ section('15f. 设置页的「图片配置」那条线也认后备');
       /* 别把绘制逻辑又搬回两栏各自里 */
       (opt.match(/blockHtml\(it, i, all\.length - 1/g) || []).length === 1);
   check('OCR 无图片模板及响应格式控件，并保留提取路径',
-    opt.includes("${ocr ? '' : templateFieldHtml({") && opt.includes('${ocr ? \'\' : `<label class="field rb-only-request">') && opt.includes('class="rb-path"'));
+    opt.includes("${ocr ? '' : templateFieldHtml({") &&
+      /\$\{ocr \? '' : `<(?:label|div) class="field rb-only-request">/.test(opt) &&
+      opt.includes('class="rb-path"'));
   check('OCR 供应商也能加后备（#btn-ocr-add-fallback + normalizeOcrItem）',
     opt.includes('els.btnOcrAddFallback.addEventListener') &&
       opt.includes('normalizeOcrItem({ request: p.request })') &&
@@ -3211,7 +3213,9 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
   check('变量编辑器提供独立名称和值字段',
     opt.includes("$('#var-name')") && opt.includes("$('#var-value')"));
   check('变量宽屏具有单侧列表和独立编辑区',
-    css.includes('.variable-layout > .list') && css.includes('grid-template-rows: repeat(2, minmax(0, 1fr))'));
+    css.includes('.variable-layout > .list') &&
+      (css.includes('grid-template-rows: repeat(2, minmax(0, 1fr))') ||
+        css.includes('grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr)')));
   check('变量沿用指针排序及桌面顺序按钮',
     opt.includes('bindSortDrag(els.varsBody, moveVariable)') && opt.includes('onMove: moveVariable') && css.includes('touch-action:none'));
   check('变量摘要不渲染多行编辑器',
@@ -4723,12 +4727,12 @@ await (async () => {
     const popupHtml = readFileSync(new URL('../popup.html', import.meta.url), 'utf8');
     const popupJs = readFileSync(new URL('../popup.js', import.meta.url), 'utf8');
     check('popup.html 的按钮/占位符都带 data-i18n（不再是裸中文）',
-      (popupHtml.match(/data-i18n(?:-title|-ph)?=/g) || []).length >= 7,
-      String((popupHtml.match(/data-i18n(?:-title|-ph)?=/g) || []).length) + ' 处');
+      (popupHtml.match(/data-i18n(?:-title|-ph|-label)?=/g) || []).length >= 7,
+      String((popupHtml.match(/data-i18n(?:-title|-ph|-label)?=/g) || []).length) + ' 处');
     check('popup.js 会载入下载语言包（不是只查 chrome.i18n）',
       /rt_i18n/.test(popupJs) && /loadPopupPack/.test(popupJs));
     check('popup.js 启动时先载包再铺界面',
-      /await loadPopupPack\(\)[\s\S]{0,200}applyPopupI18n\(\)/.test(popupJs));
+      /await (?:Promise\.all\(\[\s*)?loadPopupPack\(\)[\s\S]{0,200}applyPopupI18n\(\)/.test(popupJs));
   }
 
   /* **切回中文必须把语言代码表的名字也重建回中文**（kniph 2026-11-24 报的）：

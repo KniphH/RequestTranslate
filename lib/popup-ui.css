@@ -1,35 +1,93 @@
-/* The browser sizes the toolbar popup from its contents. */
+/* The browser sizes the toolbar popup from its contents (400 CSS px width). */
 body { width: 400px; }
-html,body{background:var(--surface)}
-.popup{padding:20px 21px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-.popup .selects{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,.54fr) 34px;align-items:end;gap:7px}
-.popup .selects mdui-select{min-width:0;width:100%}
-.popup .selects mdui-select::part(text-field__container){min-height:34px;height:34px;padding-left:10px;padding-right:6px}
-.popup .selects mdui-select::part(text-field__input){padding-block:5px;font-size:13px;line-height:20px}
-.popup .selects mdui-select::part(menu){max-height:176px}
-.popup .selects #link-options{width:34px;height:34px}
-.popup-source-head{display:flex;justify-content:space-between;align-items:center;color:var(--text);font-size:12px;font-weight:620;margin-bottom:3px}
-.popup-source-head mdui-button-icon{height:28px;width:28px}
-.popup-source mdui-text-field{width:100%}
-.popup-source mdui-text-field::part(container){padding:2px 10px}
-.popup-source mdui-text-field::part(input){margin-top:6px;padding-bottom:6px;font-size:14px;line-height:1.5;min-height:79px;max-height:160px;resize:vertical}
-.popup-action mdui-button{width:100%;height:36px}
-.popup-result{padding:8px 0 2px}
-.popup-result:not(#translation){border-top:1px solid var(--line)}
-.popup-result p{margin-top:4px}
-.popup-result .row-flex{min-height:27px;display:flex;align-items:center;gap:8px;justify-content:space-between}
-.popup-result-body{white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow-y:auto;overscroll-behavior:contain;line-height:1.6}
-.popup-result.error{color:var(--bad)}
-.popup-result .copy-result{width:28px;height:28px}
-.popup-result .status{display:flex;align-items:center;gap:8px;font-size:12px}
-.popup-spin{width:16px;height:16px;flex:none}
-.popup-result .inline-retry{height:28px;min-width:0;font-weight:650}
-.popup-error-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;font-weight:650;min-height:28px}
-.popup-action .icon path{fill:currentColor;paint-order:stroke;stroke-width:1.5}
+html, body {
+  background: var(--bg);
+  --mdui-color-background: var(--mdui-color-surface);
+}
+.popup {
+  padding: 18px 18px 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+}
+.popup .selects {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(94px, .55fr) 38px;
+  align-items: center;
+  gap: 8px;
+}
+.popup .selects mdui-select { min-width: 0; width: 100%; }
+.popup .selects mdui-select::part(text-field__container) {
+  min-height: 44px;
+  height: 44px;
+  padding-left: 12px;
+  padding-right: 6px;
+}
+.popup .selects mdui-select::part(text-field__input) {
+  padding-block: 10px;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.popup .selects mdui-select::part(menu) { max-height: 196px; }
+.popup .selects #link-options { width: 38px; height: 38px; }
 
-.popup #status{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
-.popup #status:empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.popup #status.error-text{color:var(--bad)}
-.popup-diagnostic-fields{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 8px;margin:0 0 4px;font-size:11px;color:var(--muted)}
-.popup-diagnostic-fields dd{margin:0;overflow-wrap:anywhere}
-.popup pre.preview { white-space: pre; overflow: auto; color: var(--text); background: var(--code); padding: 8px; font-size: 11px; border-radius: 6px; }
+.popup-source mdui-text-field { width: 100%; }
+.popup-source mdui-text-field::part(container) {
+  align-items: flex-start;
+  padding: 4px 8px 4px 12px;
+}
+.popup-source mdui-text-field::part(input) {
+  font-size: 14px;
+  line-height: 1.55;
+  min-height: 82px;
+  max-height: 164px;
+  resize: vertical;
+}
+.popup-source #btn-clear {
+  width: 32px;
+  height: 32px;
+  margin-top: 2px;
+}
+
+.popup-action mdui-button { width: 100%; height: 40px; }
+.popup-action .icon path { fill: currentColor; paint-order: stroke; stroke-width: 1.5; }
+
+mdui-card.popup-result {
+  --shape-corner: 14px;
+  --mdui-color-surface-container-highest: var(--mdui-color-surface-container-low);
+  padding: 10px 14px;
+  overflow: visible;
+}
+mdui-card.popup-result.error {
+  --mdui-color-surface-container-highest: var(--mdui-color-error-container);
+  color: var(--m3-on-error-container, var(--bad));
+}
+.popup-loading, .popup-inline-msg { padding: 6px 2px 2px; }
+.popup-inline-msg.error { color: var(--bad); font-size: 13px; }
+.popup-result p { margin-top: 4px; }
+.popup-result .row-flex { min-height: 30px; display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.popup-result-body {
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 150px; overflow-y: auto; overscroll-behavior: contain; line-height: 1.6;
+}
+.popup-result .copy-result { width: 32px; height: 32px; }
+.popup-result .status { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.popup-spin { width: 18px; height: 18px; flex: none; }
+.popup-result .inline-retry { height: 30px; min-width: 0; font-weight: 650; }
+.popup-error-heading {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 8px; font-size: 14px; font-weight: 650; min-height: 30px;
+}
+
+.popup #status { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.popup #status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.popup #status.error-text { color: var(--bad); }
+.popup-diagnostic-fields {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 8px; margin: 4px 0 2px; font-size: 11.5px; color: var(--muted);
+}
+.popup-diagnostic-fields dd { margin: 0; overflow-wrap: anywhere; }
+.popup pre.preview {
+  white-space: pre; overflow: auto; color: var(--text);
+  background: var(--code); padding: 8px 10px; font-size: 11px; border-radius: 8px;
+}

@@ -67,7 +67,7 @@ function inline(html) {
 import { uid, allRequests, requestChain, requestTemplateFor } from './lib/requests.js';
 import { runRequest, previewRequest } from './lib/engine.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
-import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady } from './lib/mdui-helpers.js';
+import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, showSnackbar } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
 import { bindOptionsNavigation, bindSettingsDirectory, narrowOptions, openOptionsDetail } from './lib/options-navigation.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
@@ -158,6 +158,9 @@ const els = {
   ocrTestBtn: $('#btn-ocr-test'),
   ocrTestResult: $('#ocr-test-result'),
   oTestLabel: $('#o-test-label'),
+  desktopTabs: $('#desktop-tabs'),
+  mobileNavShell: $('#mobile-nav-shell'),
+  mobileNav: $('#mobile-nav'),
 };
 
 /**
@@ -196,9 +199,73 @@ function escapeHtml(s) {  return String(s ?? '')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
-/* ---- 启动 ---- */
+/* ---- 启动与按需页签初始化 ---- */
 
-fillUiIcons();
+const readyTabs = new Set(['configs']);
+let langMapReady = false;
+let currentTab = 'configs';
+
+function prepareScope(root) {
+  if (!root) return;
+  fillUiIcons(root);
+  for (const element of root.querySelectorAll('[data-ui-label]')) {
+    if (element.dataset.uiLabelDone) continue;
+    const label = T(element.dataset.uiLabel, element.textContent.trim());
+    element.setAttribute('aria-label', label);
+    element.title = label;
+    element.dataset.uiLabelDone = '1';
+  }
+  syncTooltips(root);
+}
+
+function ensureLangMapReady() {
+  if (langMapReady) return;
+  langMapReady = true;
+  renderLangMap();
+}
+
+function ensureTabReady(tab) {
+  if (readyTabs.has(tab)) return;
+  readyTabs.add(tab);
+  const panel = document.querySelector(`[data-panel="${tab}"]`);
+  if (!panel) return;
+  prepareScope(panel);
+  bindSettingHelp(panel);
+  if (tab === 'ocr') {
+    renderOcrList();
+    renderOcrEditor();
+  } else if (tab === 'vars') {
+    renderVars();
+    renderBuiltinVariables();
+  } else if (tab === 'settings') {
+    fillTargetLangOptions();
+    renderSettings();
+    bindSettingsDirectory(panel, key => T(key, ''), settingHelp, key => {
+      if (key === 'translation') ensureLangMapReady();
+      if (key === 'panel') renderPanelPreview();
+    });
+  }
+  window.RTI18n?.applyI18n?.(panel, { onlyMissing: true });
+}
+
+function refreshReadyTabs() {
+  renderConfigList();
+  renderEditor();
+  if (readyTabs.has('ocr')) {
+    renderOcrList();
+    renderOcrEditor();
+  }
+  if (readyTabs.has('vars')) {
+    renderVars();
+  }
+  if (readyTabs.has('settings')) {
+    fillTargetLangOptions();
+    renderSettings();
+  } else {
+    applyTheme();
+  }
+}
+
 init().catch((err) => {
   document.body.innerHTML =
     '<pre style="padding:24px;color:#f87171">' + inline(T('opt_err_boot', '设置页初始化失败：')) + escapeHtml(err && err.message) + '</pre>';
@@ -213,8 +280,7 @@ async function init() {
   state = state0;
   document.documentElement.lang = i18nApi?.currentPack()?.lang || 'zh-CN';
 
-  /* HTML 里带 data-i18n / data-i18n-title / data-i18n-ph 的节点在这里统一填。
-     只做一次：那些文案是静态的，后续重渲染不会碰它们。 */
+  /* HTML 里带 data-i18n / data-i18n-title / data-i18n-ph / data-i18n-label 的静态节点统一填充。 */
   if (i18nApi && i18nApi.applyI18n) i18nApi.applyI18n(document);
 
   editingId = state.activeConfigId;
@@ -226,20 +292,19 @@ async function init() {
   els.ocrBlocks.after(els.oNote);
 
   document.querySelector('.brand .mark').innerHTML = BRAND_MARK_SVG;
-  fillUiIcons();
-  for (const element of document.querySelectorAll('[data-ui-label]')) {
-    const label = T(element.dataset.uiLabel, element.textContent.trim());
-    element.setAttribute('aria-label', label);
-    element.title = label;
-  }
-  bindOptionsNavigation();
+  prepareScope(document.querySelector('.top'));
+  prepareScope(document.getElementById('mobile-nav-shell'));
+  prepareScope(document.getElementById('panel-configs'));
+  for (const dialog of document.querySelectorAll('mdui-dialog')) prepareScope(dialog);
+
+  bindOptionsNavigation(() => syncNavSelection(currentTab));
   bindPalette();
   bindTabs();
   bindFilePicker(els.ocrTestImg);
   bindFilePicker(els.fileImport);
   $('#theme-toggle').addEventListener('click', () => {
     state.settings.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    setSingleValue($('#s-theme'), state.settings.theme);
+    if (readyTabs.has('settings')) setSingleValue($('#s-theme'), state.settings.theme);
     applyTheme();
     persist(false);
   });
@@ -254,71 +319,88 @@ async function init() {
 
   renderConfigList();
   renderEditor();
-  renderOcrList();
-  renderOcrEditor();
-  renderVars();
-  renderBuiltinVariables();
-  renderSettings();
+  applyTheme();
   setSaveStatus(T('opt_ui_saved', '已保存'), true);
-  const settings = document.querySelector('[data-panel="settings"]');
-  bindSettingHelp(document);
-  bindSettingsDirectory(settings, key => T(key, ''), settingHelp, key => {
-    /* 上游 e86f74e 取消了 pvNeedsRender 的延迟重绘标记，改为切到面板分类时直接重绘，
-       避免隐藏页签下量不到尺寸。这里沿用同一口径。 */
-    if (key === 'panel') renderPanelPreview();
-  });
-  renderPanelPreview();
-  /* 收尾再填一次 —— 上面那些 renderXxx 会新建节点（编辑器头部、列表、预览），
-     它们里面的 data-i18n 在第一次 applyI18n 时还不存在。
-     这里补一次最省事，也比在每个 render 里各调一次好维护。 */
-  if (i18nApi && i18nApi.applyI18n) i18nApi.applyI18n(document, { onlyMissing: true });
+  if (i18nApi && i18nApi.applyI18n) i18nApi.applyI18n($('#panel-configs'), { onlyMissing: true });
   bindImageHint();
 }
 
-/* ---- Tab ---- */
+/* ---- Tab & Navigation Bar (共享单一导航状态) ---- */
+
+function syncNavSelection(tab) {
+  const desktopTabs = els.desktopTabs;
+  const mobileNav = els.mobileNav;
+  for (const host of [desktopTabs, mobileNav]) {
+    if (!host) continue;
+    if (host.value !== tab) setSingleValue(host, tab);
+    for (const item of host.querySelectorAll('[data-tab]')) {
+      const on = item.dataset.tab === tab;
+      item.classList.toggle('is-active', on);
+      item.active = on;
+      if (host === desktopTabs) {
+        item.setAttribute('aria-selected', String(on));
+        item.tabIndex = on ? 0 : -1;
+      }
+      if (on) item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
+    }
+  }
+}
+
+function activateTab(tab) {
+  if (!tab) return;
+  currentTab = tab;
+  ensureTabReady(tab);
+  syncNavSelection(tab);
+  const targetPanel = document.querySelector('[data-panel="' + tab + '"]');
+  if (targetPanel) targetPanel.classList.remove('show-detail');
+  document.querySelectorAll('.tabpanel').forEach((p) => {
+    const on = p.dataset.panel === tab;
+    p.classList.toggle('is-active', on);
+    p.toggleAttribute('hidden', !on);
+  });
+  if (narrowOptions.matches) window.scrollTo(0, 0);
+  if (tab === 'ocr' && state.ocr && state.ocr.disabled) {
+    renderImageConfigList();
+    renderOcrPreview();
+  }
+  if (tab === 'settings') renderPanelPreview();
+}
 
 function bindTabs() {
-  document.querySelectorAll('.tab').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab').forEach(b => {
-        const on = b === btn;
-        b.classList.toggle('is-active', on);
-        b.setAttribute('aria-selected', on ? 'true' : 'false');
-        b.tabIndex = on ? 0 : -1;
-        if (on) b.setAttribute('aria-current', 'page');
-        else b.removeAttribute('aria-current');
-      });
-      document.querySelector('[data-panel="' + btn.dataset.tab + '"]').classList.remove('show-detail');
-      document.querySelectorAll('.tabpanel').forEach((p) => {
-        const on = p.dataset.panel === btn.dataset.tab;
-        p.classList.toggle('is-active', on);
-        p.toggleAttribute('hidden', !on);
-      });
-      if (narrowOptions.matches) window.scrollTo(0, 0);
-      // 「图片配置」那个列表是配置栏那份数据的**过滤视图**：刚在配置栏填过 / 清空过
-      // 图片模板的话，切回来得重算一次，不然这边还停在上一版（预览同理）
-      if (btn.dataset.tab === 'ocr' && state.ocr && state.ocr.disabled) {
-        renderImageConfigList();
-        renderOcrPreview();
-      }
-      // 变量栏的值输入框是按内容撑高的，但藏着的标签量不到高度 —— 显示出来了补量一次，
-      // 不然存档里的多行值还缩在一条缝里（kniph 报过）
-      // 设置页签刚显示出来 —— 之前藏着的预览量不到尺寸，这里补画一次
-      if (btn.dataset.tab === 'settings') renderPanelPreview();
-    });
+  const desktopTabs = els.desktopTabs;
+  const mobileNavShell = els.mobileNavShell;
+  const mobileNav = els.mobileNav;
 
-    btn.addEventListener('keydown', (e) => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-      const tabs = [...document.querySelectorAll('.tab')];
-      const at = tabs.indexOf(btn);
-      const next = e.key === 'Home' ? 0
-        : e.key === 'End' ? tabs.length - 1
-        : (at + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-      e.preventDefault();
-      tabs[next].focus();
-      tabs[next].click();
+  const onNavClick = (e) => {
+    const item = e.target.closest('[data-tab]');
+    if (!item) return;
+    activateTab(item.dataset.tab);
+  };
+  desktopTabs?.addEventListener('click', onNavClick);
+  mobileNavShell?.addEventListener('click', onNavClick);
+
+  for (const host of [desktopTabs, mobileNav]) {
+    host?.addEventListener('change', () => {
+      if (host.dataset.rtSyncing === '1') return;
+      if (host.value && host.value !== currentTab) activateTab(host.value);
     });
+  }
+
+  desktopTabs?.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const tabs = [...desktopTabs.querySelectorAll('mdui-tab')];
+    const at = tabs.findIndex(t => t.dataset.tab === currentTab);
+    if (at < 0) return;
+    const next = e.key === 'Home' ? 0
+      : e.key === 'End' ? tabs.length - 1
+      : (at + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    e.preventDefault();
+    focusWhenReady(tabs[next]);
+    activateTab(tabs[next].dataset.tab);
   });
+
+  syncNavSelection(currentTab);
 }
 
 function bindFilePicker(input) {
@@ -654,8 +736,7 @@ function bindBlockInputs(container, after) {
     block.querySelector('.basic-error').textContent = block.querySelector('[data-request-field][aria-invalid=true]')?.validationMessage || '';
     if (next === null) return false;
     box.value = next;
-    const ref = field.closest('label')?.querySelector('.basic-reference');
-    if (ref) ref.textContent = fieldReference(field.value);
+    if (field.type === 'password') field.helper = fieldReference(field.value);
     block.querySelector('.rb-sub').textContent = blockSummary(readBlock(block), 'request');
     return true;
   };
@@ -991,8 +1072,8 @@ const OCR_CHIPS = [
 /** 占位符标签使用和插入文本相同的模板语法。 */
 function chipsHtml(list) {
   return `<div class="chips">` + list.map((c) =>
-    `<button type="button" class="chip" data-ins="${c.ins}" title="${escapeHtml(c.k ? T(c.k, c.t) : c.t)}">` +
-    `${escapeHtml(c.ins)}</button>`
+    `<mdui-chip variant="assist" class="chip" data-ins="${c.ins}" title="${escapeHtml(c.k ? T(c.k, c.t) : c.t)}">` +
+    `${escapeHtml(c.ins)}</mdui-chip>`
   ).join('') + '</div>';
 }
 
@@ -1064,22 +1145,20 @@ function fieldReference(value) {
 function basicFieldsHtml(mapping) {
   if (mapping.publicService) return '<p class="subtle">' + escapeHtml(T('opt_request_public', '免费公共接口，支持文字和图片翻译。')) + '</p>';
   const fields = mapping.fields.map(({key, secret, value}) => {
-    const attributes = 'data-request-field="' + key + '"';
     const caption = escapeHtml(T(...BASIC_FIELDS[key]));
-    let control;
+    const attributes = 'data-request-field="' + key + '" label="' + caption + '"';
+    const full = (key === 'url' || key === 'prompt') ? ' full' : '';
     if (key === 'prompt') {
-      control = '<mdui-text-field variant="outlined" ' + attributes + ' rows="3" spellcheck="false"></mdui-text-field>';
-    } else if (key === 'language') {
+      return '<div class="field' + full + '"><mdui-text-field variant="outlined" ' + attributes + ' rows="3" spellcheck="false"></mdui-text-field></div>';
+    }
+    if (key === 'language') {
       const choices = OCR_LANGUAGES.map(([v, k, t]) => ({v, k, t}));
       if (!choices.some(choice => choice.v === value)) choices.push({v: value, t: value});
-      control = '<mdui-select variant="outlined" ' + attributes + '><span slot="end-icon">' + uiIcon('chevron') + '</span>' + menuItemsHtml(choices) + '</mdui-select>';
-    } else {
-      control = '<mdui-text-field variant="outlined" ' + attributes + ' type="' + (secret ? 'password' : 'text') + '"'
-        + (secret ? ' toggle-password' : '') + ' autocomplete="off" spellcheck="false"></mdui-text-field>';
+      return '<div class="field' + full + '"><mdui-select variant="outlined" ' + attributes + '><span slot="end-icon">' + uiIcon('chevron') + '</span>' + menuItemsHtml(choices) + '</mdui-select></div>';
     }
-    const reference = secret ? '<span class="subtle basic-reference">' + escapeHtml(fieldReference(value)) + '</span>' : '';
-    return '<label class="field' + (key === 'url' || key === 'prompt' ? ' full' : '') + '"><span class="field-heading"><span>'
-      + caption + '</span>' + reference + '</span>' + control + '</label>';
+    const helperAttr = secret ? ' helper="' + escapeHtml(fieldReference(value)) + '"' : '';
+    return '<div class="field' + full + '"><mdui-text-field variant="outlined" ' + attributes + helperAttr + ' type="' + (secret ? 'password' : 'text') + '"'
+      + (secret ? ' toggle-password' : '') + ' autocomplete="off" spellcheck="false"></mdui-text-field></div>';
   }).join('');
   return '<div class="basic-fields">' + fields + '<p class="subtle full basic-error" role="status"></p></div>';
 }
@@ -1117,7 +1196,7 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
   const hideReq = isAdapter ? ' hidden' : '';
   const ocr = !!opts.ocr;
   return `
-    <div class="req-block" data-id="${escapeHtml(item.id)}" data-adapter="${escapeHtml(item.adapter || '')}">
+    <mdui-card variant="outlined" class="req-block" data-id="${escapeHtml(item.id)}" data-adapter="${escapeHtml(item.adapter || '')}">
       <div class="rb-head">
         <span class="rb-on" title="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换（测试也不跑它）'))}">
           <mdui-checkbox class="rb-enable" aria-label="${escapeHtml(T('opt_ui_enable_request', '启用请求'))}"${item.enabled ? ' checked' : ''}></mdui-checkbox>
@@ -1164,18 +1243,16 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
           chips: opts.chips
         })}
         <div class="field-pair"${hideReq}>
-          ${ocr ? '' : `<label class="field rb-only-request">
-            <span>${escapeHtml(T('opt_label_mode', '响应格式'))}</span>
-            <mdui-select variant="outlined" class="rb-mode" data-init-mode="${escapeHtml(item.responseMode || 'auto')}"><span slot="end-icon">${uiIcon('chevron')}</span>${menuItemsHtml(MODE_OPTIONS)}</mdui-select>
-          </label>`}
-          <label class="field rb-only-request">
-            <span>${escapeHtml(T('opt_ui_response_path', '响应提取路径'))}</span>
-            <mdui-text-field variant="outlined" class="rb-path" spellcheck="false" placeholder="${escapeHtml(T('opt_ui_auto_path', '留空自动识别'))}" value="${escapeHtml(item.path)}"></mdui-text-field>
-          </label>
+          ${ocr ? '' : `<div class="field rb-only-request">
+            <mdui-select variant="outlined" class="rb-mode" label="${escapeHtml(T('opt_label_mode', '响应格式'))}" data-init-mode="${escapeHtml(item.responseMode || 'auto')}"><span slot="end-icon">${uiIcon('chevron')}</span>${menuItemsHtml(MODE_OPTIONS)}</mdui-select>
+          </div>`}
+          <div class="field rb-only-request">
+            <mdui-text-field variant="outlined" class="rb-path" label="${escapeHtml(T('opt_ui_response_path', '响应提取路径'))}" spellcheck="false" placeholder="${escapeHtml(T('opt_ui_auto_path', '留空自动识别'))}" value="${escapeHtml(item.path)}"></mdui-text-field>
+          </div>
         </div>
         </div>
       </div>
-    </div>`;
+    </mdui-card>`;
 }
 
 /** 这块现在该展开还是收起。**默认全收起**（主请求也一样，kniph 2026-10-13 定的）——
@@ -1939,6 +2016,7 @@ function bindVars() {
       return;
     }
     button.title = T('popup_copied', '已复制');
+    showSnackbar(T('popup_copied', '已复制'));
     setTimeout(() => {
       button.innerHTML = uiIcon('copy');
       button.title = label;
@@ -2332,6 +2410,7 @@ function renderOcrPreview() {
 /** 把编辑框里的东西写回当前那条供应商。切走之前必须调一次。
     块的读写和配置栏**同一套**（`readBlock` + 按 DOM 顺序对回去），差别只是字段少两项。 */
 function collectOcrEditor() {
+  if (!readyTabs.has('ocr')) return null;
   const p = currentOcrProvider();
   if (!p) return null;
   p.name = els.oName.value.trim() || T('opt_unnamed_provider', '未命名供应商');
@@ -3286,6 +3365,7 @@ async function onHistoryAction(e) {
     try {
       await navigator.clipboard.writeText(String(h.dst || ''));
     flashButton(btn, T('opt_copied', '已复制'), T('opt_copy_translation', '复制译文'));
+      showSnackbar(T('opt_copied', '已复制'));
     } catch {
     flashButton(btn, T('opt_copy_failed', '复制失败'), T('opt_copy_translation', '复制译文'));
     }
@@ -3499,8 +3579,6 @@ function applyTheme() {
 
 
 function bindSettings() {
-  // 选项要先填好，renderSettings 才摆得对（它靠 select.value 回填）
-  fillTargetLangOptions();
   bindTargetLang();
 
   /* 快捷键：Chromium 不给扩展改快捷键的 API（只有 getAll / onCommand —— e2e 实证
@@ -3650,12 +3728,7 @@ function bindSettings() {
        直接摆成编辑态（指向另一条变量），继续打字就改错了。 */
     editingVarIdx = -1;
     blockFold.clear();
-    renderConfigList();
-    renderEditor();
-    renderOcrList();
-    renderOcrEditor();
-    renderVars();
-    renderSettings();
+    refreshReadyTabs();
     setSaveStatus(T('opt_restored_defaults', '已恢复默认'));
   });
 }
@@ -4121,12 +4194,7 @@ function bindImportExport() {
       editingId = state.activeConfigId = state.configs[0].id;
       activeConfigChanged = true;
       editingOcrId = state.ocr.activeId;
-      renderConfigList();
-      renderEditor();
-      renderOcrList();
-      renderOcrEditor();
-      renderVars();
-      renderSettings();
+      refreshReadyTabs();
       for (const k of PANEL_OWNED_SETTING_KEYS) panelTouched.add(k);
       panelTouched.add('imageConfigId');
       await persist();
@@ -4273,7 +4341,7 @@ function renderTargetLang() {
     opt.textContent = targetDisplayOf(opt.value);
   }
   setSingleValue(els.langSelect, cur || TARGET_PRESETS[0]);
-  renderLangMap();
+  if (langMapReady) renderLangMap();
 }
 
 function setTargetLang(value) {

@@ -8,7 +8,7 @@ import { maskRequest, runRequest } from './lib/engine.js';
 import { requestFields } from './lib/request-fields.js';
 
 import { fillUiIcons } from './lib/ui-icons.js';
-import { setSelectItems, keepSingleValue } from './lib/mdui-helpers.js';
+import { setSelectItems, keepSingleValue, syncTooltips, showSnackbar } from './lib/mdui-helpers.js';
 
 fillUiIcons();
 // Keep Escape inside an open <mdui-select> from dismissing the native toolbar popup window.
@@ -79,6 +79,12 @@ function applyPopupI18n(root) {
   for (const el of scope.querySelectorAll('[data-i18n-ph]')) {
     el.placeholder = uiText(el.dataset.i18nPh);
   }
+  for (const el of scope.querySelectorAll('[data-i18n-label]')) {
+    const label = uiText(el.dataset.i18nLabel);
+    el.setAttribute('label', label);
+    if ('label' in el) el.label = label;
+  }
+  syncTooltips(scope);
 }
 
 function langNameOf(code) {
@@ -211,12 +217,11 @@ function applyTheme() {
 }
 
 async function init() {
-  /* **语言包要先载入再铺界面**（第十一版 §1：popup 整页没进 i18n）。
-     顺序反了用户会先看见中文再闪成英文。 */
-  await loadPopupPack();
+  /* 语言包与状态并发读取，减少一次串行 storage 往返；先铺文案再渲染选择器避免闪烁。 */
+  const [, state0] = await Promise.all([loadPopupPack(), loadState()]);
   applyPopupI18n();
 
-  state = await loadState();
+  state = state0;
   applyTheme();
   renderSelectors();
 
@@ -309,6 +314,7 @@ copyBtn.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(out.textContent);
     setStatus(uiText('popup_copied'));
+    showSnackbar(uiText('popup_copied'));
     statusTimer = setTimeout(() => setStatus(''), 1500);
   } catch {
     setStatus(uiText('popup_copy_failed'), true);
