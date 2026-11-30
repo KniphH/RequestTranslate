@@ -256,6 +256,22 @@ section('4. 占位符渲染与转义');
   const r6 = renderTemplate('" {{text}} "', { text: 'x"y' });
   eq('跨空白的引号仍然转义', r6.text, '" x\\"y "');
 
+  /* ---- 注释里的撇号不算引号（`# don't edit` 曾把后面占位符的转义搞乱） ---- */
+  {
+    const Q = String.fromCharCode(39);
+    const esc = Q + String.fromCharCode(92) + Q + Q;
+    const tpl = '# don' + Q + 't edit this line' + String.fromCharCode(10) + 'curl ' + Q + 'https://x.test/a?q={{text}}' + Q;
+    const out = renderTemplate(tpl, { text: 'it' + Q + 's fine' }).text;
+    check('注释里的撇号不影响后面的转义', out.endsWith('?q=it' + esc + 's fine' + Q), out);
+    check('URL 里的 # 不当注释（前面没有空白）',
+      renderTemplate('curl ' + Q + 'https://x.test/a#{{text}}' + Q, { text: 'it' + Q + 's' }).text.includes('a#it' + esc + 's'),
+      'a#it');
+    check('引号里的 # 不当注释',
+      renderTemplate('curl -d ' + Q + 'a # b {{text}}' + Q, { text: 'it' + Q + 's' }).text.includes('b it' + esc + 's'),
+      'b it');
+  }
+
+
   eq('escapeJsonString 处理控制字符', escapeJsonString('\u0001'), '\\u0001');
 }
 
@@ -456,6 +472,19 @@ section('9. 内置适配器：语言代码映射');
   eq('要「不兜底」就传空 fallback（Bing 靠这个判断该不该回退）',
     targetCodeOf('克林贡语', ''), '');
   eq('空值也走兜底', targetCodeOf(''), 'ZH-HANS');
+
+  /* ---- 自己加的语言代码：设置页 addLangRow 放行的，这里都得认 ---- */
+  eq('带下划线的代码', targetCodeOf('ZH_TW'), 'ZH_TW');
+  eq('四个字母的代码', targetCodeOf('WXYZ'), 'WXYZ');
+  eq('小写带下划线也大写化', targetCodeOf('en_us'), 'EN_US');
+  eq('名字仍然查表（english 不是代码）', targetCodeOf('english'), 'EN');
+  eq('大小写混写的名字仍然查表', targetCodeOf('Dutch'), 'NL');
+  {
+    const st = { vars: [], settings: { targetLang: 'ZH_TW', targetNames: { ZH_TW: '繁體中文（台灣）' } } };
+    const v = buildVars(st, 'x', {});
+    eq('buildVars 不再把自定义代码换成简体中文', v.targetCode, 'ZH_TW');
+    eq('{{target}} 用的是这个代码的名字', v.target, '繁體中文（台灣）');
+  }
 
 const picked = buildVars({ settings: { targetLang: 'JA', targetNames: { JA: '日语' } }, vars: [] }, 'Hello');
 eq('{{target}} 取 targetNames 里那个名字（日语）', picked.target, '日语');
