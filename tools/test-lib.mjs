@@ -2174,8 +2174,9 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   eq('图片配置提示沿用已保存的提示 ID', hintIds.join(), 'imgcfg-foot');
   check('图片配置提示提供关闭和恢复入口',
     optHtml.includes('id="btn-dismiss-image-hint"') && optHtml.includes('id="btn-restore-hints"'));
-  check('SVG、CSS 和图片直传说明默认折叠',
-    (optHtml.match(/<details class="simple help-details">/g) || []).length === 3);
+  check('SVG 和 CSS 技术参考仍默认折叠，图片直传说明改用 Info',
+    (optHtml.match(/<details class="simple help-details">/g) || []).length === 2 &&
+    /data-setting-help="opt_hint_ocr_direct"[^>]*>\s*<span data-i18n="opt_image_help"/.test(optHtml));
   check('恢复图片配置提示时保留其他存档项',
     opt.includes('hiddenHints.filter(key => key !== id)'));
 

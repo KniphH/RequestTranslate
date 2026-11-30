@@ -260,7 +260,7 @@ async function init() {
   setSaveStatus(T('opt_ui_saved', '已保存'), true);
   const settings = document.querySelector('[data-panel="settings"]');
   settings.lang = i18nApi?.currentPack()?.lang || document.documentElement.lang;
-  bindSettingHelp(settings);
+  bindSettingHelp(document);
   bindSettingsDirectory(settings, key => T(key, ''), settingHelp, key => {
     /* 上游 e86f74e 取消了 pvNeedsRender 的延迟重绘标记，改为切到面板分类时直接重绘，
        避免隐藏页签下量不到尺寸。这里沿用同一口径。 */
@@ -1092,7 +1092,7 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
         </label>
         <span class="rb-tag">${escapeHtml(isMain ? T('opt_main_req', '主请求') : T('opt_ui_fallback_index', '后备 $1$', [String(idx)]))}</span>
         <small class="rb-sub">${escapeHtml(blockSummary(item, kind))}</small>
-        ${item.imageRequest && item.imageRequest.trim() ? `<span class="rb-badge" title="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）'))}">图</span>` : ''}
+        ${item.imageRequest && item.imageRequest.trim() ? `<span class="rb-badge" role="img" aria-label="${escapeHtml(T('opt_ui_image_template', '图片请求模板'))}" title="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）'))}">${uiIcon('image')}</span>` : ''}
         <span class="rb-actions">
         ${isMain ? '' : `
           <button type="button" class="rb-mini rb-up" title="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}"${idx <= 1 ? ' disabled' : ''}>${uiIcon("up")}</button>
@@ -3130,8 +3130,8 @@ function settingHelp(keys) {
   return (keys || '').split(' ').filter(Boolean).map(key => T(key, '').replace(/<\/?code>/gi, '')).join('\n');
 }
 
-function bindSettingHelp(settings) {
-  for (const label of settings.querySelectorAll('.card-label[data-setting-help]')) {
+function bindSettingHelp(root) {
+  for (const label of root.querySelectorAll('.card-label[data-setting-help]')) {
     const title = label.firstElementChild.textContent.trim();
     const name = T('opt_setting_info_label', '查看「$1$」的说明', [title]);
     const button = document.createElement('button');
@@ -4169,9 +4169,7 @@ function syncImageConfigUi(hasConfigs) {
   const dismissed = state.settings.hiddenHints.includes(els.imgcfgFoot.dataset.hint);
   $('#image-source-meta').hidden = !direct || !hasConfigs;
   els.imgcfgFoot.hidden = !direct || !hasConfigs || dismissed;
-  const restoreHint = $('#btn-restore-hints');
-  restoreHint.hidden = !dismissed;
-  restoreHint.closest('[data-restore-hint]').hidden = !dismissed;
+  $('#btn-restore-hints').hidden = !dismissed;
   const unavailable = direct && !hasConfigs;
   els.ocrTestBtn.disabled = unavailable;
   $('#image-test-unavailable').hidden = !unavailable;

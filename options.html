@@ -105,10 +105,10 @@
             </div>
           </div>
 
-          <details class="simple help-details">
-            <summary><span data-ui-icon="chevron"></span><span data-i18n="opt_image_help">图片直传说明</span></summary>
-            <p class="hint" data-i18n-html="opt_hint_ocr_direct">截图交给选中的图片配置。图片配置列表为空时，截图翻译使用当前翻译配置。</p>
-          </details>
+          <div class="ocr-direct-tools">
+            <div class="card-label" data-setting-help="opt_hint_ocr_direct"><span data-i18n="opt_image_help">图片直传说明</span></div>
+            <button type="button" id="btn-restore-hints" class="link" hidden data-i18n="opt_restore_hint_action">恢复提示</button>
+          </div>
           <h2 class="request-heading" id="ocr-head" data-i18n="opt_request_management">请求管理</h2>
 
           <!-- 和「配置」栏**同一套请求块**（主请求 + 后备，见 options.js 的 blockHtml）：
@@ -272,29 +272,6 @@
           <div class="card-control"><input id="s-max" type="number" min="100" max="200000" step="100"></div>
         </div>
 
-        <div class="setting card-wide">
-          <div class="card-label" data-setting-help="opt_set_061"><label for="s-slots" data-i18n="opt_set_056">面板显示条数</label></div>
-          <div class="card-control"><select id="s-slots" data-segment hidden>
-              <option value="1" data-i18n="opt_set_057">1 条结果</option>
-              <option value="2" data-i18n="opt_set_058">2 条对比</option>
-              <option value="3" data-i18n="opt_set_059">3 条对比</option>
-              <option value="4" data-i18n="opt_set_060">4 条对比</option>
-            </select></div>
-        </div>
-
-        <!-- 只在「面板显示条数」> 1 时才有意义：显示 1 条时两种放法都是「切换」 -->
-        <div class="setting card-inline" id="row-slotinsert" hidden>
-          <div class="card-label" data-setting-help="opt_ui_slot_help"><label for="s-slotinsert" data-i18n="opt_set_062">面板内新选配置的位置</label></div>
-          <div class="card-control"><select id="s-slotinsert">
-              <option value="tail" data-i18n="opt_set_063">最下面</option>
-              <option value="head" data-i18n="opt_set_064">最上面</option>
-            </select></div>
-        </div>
-
-        <div class="setting card-inline">
-          <div class="card-label" data-setting-help="opt_set_067"><label for="s-historymax" data-i18n="opt_set_066">翻译记录条数</label></div>
-          <div class="card-control"><input id="s-historymax" type="number" min="0" max="200" step="1"></div>
-        </div>
           </div>
         </article>
         <article class="set-group" data-category="trigger" hidden>
@@ -354,6 +331,26 @@
         </div>
         <!-- 面板挂载点：平时 hidden 不占版面，点了「显示面板」才以 fixed 浮出来 -->
         <div id="panel-preview" hidden></div>
+
+        <div class="setting card-wide">
+          <div class="card-label" data-setting-help="opt_set_061"><label for="s-slots" data-i18n="opt_set_056">面板显示条数</label></div>
+          <div class="card-control"><select id="s-slots" data-segment hidden>
+              <option value="1" data-i18n="opt_set_057">1 条结果</option>
+              <option value="2" data-i18n="opt_set_058">2 条对比</option>
+              <option value="3" data-i18n="opt_set_059">3 条对比</option>
+              <option value="4" data-i18n="opt_set_060">4 条对比</option>
+            </select></div>
+        </div>
+
+        <!-- 只在「面板显示条数」> 1 时才有意义：显示 1 条时两种放法都是「切换」 -->
+        <div class="setting card-inline" id="row-slotinsert" hidden>
+          <div class="card-label" data-setting-help="opt_ui_slot_help"><label for="s-slotinsert" data-i18n="opt_set_062">面板内新选配置的位置</label></div>
+          <div class="card-control"><select id="s-slotinsert">
+              <option value="tail" data-i18n="opt_set_063">最下面</option>
+              <option value="head" data-i18n="opt_set_064">最上面</option>
+            </select></div>
+        </div>
+
         <div class="setting card-inline">
           <div class="card-label"><label for="s-width" data-i18n="opt_set_086">结果面板宽度（px）</label></div>
           <div class="card-control"><input id="s-width" type="number" min="280" max="1600" step="10"></div>
@@ -401,7 +398,7 @@
         </article>
 
         <article class="set-group" data-category="backup" hidden>
-          <div class="settings-title"><button type="button" class="icon-btn ghost heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></button><h1 class="set-group-t" data-i18n="opt_set_103">导入 / 导出</h1></div>
+          <div class="settings-title"><button type="button" class="icon-btn ghost heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></button><h1 class="set-group-t" data-i18n="opt_set_103">备份与恢复</h1></div>
           <div class="set-group-body">
 
         <div class="setting card-wide">
@@ -422,10 +419,6 @@
         </div>
 
 
-        <div class="setting card-inline" data-restore-hint hidden>
-          <div class="card-label"><span data-i18n="opt_restore_image_hint">图片配置提示</span></div>
-          <div class="card-control"><button type="button" id="btn-restore-hints" hidden data-i18n="opt_restore_hint_action">恢复提示</button></div>
-        </div>
         <div class="setting card-inline danger-card">
           <div class="card-label"><span data-i18n="opt_set_117">恢复全部默认配置</span></div>
           <div class="card-control"><button type="button" id="btn-reset" class="danger" data-i18n="opt_reset_action">恢复默认</button></div>
@@ -436,6 +429,11 @@
         <article class="set-group" data-category="history" hidden>
           <div class="settings-title"><button type="button" class="icon-btn ghost heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></button><h1 class="set-group-t" data-i18n="opt_set_113">翻译记录</h1></div>
           <div class="set-group-body">
+
+        <div class="setting card-inline">
+          <div class="card-label" data-setting-help="opt_set_067"><label for="s-historymax" data-i18n="opt_set_066">翻译记录条数</label></div>
+          <div class="card-control"><input id="s-historymax" type="number" min="0" max="200" step="1"></div>
+        </div>
 
         <div class="setting card-wide">
           <div class="card-label"><label data-i18n="opt_set_114">最近的记录</label></div>

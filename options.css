@@ -557,7 +557,8 @@ button.link.hint-hide {
 .rb-on { display: flex; flex: none; margin-inline-end: 5px; }
 .rt .rb-on input { margin: 0; }
 .rb-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
-.rb-badge { font-size: 11px; color: var(--brand-ink); }
+.rb-badge { display: inline-flex; color: var(--brand-ink); }
+.rb-badge svg { width: 14px; height: 14px; }
 .rb-actions { margin-inline-start: auto; display: flex; gap: 3px; align-items: center; flex: none; }
 .rb-mini, .rb-fold { width: 28px; height: 28px; min-height: 28px; padding: 0; border-color: transparent; color: var(--text); background: transparent; }
 .rb-mini .icon, .rb-fold .icon { pointer-events: none; }
@@ -583,10 +584,12 @@ button.link.hint-hide {
 .ocr-switch input { flex: none; margin: 0; }
 .ocr-list-foot { display:flex; align-items:center; padding:6px 4px 0; }
 .ocr-list-foot:empty { display:none; }
+.ocr-direct-tools { display:flex; align-items:center; gap:8px; }
+.ocr-direct-tools > button { flex:none; }
 #ocr-head { margin-top: 10px; }
 @media (min-width: 641px) {
-  [data-panel="ocr"] > .list { display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:hidden; }
-  [data-panel="ocr"] .list-body { overflow-y:auto; overscroll-behavior:contain; padding:0 1px; }
+  :is([data-panel="configs"], [data-panel="ocr"]) > .list { display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:hidden; }
+  .list-body, .builtin-entries { overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
 }
 .rb-adapter-note { color: var(--muted); }
 .rb-body .field { min-width: 0; }
@@ -609,7 +612,6 @@ button.link.hint-hide {
 
 .variable-layout > .list { display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 12px; overflow: hidden; }
 .variable-layout .list-widget, .builtin-compact { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
-.variable-layout .list-body, .builtin-entries { overflow-y: auto; overscroll-behavior: contain; }
 .builtin-compact { padding-top: 8px; border-top: 1px solid var(--line); }
 .builtin-compact h2 { font-size: 14px; padding: 2px 3px 7px; }
 .builtin-compact .counts { font-size: 11px; font-weight: 400; color: var(--muted); }
@@ -707,7 +709,8 @@ button.confirm-danger:hover:not(:disabled){background:var(--bad);border-color:va
     --bottom-nav-height:62px;
     --bottom-nav-offset:calc(8px + env(safe-area-inset-bottom,0px));
     --bottom-nav-space:calc(var(--bottom-nav-height) + var(--bottom-nav-offset) + 14px);
-    scroll-padding-bottom:var(--bottom-nav-space)
+    scroll-padding-bottom:var(--bottom-nav-space);
+    scrollbar-gutter:stable
   }
   .app{display:block;height:auto;
     min-height:100dvh;
@@ -738,7 +741,7 @@ button.confirm-danger:hover:not(:disabled){background:var(--bad);border-color:va
   .settings-page-actions :is(.github-link, button, .ui-language) { width: 38px; height: 38px; min-height: 38px; }
   .ocr-list-title .ocr-switch { white-space: nowrap; }
   .app .toast { bottom: var(--bottom-nav-space); }
-  .variable-layout .list-body, .builtin-entries, .settings-index-list { max-height: none; overflow: visible; overscroll-behavior: auto; }
+  .settings-index-list { max-height: none; overflow: visible; overscroll-behavior: auto; }
   .list-title { padding: 0; margin-bottom: 10px; }
   .list-title h2, .builtin-compact h2 { padding: 0; font-size: 22px; font-weight: 690; line-height: 38px; letter-spacing: -.025em; }
   .list-title .counts, .builtin-compact .counts { vertical-align: middle; font-size: 12px; color: var(--muted); }

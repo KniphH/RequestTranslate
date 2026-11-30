@@ -1306,12 +1306,9 @@ try {
   await opt.locator('.tab[data-tab=ocr]').click();
   await opt.locator('#imgcfg-list .cfg-item').first().waitFor();
   check('重新打开后提示仍隐藏', await imageHint.isHidden());
-  await opt.locator('.tab[data-tab=settings]').click();
-  await opt.locator('#settings-categories [data-category=backup]').click();
-  const restoreHint = opt.locator('#btn-restore-hints');
+  const restoreHint = opt.locator('#panel-ocr #btn-restore-hints');
   await restoreHint.click();
   check('恢复入口随图片提示的状态消失', await restoreHint.isHidden());
-  await opt.locator('.tab[data-tab=ocr]').click();
   check('恢复后图片提示可见', await imageHint.isVisible());
   const afterRestore = await savedHints(false);
   check('恢复图片提示时保留旧提示的关闭记录', afterRestore.join() === 'set-maxh', JSON.stringify(afterRestore));
@@ -3285,11 +3282,10 @@ try {
     const head = document.querySelector('#req-blocks .req-block:first-child .rb-head');
     const badge = head && head.querySelector('.rb-badge');
     if (!badge) return { badge: false };
-    const cs = getComputedStyle(badge);
-    return { badge: true, text: badge.textContent.trim(), width: Math.round(badge.getBoundingClientRect().width), title: badge.title };
+    return { badge: true, icon: Boolean(badge.querySelector('svg')), label: badge.getAttribute('aria-label'), width: Math.round(badge.getBoundingClientRect().width), title: badge.title };
   }, imgTestCfgId);
-  check('填了图片模板的那条，块头上有一枚「图」标记',
-    imgBadge.badge && imgBadge.text === '图', JSON.stringify(imgBadge));
+  check('填了图片模板的那条，块头显示有可访问名称的图片图标',
+    imgBadge.badge && imgBadge.icon && imgBadge.label === '图片请求模板', JSON.stringify(imgBadge));
   check('标记是固定宽度的（不把块头那句摘要挤歪）',
     imgBadge.badge && imgBadge.width <= 26, `宽 ${imgBadge.width}px`);
   check('鼠标停上去说清它是干什么的',
