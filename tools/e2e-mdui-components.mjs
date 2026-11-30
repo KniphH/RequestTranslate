@@ -117,13 +117,28 @@ try {
   // Restore original name
   await opt.locator('#f-name').fill(origCfgName);
 
-  // Alignments: #test-text vs #btn-test and .rb-mode vs .rb-path (both 48px)
+  // Alignments: #test-text vs #btn-test (both 48px), centered resting label, and 12px blurred floating label
   const testAlign = await opt.evaluate(() => {
-    const tf = document.getElementById('test-text').shadowRoot.querySelector('[part="container"]').getBoundingClientRect();
+    const sr = document.getElementById('test-text').shadowRoot;
+    const tf = sr.querySelector('[part="container"]').getBoundingClientRect();
+    const lbl = sr.querySelector('[part="label"]').getBoundingClientRect();
+    const urlLbl = document.querySelector('#req-blocks [data-request-field="url"]').shadowRoot.querySelector('[part="label"]');
     const btn = document.getElementById('btn-test').getBoundingClientRect();
-    return { tfH: Math.round(tf.height), btnH: Math.round(btn.height), sameCenter: Math.abs((tf.top + tf.height / 2) - (btn.top + btn.height / 2)) <= 1 };
+    return {
+      tfH: Math.round(tf.height),
+      btnH: Math.round(btn.height),
+      sameCenter: Math.abs((tf.top + tf.height / 2) - (btn.top + btn.height / 2)) <= 1,
+      restingLabelCentered: Math.abs((lbl.top + lbl.height / 2) - (tf.top + tf.height / 2)) <= 0.5,
+      filledFloatingLabelSize: getComputedStyle(urlLbl).fontSize
+    };
   });
-  assert.deepEqual(testAlign, { tfH: 48, btnH: 48, sameCenter: true });
+  assert.deepEqual(testAlign, {
+    tfH: 48,
+    btnH: 48,
+    sameCenter: true,
+    restingLabelCentered: true,
+    filledFloatingLabelSize: '12px'
+  });
 
   // OCR tab: compact Switch (44x26 track), 48px file-picker vs #btn-ocr-test, and #btn-ocr-rename visibility in imgcfg mode
   await opt.locator('[data-tab="ocr"]').click();
@@ -306,6 +321,19 @@ try {
     return ok;
   });
   assert.equal(chipInsertOk, true, 'mdui-chip must insert placeholder at textarea cursor position');
+  const advFieldAlign = await opt.evaluate(() => {
+    const pathSr = document.querySelector('#req-blocks .rb-path').shadowRoot;
+    const pc = pathSr.querySelector('[part="container"]').getBoundingClientRect();
+    const pl = pathSr.querySelector('[part="label"]').getBoundingClientRect();
+    const modeLbl = document.querySelector('#req-blocks .rb-mode').shadowRoot
+      .querySelector('mdui-text-field').shadowRoot.querySelector('[part="label"]');
+    return {
+      pathH: Math.round(pc.height),
+      pathRestingLabelCentered: Math.abs((pl.top + pl.height / 2) - (pc.top + pc.height / 2)) <= 0.5,
+      modeFloatingLabelSize: getComputedStyle(modeLbl).fontSize
+    };
+  });
+  assert.deepEqual(advFieldAlign, { pathH: 48, pathRestingLabelCentered: true, modeFloatingLabelSize: '12px' });
   await opt.locator('#req-blocks .request-modes mdui-segmented-button[value="basic"]').click();
 
   // 3. Single-selection guard: clicking already-selected segmented button must NOT clear value
