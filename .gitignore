@@ -40,3 +40,9 @@ test-results/
 .design-flow/
 .agents/
 skills-lock.json
+
+
+# ---- 上架过程产物 / 内部报告：本地留着，不进公开仓库 ----
+firefox/
+tools/AMO-*.txt
+tools/RELEASE-NOTES-*.md

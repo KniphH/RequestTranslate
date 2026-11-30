@@ -718,8 +718,14 @@
     if (slots.length <= 1) {
       const only = slots[0];
       if (only) {
+        /* **进忙碌态一律清空旧译文**（kniph 2026-11-25）：
+           「第一次翻译」和「重试」必须显示同一屏 —— 都是配置名 +「翻译中…」+ 空白。
+           以前保留 s.text 等新分片覆盖，重试时那一片旧译文就一直顶着，
+           和第一次翻译的画面完全两样。 */
         only.state = 'busy';
+        only.text = '';
         only.error = '';
+        only.statusText = '';
         outBox.classList.remove('empty');
         renderSlots();
       } else {
@@ -728,6 +734,11 @@
         outBox.classList.add('empty');
       }
     } else {
+      /* **这里不碰各槽的 state / text**（kniph 2026-11-26 报的 bug）：
+         顶栏临时加一条配置时，别的槽里已经翻好的结果必须原样留着。
+         而 enterBusy 不知道「本轮要跑哪几条」—— targets 是后面才算出来的。
+         所以清空与标 busy 统一由 translate 的 targets 循环做（那里范围是准的）。
+         这里只把结果区标成非空态，别让占位符顶上来。 */
       outBox.classList.remove('empty');
     }
     if (opts.clearSrc) {
@@ -1578,7 +1589,6 @@
     if (!slots.length) return;
     outBox.classList.remove('empty');
     const keepTop = outBox.scrollTop;
-
     /* 结构是否可以直接复用：条数一致 + 每条的 data-cid 对得上。
        只要有一条对不上（增删 / 换配置）就整块重建 —— 那种情况本来就是新结构。 */
     const kids = outBox.children;
@@ -1885,16 +1895,26 @@
       : ((!configId && slots.length > 1)
         ? slots.map((s) => s.configId)
         : [picked]);
+    /* **只标本轮要跑的这几条**（targets 已经是准的），并且清空它们的旧译文 ——
+       「重试」和「第一次翻译」要显示同一屏：配置名 +「翻译中…」+ 空白（kniph 2026-11-25）。
+       不在 targets 里的槽**一个字节都不动**：顶栏临时加一条时，
+       其余槽里已经翻好的结果必须原样留着（kniph 2026-11-26 报的 bug）。
+
+       清空会让结果区变短、scrollTop 被夹到 0，所以先记再还原。 */
+    /* retryOne 已经清过一次、那次滚动位置就被夹成 0 了 —— 它把清空前的位置透传进来 */
+    const keepTop = (opts && typeof opts.keepTop === 'number') ? opts.keepTop : outBox.scrollTop;
     for (const id of targets) {
       const sl = slotBy(id);
-      if (sl) {
-        sl.state = 'busy';
-        /* 同上：**不清旧译文** —— 清空会让结果区瞬间变短，滚动位置被夹到 0。
-           新译文一到就替换，中间那段「翻译中…」状态自己会标出来。 */
-        sl.error = '';
-      }
+      if (!sl) continue;
+      sl.state = 'busy';
+      sl.text = '';
+      sl.error = '';
+      sl.statusText = '';
     }
-    if (slots.length > 1) renderSlots();
+    if (slots.length > 1) {
+      renderSlots();
+      if (keepTop) outBox.scrollTop = keepTop;
+    }
 
     const p = ensurePort();
     const sent = postOrFail(p, {
@@ -2641,19 +2661,27 @@
     const sl = slotBy(id);
     // 这一条自己正在翻 → 忽略（防连点）；别的条在翻不影响
     if (sl && sl.state === 'busy') return;
+    let keepScrollRef = outBox.scrollTop;
     if (sl) {
+      /* **重试＝回到「第一次翻译」那一屏**（kniph 2026-11-25）：
+         以前保留旧译文等新首字来覆盖，结果是「重试的画面」和「第一次翻译的画面」
+         完全两样 —— 前者顶着上一轮的译文，后者是空的、只有配置名 +「翻译中…」。
+         现在统一清成空态。
+
+         旧注释担心的「一重试就被弹回顶部」用**保滚动位置**化解：
+         清空前后不读 scrollTop（读到的已经被夹成 0），直接先记下来再还原。 */
       sl.state = 'busy';
-      /* **不清 sl.text**（kniph 2026-10-17 报的「一重试就被弹回顶部」）：
-         清空会让结果区瞬间变短，浏览器顺手把滚动位置夹到 0 —— 长长一屏里
-         正读着的位置就没了。保留旧译文、只把状态改成「翻译中…」
-         （slotHtml 的 busy 分支本来就显示 s.text），新译文一到自然替换。 */
+      sl.text = '';        // ← 关键：不保留上一轮译文
       sl.error = '';
       sl.statusText = '';
-      if (slots.length > 1) renderSlots();
+      /* **这里不重绘**：清空后内容瞬间变短，此刻 renderSlots 读到的 scrollTop
+         已经被浏览器夹成 0，再还原也没用（e2e「重试不弹回顶部」当场抓到 80→0）。
+         统一交给下面的 translate —— 它有本轮准确的 targets，
+         并且用 keepScrollRef（清空**之前**记的位置）还原。 */
     }
     // 单条模式（没有槽位）时仍要挡住「整批在跑」的连点
     if (!sl && busy) return;
-    translate(currentText, id, lastOcr || undefined);
+    translate(currentText, id, lastOcr || undefined, { keepTop: keepScrollRef });
   }
 
   /**
@@ -2704,7 +2732,7 @@
       const err = (e && e.error) || '';
       if (!voices.length || err === 'synthesis-failed' || err === 'voice-unavailable') {
         setStatus(T('panel_tts_no_voice',
-          '听不到声音：系统里没装这个语言的语音包（Windows 设置 → 时间和语言 → 语音 → 添加语音）'), 'warn');
+          '没装这个语言的语音包'), 'warn');
       }
     };
     speakingKey = cid;
@@ -2719,7 +2747,7 @@
         speakingKey = '';
         refreshActs();
         setStatus(T('panel_tts_no_voice',
-          '听不到声音：系统里没装这个语言的语音包（Windows 设置 → 时间和语言 → 语音 → 添加语音）'), 'warn');
+          '没装这个语言的语音包'), 'warn');
       }
     }, 900);
   }
@@ -2914,7 +2942,10 @@
       return;
     }
     if (currentText || (lastOcr && lastOcr.image)) {
-      translate(currentText, v, lastOcr || undefined);
+      /* **只跑这一条**（opts.only）：顶栏拨一条时，别的槽里已经翻好的结果必须原样留着。
+         不传的话 enterBusy 会当成「整批都要跑」，把其余槽一并清成「翻译中…」，
+         而那些槽根本不在本批里 —— 于是永远停在翻译中（kniph 2026-11-26 报的）。 */
+      translate(currentText, v, lastOcr || undefined, { only: [v] });
       return;
     }
     showNoCachedResult(v);

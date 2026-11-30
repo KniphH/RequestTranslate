@@ -5221,7 +5221,31 @@ section('变异测试补盲（2026-11-16，注入 bug 实测的 9 个漏网）')
   check('background 用 blocking webRequest 改写 bilibili 头',
     /onBeforeSendHeaders\.addListener/.test(bgSrc2) && /'blocking', 'requestHeaders'/.test(bgSrc2));
   check('单条等待也走块渲染（配置名旁边显示「翻译中…」）',
-    /if \(only\) \{\s*only\.state = 'busy';[\s\S]{0,200}renderSlots\(\);/.test(contentSrc2));
+    /if \(only\) \{[\s\S]{0,400}only\.state = 'busy';[\s\S]{0,400}renderSlots\(\);/.test(contentSrc2));
+  /* **进忙碌态必须清空旧译文**（kniph 2026-11-25 报的）：
+     以前保留 s.text 等新分片覆盖，导致「重试」时上一轮译文一直顶着，
+     和「第一次翻译」那一屏完全两样。两条路径都钉住。 */
+  {
+    const busySeg = contentSrc2.slice(contentSrc2.indexOf('function enterBusy'));
+    const body = busySeg.slice(0, busySeg.indexOf('\n  }'));
+    check('enterBusy 单条分支清空 text',
+      /if \(only\) \{[\s\S]{0,300}only\.text = ''/.test(body));
+    /* **多槽分支不许在 enterBusy 里清**（kniph 2026-11-26 报的 bug）：
+       enterBusy 不知道「本轮要跑哪几条」—— targets 是后面才算的。
+       在这里清会把已经翻好的其它槽一起抹掉，且它们不在本批里、永远不会被重新填上。 */
+    check('enterBusy 多槽分支不碰各槽的 state / text',
+      !/for \(const s2 of slots\)/.test(body) && !/s2\.text = ''/.test(body));
+    const retrySeg = contentSrc2.slice(contentSrc2.indexOf('function retryOne'));
+    const rbody = retrySeg.slice(0, retrySeg.indexOf('\n  }'));
+    check('retryOne 也清空 text（重试＝回到第一次翻译那一屏）',
+      /sl\.text = ''/.test(rbody));
+
+    /* 该清的地方是 translate 的 targets 循环 —— 那里范围准确 */
+    const tgt = contentSrc2.slice(contentSrc2.indexOf('for (const id of targets)'));
+    const tbody = tgt.slice(0, tgt.indexOf('\n    }'));
+    check('translate 的 targets 循环清空本轮要跑的槽',
+      /sl\.text = ''/.test(tbody));
+  }
   check('panel-core 的 rt-slot-h 至少有 CSS 定义 + HTML 使用两处',
     (pcSrc2.match(/\brt-slot-h\b/g) || []).length >= 2,
     String((pcSrc2.match(/\brt-slot-h\b/g) || []).length));
@@ -5235,7 +5259,11 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
   const pkgD = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const devDoc = readFileSync(new URL('../docs/DEVELOPMENT.md', import.meta.url), 'utf8');
   const verifyD = readFileSync(new URL('../tools/verify-pack.py', import.meta.url), 'utf8');
-  const amoD = readFileSync(new URL('../firefox/AMO-提交清单.md', import.meta.url), 'utf8');
+  /* 上游 8b7e781 把 firefox/ 上架过程产物移出公开仓库（只本地保留）。
+     AMO 清单原文档已不在仓库里；esbuild / 非双语的口径由 docs/DEVELOPMENT.md 承接。
+     这里改读仍然存在且对外公开的文档，断言意图不变，并补一条确认清理落地。 */
+  const amoD = readFileSync(new URL('../docs/DEVELOPMENT.md', import.meta.url), 'utf8');
+  const gitignoreD = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8');
   check('分享导出会扫描模板正文里的硬编码密钥', /templates\.some\(templateLooksLikeSecret\)/.test(optD) && optD.includes('opt_export_share_hardcoded'));
   check('导入选择框不再显示请求原文，只露域名', /requestHostOf\(c\.request/.test(optD) && !/const host = String\(\(c\.request/.test(optD));
   check('Firefox 头改写只处理扩展后台请求（tabId < 0）', /details\.tabId >= 0\) return \{\}/.test(bgD));
@@ -5248,7 +5276,9 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
   check('配置下拉回滚时显式重绘并同步 value', /renderConfigOptions\(\);\s*cfgSelect\.value = cfgMode === 'image'/.test(ctD));
   check('package 只把 esbuild 放在 devDependencies（运行时仍零依赖）', !!pkgD.devDependencies && !!pkgD.devDependencies.esbuild && !pkgD.dependencies);
   check('开发文档不再声称 devDependencies 为空', !/devDependencies[^\n]{0,20}都是空的/.test(devDoc));
-  check('AMO 清单承认可能用 esbuild，且不再声称双语语言包', /esbuild/.test(amoD) && !/双语/.test(amoD));
+  check('对外文档承认可能用 esbuild，且不再声称双语语言包', /esbuild/.test(amoD) && !/双语/.test(amoD));
+  check('上架过程产物已从公开仓库移除（gitignore 声明）',
+    /^firefox\/$/m.test(gitignoreD) && /RELEASE-NOTES-\*\.md/.test(gitignoreD));
   check('无参验包只选当前版本的运行包，排除 SOURCE', /request-translate-\{version\}\.zip/.test(verifyD) && !/sorted\(\(ROOT \/ "dist"\)\.glob/.test(verifyD));
 
 }
