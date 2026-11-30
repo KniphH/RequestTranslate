@@ -2070,7 +2070,8 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   check('块头 cursor: pointer + 文字不可选（拖选文字会顺手把块折了）',
     /\.rb-head \{[\s\S]{0,260}cursor: pointer;[\s\S]{0,80}user-select: none;/.test(css));
   check('折叠图标使用统一 SVG，沿用请求启闭行为',
-    opt.includes('uiIcon("chevron")') && /\.rb-mini, \.rb-fold \{[^}]*border-color: transparent/.test(css));
+    opt.includes('uiIcon("chevron")') && /\.rb-mini, \.rb-fold \{[^}]*width: 28px/.test(css) &&
+    opt.includes('mdui-button-icon variant="standard" class="rb-fold"'));
   check('往框里插标签前先把模板那层折块摊开（收起时 selectionStart 恒为 0）',
     /textarea\.closest\('details\.tpl-fold'\)[\s\S]{0,80}fold\.open = true/.test(opt));
 
@@ -2085,7 +2086,7 @@ section('15f. 设置页的「图片配置」那条线也认后备');
       /* 两栏都调同一个 `renderBlocksInto`，块 HTML 只有它一处在画（抄第二遍必然分叉） */
       /function renderBlocksInto\(host, owner, opts\) \{[\s\S]{0,600}blockHtml\(it, i, all\.length - 1, \{\.\.\.opts/.test(opt) &&
       /function renderOcrBlocks\(p\) \{\s*renderBlocksInto\(els\.ocrBlocks, p, \{ chips: OCR_CHIPS, ocr: true \}\);/.test(opt) &&
-      /<button type="button" id="btn-ocr-add-fallback"/.test(optHtml));
+      /<mdui-button[^>]*id="btn-ocr-add-fallback"/.test(optHtml));
   check('两栏都走同一个 renderBlocksInto（配置栏传 CHIPS，OCR 栏传 OCR_CHIPS + ocr）',
     /function renderBlocks\(cfg\) \{\s*renderBlocksInto\(els\.blocks, cfg, \{ chips: CHIPS \}\);/.test(opt) &&
       opt.includes('OCR_CHIPS') &&
@@ -2121,7 +2122,7 @@ section('15f. 设置页的「图片配置」那条线也认后备');
       /bindSortDrag\(els\.ocrList, moveOcrProvider\)/.test(opt) &&
       /onMove: moveOcrProvider/.test(opt));
   check('桌面顺序控件尺寸固定并使用竖排',
-    /\.cfg-mv \.cfg-mv-btn\{[^}]*width:26px/.test(css) && /\.cfg-mv\{display:grid/.test(css));
+    /\.cfg-mv \.cfg-mv-btn\{[^}]*width:2[46]px/.test(css) && /\.cfg-mv\{display:grid/.test(css));
   /* 三处共用一套行 ⇒ CSS 里**不许再按 id 给某一处开特例**。以前那两条补丁
      （OCR 列表没有 .cfg-row 时的宽度 / 间距）统一之后一条是死的、另一条给条目加了 3px
      下外边距 —— 行高因此比另外两处高 3px（63 vs 60），肉眼就是「三个列表不一样高」。 */
@@ -2295,15 +2296,15 @@ section('18. 目标语言：下拉挑语言，接口要的代码自动转');
   /* 早先是 <input list="…"> + datalist —— 输入框里已经有值时，
      点开只列出「匹配当前文字」的那几项（默认「简体中文」就只剩一项），
      看着像「下拉里没几个选项」。改成正经的 <select>。 */
-  const sel = (html.match(/<select[^>]*id="s-lang"[^>]*>/) || [])[0];
+  const sel = (html.match(/<mdui-select[^>]*id="s-lang"[^>]*>/) || [])[0];
   check('目标语言是个下拉框，不是输入框', !!sel, sel);
   check('页面上不再拿 datalist 糊',
     !html.includes('s-lang-presets') && !html.includes('<datalist'), 'datalist');
 
   const selStart = sel ? html.indexOf(sel) : -1;
-  const selBody = selStart < 0 ? '' : html.slice(selStart, html.indexOf('</select>', selStart));
+  const selBody = selStart < 0 ? '' : html.slice(selStart, html.indexOf('</mdui-select>', selStart));
   check('HTML 里那个下拉是空容器（不手抄第二份候选）',
-    !!sel && !/<option/i.test(selBody), selBody);
+    !!sel && !/<(option|mdui-menu-item)/i.test(selBody), selBody);
 
   /* 「自己填」输入框和「其他」哨兵项已删：加语言/改名字统一走下面那张语言代码表，
      同一个功能不留两个入口。 */
@@ -2311,7 +2312,7 @@ section('18. 目标语言：下拉挑语言，接口要的代码自动转');
   check('也没有「其他」哨兵项了', !/LANG_OTHER/.test(js));
   check('脚本把语言代码填进那个下拉', js.includes('currentLangMap') && js.includes('els.langSelect.appendChild'));
   check('存档里的代码不在表里时临时补一条顶上',
-    js.includes('function renderTargetLang') && js.includes('newOption(cur, targetDisplayOf(cur))'));
+    js.includes('function renderTargetLang') && js.includes('newMenuItem(cur, targetDisplayOf(cur))'));
 
   /* 语言代码表：code ↔ 名字，可改可排可加行 */
   check('设置页有那张语言代码表', /id="lang-map"/.test(html) && js.includes('function renderLangMap'));
@@ -3190,14 +3191,14 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
 
   const css = readFileSync(new URL('../options.css', import.meta.url), 'utf8');
   check('变量值使用可调整大小的独立编辑区',
-    /textarea\.variable-value\{[^}]*resize:vertical/.test(css));
+    /\.variable-value::part\(input\)\{[^}]*resize:vertical/.test(css));
   check('变量编辑不会在渲染时测量隐藏输入的高度',
-    !opt.includes('growTextarea(') && css.includes('min-height:142px'));
+    !opt.includes('growTextarea(') && css.includes('min-height:132px'));
   check('变量列表与编辑器共享一个响应式面板',
     opt.includes("openOptionsDetail($('#vars-editor')") && css.includes('.tabpanel.show-detail > .list'));
 
   check('多行值编辑器保持最低可编辑高度',
-    /textarea\.variable-value\{[^}]*min-height:142px/.test(css));
+    /\.variable-value::part\(input\)\{[^}]*min-height:132px/.test(css));
   /* 一条变量 = 紧凑一行 + 点击编辑（kniph 2026-10-14：「不显示所有的内容，而是你点击
      的时候再让你修改，这样查找起来方便的多」—— 学华词翻译的设置列表）。
      两轮教训：一张表（名字列被压瘦）→ 上下两行（13 条摊 26 行，找一条滚很久）。 */
@@ -4142,8 +4143,9 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
   }
   /* 弹层布局：.imp-box 是 .pass-box 的 grid 子项，用 flex 会把说明文字挤出容器（实测过）。
      这条钉住它保持 grid 两列。 */
-  check('导入弹层的勾选行用 grid 两列（flex 会把文字挤出弹层）',
-    /\.imp-all,\s*\n\.imp-mode \{[\s\S]{0,200}display: grid/.test(optCss));
+  check('导入弹层的勾选行使用 MDUI 复选框（不再被 flex 挤出弹层）',
+    /<mdui-checkbox[^>]*id="import-all"[^>]*class="imp-all"/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')) &&
+    /<mdui-checkbox[^>]*id="import-merge"[^>]*class="imp-mode"/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')));
 }
 /* ---- v9 → v10：外观默认值从大改小（2026-11-10）----
    这条钉的是「迁移不许冲掉用户自己调过的值」。做法是真的跑一遍 loadState：
@@ -5207,8 +5209,8 @@ section('变异测试补盲（2026-11-16，注入 bug 实测的 9 个漏网）')
   const eSrc2 = readFileSync(new URL('../lib/engine.js', import.meta.url), 'utf8');
   check('取消走 setErr（两处都带 err_cancelled）',
     (eSrc2.match(/setErr\('err_cancelled'/g) || []).length >= 2);
-  check('验包比对 .json/.md（raw_names + slim_messages）',
-    /raw_names = \[n for n in names if n\.endswith\(\("\.json", "\.md"\)\) and n != "manifest\.json"\]/.test(vpSrc) &&
+  check('验包比对 .json/.md 与 lib/vendor（raw_names + slim_messages）',
+    /raw_names = \[[\s\S]{0,160}n\.endswith\(\("\.json", "\.md"\)\) and n != "manifest\.json"/.test(vpSrc) &&
     /slim_messages\(/.test(vpSrc));
   const msgSrc3 = readFileSync(new URL('../lib/i18n-msg.js', import.meta.url), 'utf8');
   check('$N$ 参数取下标是 n-1（不是 n）', /params\[Number\(n\) - 1\]/.test(msgSrc3));

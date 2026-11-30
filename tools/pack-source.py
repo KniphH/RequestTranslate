@@ -19,11 +19,12 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNTIME = [
     "manifest.json", "background.js", "content.js", "frame-bridge.js",
     "offscreen.html", "offscreen.js", "options.html", "options.js", "options.css",
-    "popup.html", "popup.js", "LICENSE", "PRIVACY.md", "README.md", "package.json",
+    "popup.html", "popup.js", "LICENSE", "THIRD_PARTY_LICENSES.md", "PRIVACY.md", "README.md",
+    "package.json", "package-lock.json",
 ]
 DIRS = ["lib", "_locales", "icons"]
 # AMO 要求提供「能执行所有必要技术步骤的构建脚本」
-TOOLS = ["pack.py", "pack-source.py", "minify-sources.mjs", "esbuild-minify.mjs", "strip-comments.mjs", "verify-pack.py", "generate-m3-palettes.mjs"]
+TOOLS = ["pack.py", "pack-source.py", "minify-sources.mjs", "esbuild-minify.mjs", "strip-comments.mjs", "verify-pack.py", "generate-m3-palettes.mjs", "sync-mdui.mjs"]
 
 BUILD_MD = "\n".join([
     "# 如何重建本扩展的 .xpi",
@@ -33,12 +34,14 @@ BUILD_MD = "\n".join([
     "## 环境",
     "",
     "- Python 3.9+（只用到标准库，无第三方包）",
-    "- Node.js 18+（剥注释与语法校验用）",
-    "- `npm install` 只用于可选 esbuild；不装也能剥注释、跑测试与出包",
+    "- Node.js 18+（剥注释、同步 MDUI 资源与语法校验用）",
+    "- `npm ci` 安装锁定的开发与第三方预构建依赖（`mdui`、`esbuild` 等）；`npm run mdui` 可从 `node_modules/mdui` 重新恢复 `lib/vendor/mdui.global.js` 与 `lib/vendor/mdui.css`",
     "",
     "## 重建",
     "",
     "```bash",
+    "npm ci",
+    "npm run mdui",
     "python tools/pack.py --xpi --skip-test",
     "```",
     "",

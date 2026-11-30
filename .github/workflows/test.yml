@@ -32,4 +32,5 @@ jobs:
         run: node tools/test-pack-fixture.mjs
       - name: manifest / 包结构抽查
         run: |
-          node -e "const m=require('./manifest.json'); if(!m.commands || !m.commands['translate-selection']) process.exit(1); console.log('manifest ok, version', m.version)"
+          node --check lib/vendor/mdui.global.js
+          node -e "const fs=require('fs'), m=require('./manifest.json'); if(!m.commands || !m.commands['translate-selection']) process.exit(1); if(!fs.existsSync('lib/vendor/mdui.css')) process.exit(1); console.log('manifest & mdui vendor ok, version', m.version)"

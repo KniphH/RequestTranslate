@@ -39,7 +39,7 @@ try {
   }, {port: server.address().port, secret});
   await options.reload();
   await options.locator('#btn-test').waitFor();
-  await options.locator('#test-text').fill('hello');
+  await options.locator('#test-text input').fill('hello');
   await options.locator('#btn-test').click();
   await options.waitForFunction(() => document.querySelector('#test-result')?.textContent.includes('400'));
   const testResult = await options.locator('#test-result').textContent();
@@ -48,7 +48,7 @@ try {
 
   const popup = await context.newPage();
   await popup.goto(origin + '/popup.html');
-  await popup.locator('#txt').fill('hello');
+  await popup.locator('#txt textarea').fill('hello');
   await popup.locator('#btn-go').click();
   await popup.locator('#failure').waitFor({state: 'visible'});
   const popupResult = await popup.locator('#failure').textContent();

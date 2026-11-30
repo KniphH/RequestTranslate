@@ -50,6 +50,11 @@ def main():
     problems = []
 
     with tempfile.TemporaryDirectory() as tmp:
+        # 0. 包内不能夹带开发期垃圾（node_modules / Source Map / 类型声明）
+        for n in names:
+            if "node_modules/" in n or n.endswith((".map", ".d.ts")):
+                problems.append(f"{n} 不应进入正式扩展包")
+
         # 1. 语法
         for n in names:
             if not n.endswith(".js"):
@@ -109,7 +114,7 @@ def main():
         texts = {
             n: z.read(n).decode("utf-8")
             for n in names
-            if n.endswith((".js", ".css", ".html"))
+            if n.endswith((".js", ".css", ".html")) and not n.startswith("lib/vendor/")
         }
         again = subprocess.run(
             ["node", str(ROOT / "tools" / "strip-comments.mjs"), "--json"],
@@ -229,10 +234,13 @@ def main():
     tmp.mkdir(parents=True, exist_ok=True)
     try:
         # a) 从 git HEAD 取每个 .js（不是工作区 —— 未提交改动不该让检查变绿）
-        src_names_js = [n for n in names if n.endswith((".js", ".css", ".html"))]
-        # .json/.md 不走剥注释/esbuild，但同样必须与 git HEAD 同源
+        src_names_js = [n for n in names if n.endswith((".js", ".css", ".html")) and not n.startswith("lib/vendor/")]
+        # .json/.md 及预构建第三方静态资源（lib/vendor/）不走剥注释/esbuild，但同样必须与 git HEAD 同源
         # （manifest.json 按 target 裁过，单独验形态，不在这里比）。
-        raw_names = [n for n in names if n.endswith((".json", ".md")) and n != "manifest.json"]
+        raw_names = [
+            n for n in names
+            if (n.endswith((".json", ".md")) and n != "manifest.json") or n.startswith("lib/vendor/")
+        ]
         got = []
         for n in src_names_js:
             try:

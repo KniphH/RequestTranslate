@@ -96,14 +96,14 @@ try {
     const query = document.querySelector('#settings-search');
     query.value = '深色';
     query.dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#settings-results button').click();
+    document.querySelector('#settings-results .settings-entry').click();
     return document.querySelector('#s-theme').closest('.search-hit') !== null;
   })()`), true);
-  assert.equal(await evaluate(`document.querySelector('#s-theme').hidden`), true);
+  assert.equal(await evaluate(`document.querySelector('#s-theme').tagName`), 'MDUI-SEGMENTED-BUTTON-GROUP');
   await screenshot('firefox-settings-segments.png');
-  await evaluate(`document.querySelector('#s-theme + .segments input:checked').focus()`);
+  await evaluate(`document.querySelector('#s-theme mdui-segmented-button[value="dark"]').focus()`);
   await send('input.performActions', {context, actions: [{type: 'key', id: 'keyboard', actions: [
-    {type: 'keyDown', value: '\uE015'}, {type: 'keyUp', value: '\uE015'}
+    {type: 'keyDown', value: '\uE007'}, {type: 'keyUp', value: '\uE007'}
   ]}]});
   assert.equal(await evaluate(`document.querySelector('#s-theme').value`), 'dark');
 
@@ -128,7 +128,7 @@ try {
     await browser.action.openPopup();
     for (let attempt = 0; attempt < 60; attempt++) {
       const view = browser.extension.getViews({type:'popup'})[0];
-      if (view?.document.querySelector('#sel option')) {
+      if (view?.document.querySelector('#sel mdui-menu-item')) {
         const doc = view.document;
         const rect = id => {
           const box = doc.querySelector(id).getBoundingClientRect();
@@ -138,7 +138,7 @@ try {
         return JSON.stringify({
           width:view.innerWidth, height:view.innerHeight, dpr:view.devicePixelRatio,
           scrollWidth:doc.documentElement.scrollWidth, empty:!doc.querySelector('#empty-input').hidden,
-          appearance:view.getComputedStyle(doc.querySelector('#sel')).appearance,
+          tagName:doc.querySelector('#sel').tagName,
           config:rect('#sel'), language:rect('#lang'), settings:rect('#link-options')
         });
       }

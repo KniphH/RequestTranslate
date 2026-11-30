@@ -37,6 +37,8 @@ try {
     args: [
       `--disable-extensions-except=${extension}`,
       `--load-extension=${extension}`,
+      '--no-first-run',
+      '--no-default-browser-check',
       ...(scale ? [`--force-device-scale-factor=${scale}`] : [])
     ]
   });
@@ -108,7 +110,7 @@ try {
     }
     throw new Error('Native toolbar popup did not reach ' + selector);
   }
-  await waitFor('#sel option', false);
+  await waitFor('#sel mdui-menu-item', false);
   if (palette) {
     const actual = await evaluate("document.documentElement.style.getPropertyValue('--m3-primary')");
     const expected = await evaluate('window.RTM3Palettes[' + JSON.stringify(palette) + '].light.primary');
@@ -153,19 +155,33 @@ try {
   if (process.env.RT_POPUP_GEOMETRY_ONLY === '1') {
     console.log(name + ': native toolbar geometry passed at DPR ' + measurements.idle.dpr);
   } else {
-    const pickerEnhanced = await evaluate(`getComputedStyle(document.querySelector('#sel')).appearance === 'base-select'`);
-    if (pickerEnhanced) {
-      const selection = await evaluate(`(() => {
-        const content=document.querySelector('#sel selectedcontent');
-        return {overflow:getComputedStyle(content).textOverflow,clipped:content.scrollWidth>content.clientWidth};
-      })()`);
-      assert.deepEqual(selection, {overflow: 'ellipsis', clipped: true});
-      await evaluate(`document.querySelector('#sel').showPicker()`);
-      assert(await evaluate(`document.querySelector('#sel').matches(':open')`));
-      await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
-      await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
-      assert.equal(await evaluate(`document.querySelector('#sel').matches(':open')`), false);
-    }
+    const selection = await evaluate(`(() => {
+      const sel = document.querySelector('#sel');
+      const tf = sel.shadowRoot.querySelector('mdui-text-field');
+      const input = tf.shadowRoot.querySelector('input');
+      return {overflow: getComputedStyle(input).textOverflow, clipped: input.scrollWidth > input.clientWidth};
+    })()`);
+    assert.deepEqual(selection, {overflow: 'ellipsis', clipped: true});
+    await evaluate(`document.querySelector('#sel').shadowRoot.querySelector('mdui-text-field').click()`);
+    const waitDropdown = async (wantOpen) => {
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline) {
+        if (await evaluate(`document.querySelector('#sel').shadowRoot.querySelector('mdui-dropdown').open`) === wantOpen) return;
+        await new Promise(r => setTimeout(r, 25));
+      }
+      throw new Error('Popup select dropdown did not reach open=' + wantOpen);
+    };
+    await waitDropdown(true);
+    const menuFit = await evaluate(`(() => {
+      const menu = document.querySelector('#sel').shadowRoot.querySelector('mdui-menu');
+      const r = menu.getBoundingClientRect();
+      return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, innerWidth, innerHeight};
+    })()`);
+    assert(menuFit.left >= 0 && menuFit.right <= menuFit.innerWidth + 1, `Popup select menu overflowed horizontally: ${JSON.stringify(menuFit)}`);
+    await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+    await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+    await waitDropdown(false);
+    const pickerEnhanced = true;
     await evaluate(`document.querySelector('#btn-go').click()`);
     await waitFor('#empty-input:not([hidden])');
     await checkLayout('empty');

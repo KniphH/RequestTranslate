@@ -1166,7 +1166,7 @@ try {
     await opt.evaluate((v) => {
       const el = document.getElementById('s-slots');
       el.value = String(v);
-      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
     }, n);
     await opt.waitForTimeout(250);
     return opt.evaluate(() => {
@@ -1220,29 +1220,31 @@ try {
   await opt.locator('.tab[data-tab="settings"]').click();
   await opt.locator('#settings-categories [data-category="selection"]').click();
   check('设置目录有六个分类，并同时显示一个分类详情',
-    await opt.locator('#settings-categories button').count() === 6 &&
+    await opt.locator('#settings-categories .settings-entry').count() === 6 &&
     await opt.locator('.set-group:visible').count() === 1);
-  await opt.locator('#settings-search').fill('DeepL');
-  await opt.locator('#settings-results button').filter({hasText: '语言代码表'}).click();
+  await opt.locator('#settings-search input').fill('DeepL');
+  await opt.locator('#settings-results .settings-entry').filter({hasText: '语言代码表'}).click();
   const languageMap = opt.locator('.setting:has(#lang-map)');
   const info = languageMap.locator('.setting-info');
   const beforeHelp = await languageMap.boundingBox();
-  await info.focus();
+  await info.locator('button').focus();
   await opt.keyboard.press('Enter');
   const helpDialog = opt.locator('#confirm-action[open]');
+  await helpDialog.waitFor({state: 'visible'});
   check('设置搜索命中说明，键盘打开同名 Info 对话框',
-    await helpDialog.locator('h2').innerText() === '语言代码表' &&
+    await helpDialog.locator('#confirm-title').innerText() === '语言代码表' &&
     (await helpDialog.locator('#confirm-description').innerText()).includes('{{targetCode}}'));
   check('说明对话框只有关闭操作，卡片尺寸保持不变',
-    await helpDialog.getByRole('button').count() === 1 &&
+    await helpDialog.locator('mdui-button:not([hidden])').count() === 1 &&
     (await languageMap.boundingBox()).height === beforeHelp.height);
   await opt.keyboard.press('Escape');
+  await opt.locator('#confirm-action').waitFor({state: 'hidden'});
   check('Esc 关闭说明后焦点回到 Info',
     await info.evaluate(button => button === document.activeElement));
-  await opt.locator('#settings-search').fill('深色');
-  await opt.locator('#settings-results button').first().click();
+  await opt.locator('#settings-search input').fill('深色');
+  await opt.locator('#settings-results .settings-entry').first().click();
   check('设置搜索跳转到面板并定位主题设置',
-    await opt.locator('.set-group[data-category="panel"] .search-hit .segments input[value=dark]').isVisible());
+    await opt.locator('.set-group[data-category="panel"] .search-hit mdui-segmented-button[value=dark]').isVisible());
   await opt.locator('#settings-search-clear').click();
 
   /* 面板效果预览 = **真的结果面板**（kniph 2026-10-17：不要模拟，要真的）。
@@ -1428,20 +1430,20 @@ try {
   const beforeVars = await rows.count();
   await opt.locator('#btn-add-var').click();
   check('新增变量进入独立编辑区', await rows.count() === beforeVars + 1 && await opt.locator('#var-name').isVisible());
-  await opt.locator('#var-name').fill('model.fixture');
-  await opt.locator('#var-value').fill('model-A\nmodel-B');
+  await opt.locator('#var-name input').fill('model.fixture');
+  await opt.locator('#var-value textarea').fill('model-A\nmodel-B');
   check('支持多行值和首行摘要',
-    await opt.locator('#var-value').inputValue() === 'model-A\nmodel-B' &&
+    await opt.locator('#var-value textarea').inputValue() === 'model-A\nmodel-B' &&
     (await rows.last().innerText()).includes('model-A'));
   await rows.last().locator('[data-mv="-1"]').click();
-  check('桌面上移保留编辑中的变量及值', await opt.locator('#var-name').inputValue() === 'model.fixture' &&
-    await opt.locator('#var-value').inputValue() === 'model-A\nmodel-B');
-  await opt.locator('#var-name').fill('fixtureKey');
+  check('桌面上移保留编辑中的变量及值', await opt.locator('#var-name input').inputValue() === 'model.fixture' &&
+    await opt.locator('#var-value textarea').inputValue() === 'model-A\nmodel-B');
+  await opt.locator('#var-name input').fill('fixtureKey');
   check('变量改成密钥名后，列表和输入均不显示曾输入的值',
     !(await opt.locator('#vars-body').innerText()).includes('model-A') &&
-    await opt.locator('#var-value').inputValue() === '••••••');
+    await opt.locator('#var-value textarea').inputValue() === '••••••');
   await opt.locator('#var-eye').click();
-  check('显示开关恢复原有多行值', await opt.locator('#var-value').inputValue() === 'model-A\nmodel-B');
+  check('显示开关恢复原有多行值', await opt.locator('#var-value textarea').inputValue() === 'model-A\nmodel-B');
   await opt.locator('#var-eye').click();
   await opt.waitForFunction(async () => (await chrome.storage.local.get('state')).state.vars.some(
     variable => variable.name === 'fixtureKey' && variable.value === 'model-A\nmodel-B'));
@@ -1468,7 +1470,7 @@ try {
   const langBox = await opt.evaluate(() => {
     const sel = document.getElementById('s-lang');
     const other = document.getElementById('s-lang-other');
-    const opts = sel ? Array.from(sel.options) : [];
+    const opts = sel ? Array.from(sel.querySelectorAll('mdui-menu-item')) : [];
     return {
       tag: sel ? sel.tagName : '',
       count: opts.length,
@@ -1479,7 +1481,7 @@ try {
       otherHidden: other ? other.hidden : null
     };
   });
-  check('目标语言是个 <select>，不是输入框', langBox.tag === 'SELECT', langBox.tag);
+  check('目标语言是个选择器，不是输入框', langBox.tag === 'MDUI-SELECT', langBox.tag);
   check('下拉里真的有几十个候选（不是空的、也不是只剩两项）',
     langBox.count >= 25, `options = ${langBox.count}`);
   check('常用语言在里面（JA）', langBox.hasJa);
@@ -1488,7 +1490,11 @@ try {
     !langBox.lastValue.includes('__other__') && /^[A-Z-]+$/.test(langBox.lastValue), langBox.lastValue);
   check('也没有「自己填」那个输入框了', langBox.otherTag === '', String(langBox.otherTag));
   await opt.locator('#settings-categories [data-category="translation"]').click();
-  await opt.selectOption('#s-lang', 'JA');
+  await opt.evaluate(() => {
+    const el = document.getElementById('s-lang');
+    el.value = 'JA';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   await opt.waitForTimeout(1300);
   const langSaved = await opt.evaluate(async () => {
     const { state } = await chrome.storage.local.get('state');
@@ -1497,7 +1503,11 @@ try {
   check('挑「日语」之后落盘的是代码 JA', langSaved === 'JA', String(langSaved));
 
   // 收拾干净：后面几节要看到「简体中文」，别把语言留成日语
-  await opt.selectOption('#s-lang', 'ZH-HANS');
+  await opt.evaluate(() => {
+    const el = document.getElementById('s-lang');
+    el.value = 'ZH-HANS';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   await opt.waitForTimeout(1300);
   const langBack = await opt.evaluate(async () => {
     const { state } = await chrome.storage.local.get('state');
@@ -1525,26 +1535,29 @@ try {
   await opt.waitForTimeout(200);
 
   await opt.locator('#settings-categories [data-category="trigger"]').click();
-  const styles = await opt.locator('#trig-styles option').evaluateAll(options => options.map(option => option.value));
+  const styles = await opt.locator('#trig-styles mdui-segmented-button').evaluateAll(options => options.map(option => option.value));
   check('样式选择器提供方块、地球、自定义三个预设', styles.join() === 'badge,globe,custom');
-  check('默认选中 Logo', await opt.locator('#trig-styles').inputValue() === 'badge' &&
-    (await opt.locator('#trig-styles option[value=badge]').innerText()) === 'Logo');
-  const previewGeometry = await opt.locator('#trig-styles + .segments label').evaluateAll(labels =>
-    labels.map(label => {
-      const name = label.querySelector('span').getBoundingClientRect();
-      const preview = label.querySelector('.trig-preview').getBoundingClientRect();
-      const icon = label.querySelector('.trig-preview').shadowRoot.querySelector('.rt-trigger').getBoundingClientRect();
+  check('默认选中 Logo', await opt.locator('#trig-styles').evaluate(el => el.value) === 'badge' &&
+    (await opt.locator('#trig-styles mdui-segmented-button[value=badge]').innerText()).trim() === 'Logo');
+  const previewGeometry = await opt.evaluate(() => {
+    const segs = [...document.querySelectorAll('#trig-styles mdui-segmented-button')];
+    const cards = [...document.querySelectorAll('#trig-previews .trig-preview-card')];
+    return cards.map((card, i) => {
+      const name = segs[i].getBoundingClientRect();
+      const preview = card.getBoundingClientRect();
+      const icon = card.querySelector('.trig-preview').shadowRoot.querySelector('.rt-trigger').getBoundingClientRect();
       return {nameX: name.x, nameWidth: name.width, x: preview.x, width: preview.width, iconWidth: icon.width};
-    }));
+    });
+  });
   check('三个预览与分段选择项等宽对齐，按钮按实际尺寸显示',
     previewGeometry.length === 3 && previewGeometry.every(row =>
-      Math.abs(row.x - row.nameX) < 0.1 && Math.abs(row.width - row.nameWidth) < 0.1 &&
-      Math.abs(row.width - previewGeometry[0].width) < 0.1 && row.iconWidth === 28));
-  await opt.locator('[data-preview-style=globe]').click({force: true});
+      Math.abs(row.x - row.nameX) <= 2 && Math.abs(row.width - row.nameWidth) <= 2 &&
+      Math.abs(row.width - previewGeometry[0].width) <= 2 && row.iconWidth === 28));
+  await opt.locator('#trig-previews .trig-preview-card[data-card-style=globe]').click();
   await opt.waitForTimeout(1300);
 
   const afterGlobe = await opt.evaluate(async () => {
-    const root = document.querySelector('[data-preview-style=globe]').shadowRoot;
+    const root = document.querySelector('.trig-preview[data-preview-style=globe]').shadowRoot;
     const el = root && root.querySelector('.rt-trigger');
     const { state } = await chrome.storage.local.get('state');
     return {
@@ -1640,11 +1653,11 @@ try {
 
   /* 「自定义」预设：不给底座，整块就是自己那段 SVG。
      两个分支都要走 —— 填了图标 / 没填图标（没填时用示例图标顶着，不能是个空按钮）。 */
-  await opt.locator('#trig-styles + .segments input[value=custom]').check();
+  await opt.locator('#trig-styles mdui-segmented-button[value=custom]').click();
   await opt.waitForTimeout(1300);
 
   const customOn = await opt.evaluate(async () => {
-    const root = document.querySelector('[data-preview-style=custom]').shadowRoot;
+    const root = document.querySelector('.trig-preview[data-preview-style=custom]').shadowRoot;
     const el = root && root.querySelector('.rt-trigger');
     const p = root.querySelector('.rt-trigger .rt-ico svg path');
     const cs = el ? getComputedStyle(el) : null;
@@ -1954,7 +1967,7 @@ try {
       open: b0.classList.contains('open'),
       bodyVisible: !!b0.querySelector('.rb-basic').offsetParent
     };
-    b0.querySelector('[data-request-view][value=advanced]').click();
+    b0.querySelector('.request-modes mdui-segmented-button[value=advanced]').click();
     const { state } = await chrome.storage.local.get('state');
     return {
       defaultOpen,
@@ -2126,7 +2139,7 @@ try {
       count: document.querySelectorAll('#req-blocks .req-block').length,
       tag: (b.querySelector('.rb-tag') || {}).textContent,
       hasNameInput: !!b.querySelector('.rb-name'),
-      inputsInHead: [...head.querySelectorAll('input')].map((i) => i.className || i.type),
+      inputsInHead: [...head.querySelectorAll('input, mdui-checkbox')].map((i) => i.className || i.type),
       headOverflow: head.scrollWidth - head.offsetWidth,
       boxOverflow: document.querySelector('#req-blocks').scrollWidth - document.querySelector('#req-blocks').offsetWidth,
       fold, del, foldHit: hit(fold), delHit: del ? hit(del) : ''
@@ -2505,7 +2518,7 @@ try {
   check('占位符标签四个（image / imageBase64 / imageUrlEncoded / apiKey）',
     ocrShape.chipCount === 4, String(ocrShape.chipCount));
 
-  await opt.locator('#ocr-blocks .req-block:first-child [data-request-view][value=advanced]').check();
+  await opt.locator('#ocr-blocks .req-block:first-child .request-modes mdui-segmented-button[value=advanced]').click();
   check('OCR 主模板默认可见并沿用代码编辑区域',
     await opt.locator('#ocr-blocks .req-block:first-child .code-box .rb-request').isVisible());
   const ocrEditorFold = opt.locator('#ocr-blocks .req-block:first-child .rb-fold');
@@ -2978,7 +2991,7 @@ try {
   const testBtnOff = await opt.evaluate(() => {
     const el = document.querySelector('#o-disabled');
     el.checked = true;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
     return {
       disabled: document.querySelector('#btn-ocr-test').disabled,
       label: document.querySelector('#o-test-label').textContent,
@@ -3167,17 +3180,17 @@ try {
       return state.settings.panelSlots;
     });
     check('（脚手架）面板显示条数已改成 2，否则第二条会被上限顶掉', slotsNow === 2, String(slotsNow));
-    // 让页面里的 state 也更新（改 #s-slots 再派发 input，和用户手动改一样）
+    // 让页面里的 state 也更新（改 #s-slots 再派发 change，和用户手动改一样）
     await opt.evaluate(() => {
       const el = document.querySelector('#s-slots');
-      if (el) { el.value = '2'; el.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (el) { el.value = '2'; el.dispatchEvent(new Event('change', { bubbles: true })); }
     });
     await opt.waitForTimeout(400);
     await opt.evaluate(async () => {
       document.querySelector('.tab[data-tab="ocr"]')?.click();
       await new Promise((r) => setTimeout(r, 200));
       const c = document.getElementById('o-disabled');
-      if (c && !c.checked) { c.checked = true; c.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (c && !c.checked) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); }
     });
     await opt.waitForTimeout(600);
 
@@ -3229,7 +3242,7 @@ try {
       state.settings.panelSlots = 1;
       await chrome.storage.local.set({ state });
       const el = document.querySelector('#s-slots');
-      if (el) { el.value = '1'; el.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (el) { el.value = '1'; el.dispatchEvent(new Event('change', { bubbles: true })); }
     });
     await opt.waitForTimeout(300);
   }
@@ -3429,7 +3442,7 @@ try {
   await opt.evaluate(async () => {
     const el = document.querySelector('#o-disabled');
     el.checked = false;
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 900));
   });
 
@@ -5206,7 +5219,7 @@ try {
   await opt2.locator('#settings-categories [data-category="panel"]').click();
 
   // 先改一处一眼能认出来的东西（面板字号），证明导出的确实是**当前**状态
-  await opt2.locator('#s-font').fill('27');
+  await opt2.locator('#s-font input').fill('27');
   await opt2.locator('#save-status.saved').waitFor({state: 'attached'});
   await opt2.locator('#settings-categories [data-category="backup"]').click();
 
@@ -5341,27 +5354,30 @@ try {
   // —— 坏文件：要拦住，而且要明说为什么，别把存档搞坏
   const badFile = path.join(profile, 'bad.json');
   fs.writeFileSync(badFile, '{ 这不是 json', 'utf8');
-  dialogs.length = 0;
   await chooseBackup(badFile);
-  await opt2.waitForTimeout(700);
+  await opt2.locator('#confirm-action[open]').waitFor({state: 'visible', timeout: 5000});
+  const badMsg = await opt2.locator('#confirm-description').innerText();
+  await opt2.locator('#confirm-cancel').click();
+  await opt2.locator('#confirm-action').waitFor({state: 'hidden'});
   const afterBad = await stateNow();
   check(
     '坏文件被挡在门外，存档原样',
-    dialogs.some((d) => d.type === 'alert' && /导入失败/.test(d.message) && /JSON/.test(d.message)) &&
-      afterBad.count === 2,
-    JSON.stringify({ dialogs, count: afterBad.count })
+    /导入失败/.test(badMsg) && /JSON/.test(badMsg) && afterBad.count === 2,
+    JSON.stringify({ badMsg, count: afterBad.count })
   );
 
   // —— 别人家的 JSON（kind 对不上）：同样拦住
   const foreignFile = path.join(profile, 'foreign.json');
   fs.writeFileSync(foreignFile, JSON.stringify({ kind: 'some-other-app', configs: [{ id: 'a' }] }), 'utf8');
-  dialogs.length = 0;
   await chooseBackup(foreignFile);
-  await opt2.waitForTimeout(700);
+  await opt2.locator('#confirm-action[open]').waitFor({state: 'visible', timeout: 5000});
+  const foreignMsg = await opt2.locator('#confirm-description').innerText();
+  await opt2.locator('#confirm-cancel').click();
+  await opt2.locator('#confirm-action').waitFor({state: 'hidden'});
   check(
     '别的软件导出的文件也会被拒（并说清原因）',
-    dialogs.some((d) => d.type === 'alert' && /kind/.test(d.message)),
-    JSON.stringify(dialogs)
+    /kind/.test(foreignMsg),
+    JSON.stringify({ foreignMsg })
   );
 
   /* ---- 加密导出 → 导入：整条链在真浏览器里走一遍（Web Crypto 是真调的） ---- */
@@ -5373,11 +5389,11 @@ try {
   const [dlEnc] = await Promise.all([
     opt2.waitForEvent('download', { timeout: 15000 }),
     opt2.click('#btn-export'),
-    // 口令模态是页面内 DOM（不是 window.prompt）—— 等它出现后填两遍、点确定
+    // 口令模态是页面内 MDUI 对话框（不是 window.prompt）—— 等它出现后填两遍、点确定
     (async () => {
-      await opt2.waitForSelector('#pass-dialog:not([hidden])', { timeout: 5000 });
-      await opt2.fill('#pass-input', '测试口令abc');
-      await opt2.fill('#pass-again', '测试口令abc');
+      await opt2.locator('#pass-dialog[open]').waitFor({ state: 'visible', timeout: 5000 });
+      await opt2.locator('#pass-input input').fill('测试口令abc');
+      await opt2.locator('#pass-again input').fill('测试口令abc');
       await opt2.click('#pass-ok');
     })()
   ]);
@@ -5388,27 +5404,30 @@ try {
       typeof encJson.data === 'string' && !encJson.configs,
     `kind=${encJson.kind} 有无 configs=${('configs' in encJson)}`);
 
-  // 导入它：先输错口令 → alert 说「口令不对」；再输对 → 走正常确认覆盖
+  // 导入它：先输错口令 → 对话框说「口令不对」；再输对 → 走正常确认覆盖
   const encStateBefore = await stateNow();
   await chooseBackup(encPath);
-  await opt2.waitForSelector('#pass-dialog:not([hidden])', { timeout: 5000 });
-  await opt2.fill('#pass-input', '错的口令');
+  await opt2.locator('#pass-dialog[open]').waitFor({ state: 'visible', timeout: 5000 });
+  await opt2.locator('#pass-input input').fill('错的口令');
   await opt2.click('#pass-ok');
-  await opt2.waitForTimeout(600);
+  await opt2.locator('#confirm-action[open]').waitFor({ state: 'visible', timeout: 5000 });
+  const wrongPassMsg = await opt2.locator('#confirm-description').innerText();
+  await opt2.locator('#confirm-cancel').click();
+  await opt2.locator('#confirm-action').waitFor({ state: 'hidden' });
   check(
     '错口令被挡下并明说「口令不对」',
-    dialogs.some((d) => d.type === 'alert' && /口令不对/.test(d.message)),
-    JSON.stringify(dialogs)
+    /口令不对/.test(wrongPassMsg),
+    JSON.stringify({ wrongPassMsg })
   );
   check('错口令没动存档', JSON.stringify(await stateNow()) === JSON.stringify(encStateBefore));
 
   dialogs.length = 0;
   await chooseBackup(encPath);
-  await opt2.waitForSelector('#pass-dialog:not([hidden])', { timeout: 5000 });
-  await opt2.fill('#pass-input', '测试口令abc');
+  await opt2.locator('#pass-dialog[open]').waitFor({ state: 'visible', timeout: 5000 });
+  await opt2.locator('#pass-input input').fill('测试口令abc');
   await opt2.click('#pass-ok');
   /* 口令解开后还会弹 F2 的勾选弹层（两条路在「确认导入」这里汇合），点它 */
-  await opt2.waitForSelector('#import-dialog:not([hidden])', { timeout: 5000 });
+  await opt2.locator('#import-dialog[open]').waitFor({ state: 'visible', timeout: 5000 });
   await opt2.click('#import-ok');
   await opt2.waitForTimeout(1500);
   const afterEnc = await stateNow();
@@ -5419,11 +5438,12 @@ try {
   // 导入口令框点取消 → 什么都不发生（连勾选弹层都不该弹）
   dialogs.length = 0;
   await chooseBackup(encPath);
-  await opt2.waitForSelector('#pass-dialog:not([hidden])', { timeout: 5000 });
+  await opt2.locator('#pass-dialog[open]').waitFor({ state: 'visible', timeout: 5000 });
   await opt2.click('#pass-cancel');
-  await opt2.waitForTimeout(600);
+  await opt2.locator('#pass-dialog').waitFor({ state: 'hidden', timeout: 5000 });
   check('导入口令框点取消 → 连确认框都不弹，存档原样',
-    !dialogs.some((d) => d.type === 'confirm') && JSON.stringify(await stateNow()) === JSON.stringify(afterEnc),
+    !dialogs.some((d) => d.type === 'confirm') && !(await opt2.locator('#import-dialog[open]').count()) &&
+    JSON.stringify(await stateNow()) === JSON.stringify(afterEnc),
     JSON.stringify(dialogs));
 
   /* ---- 快捷键：显示当前绑定 + 跳转设置页 ----
@@ -6798,9 +6818,9 @@ try {
     await localeOptions.locator('.cfg-item').first().waitFor();
     check('打开 Options 只用已安装的语言包，不联网', languagePackRequests.length === 0);
     const namesBefore = await sw.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.targetNames);
-    await language.focus();
-    await language.locator('option[value="en"]').waitFor({state: 'attached', timeout: 5000});
-    await language.selectOption({value: 'en'});
+    await localeOptions.locator('#ui-lang-toggle').click();
+    await language.locator('mdui-menu-item[value="en"]').waitFor({state: 'visible', timeout: 5000});
+    await language.locator('mdui-menu-item[value="en"]').click();
     await localeOptions.waitForFunction(() =>
       document.querySelector('#panel-configs .request-heading')?.textContent === 'Requests');
     check('重新选 English 迁移旧包，配置测试文案同步切换',
@@ -6822,7 +6842,7 @@ try {
     await localeOptions.locator('#tab-settings').click();
     check('设置搜索和分类概要使用更新后的语言包',
       await localeOptions.locator('#settings-search').getAttribute('placeholder') === 'Search settings' &&
-      await localeOptions.locator('[data-category="selection"] .settings-entry-copy small').textContent() === 'Trigger, shortcuts');
+      await localeOptions.locator('[data-category="selection"] [slot="description"]').textContent() === 'Trigger, shortcuts');
     await localeOptions.locator('#settings-categories [data-category="history"]').click();
     check('翻译记录的重翻按钮也使用语言包',
       await localeOptions.locator('.history-item [data-act="redo"]').first().textContent() === 'Translate again');

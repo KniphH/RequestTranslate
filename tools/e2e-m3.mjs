@@ -46,7 +46,7 @@ try {
      }
    }
  }
- await page.setViewportSize({width:390,height:844}); await page.locator('[data-tab=settings]').click(); await page.locator('#palette-toggle').click();assert.equal(await page.locator('#palette-menu button').count(),6);await page.keyboard.press('Escape');assert.equal(await page.locator('#palette-menu').isHidden(),true);
+ await page.setViewportSize({width:390,height:844}); await page.locator('[data-tab=settings]').click(); await page.locator('#palette-toggle').click();assert.equal(await page.locator('#palette-menu button').count(),6);await page.keyboard.press('Escape');await page.locator('#palette-menu').waitFor({state:'hidden'});assert.equal(await page.locator('#palette-menu').isHidden(),true);
  for (const width of [768,1024,1440]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/m3/options-${width}.png`}); }
  await page.setViewportSize({width:390,height:844}); await page.screenshot({path:'test-results/m3/options-mobile.png'});await popup.screenshot({path:'test-results/m3/popup.png'});
  console.log(JSON.stringify({passed:'12 palette/mode combinations, popup and content sync, custom CSS priority, persistence, mobile menu and Escape',errors,contentHosts:await web.evaluate(()=>Array.from(document.querySelectorAll('*')).filter(e=>e.shadowRoot).map(e=>e.id))}));
