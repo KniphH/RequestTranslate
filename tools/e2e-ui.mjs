@@ -492,7 +492,97 @@ try {
   check('扩展已加载（service worker 起来了）', !!sw);
   if (!sw) throw new Error('扩展没加载，后面没法测');
 
-  /* ---- 打开测试页 ---- */
+  /* 用浏览器触摸事件驱动手势，直接设置选区模拟系统长按及手柄调整。 */
+  const touchPage = await ctx.newPage();
+  try {
+    await touchPage.setViewportSize({ width: 390, height: 620 });
+    const touchSession = await ctx.newCDPSession(touchPage);
+    await touchSession.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await touchPage.goto(`http://127.0.0.1:${port}/`);
+    await touchPage.locator('#request-translate-host').waitFor({ state: 'attached' });
+    const button = touchPage.locator('.rt-trigger');
+    const textBox = await touchPage.locator('#t').boundingBox();
+    const touch = (type, touchPoints = []) => touchSession.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const select = (end) => touchPage.evaluate((length) => {
+      const node = document.getElementById('t').firstChild;
+      const sel = window.getSelection();
+      sel.setBaseAndExtent(node, 0, node, length);
+      return sel.toString();
+    }, end);
+    const waitForTouchText = (text) => touchPage.waitForFunction((expected) => {
+      return document.getElementById('request-translate-host').shadowRoot
+        .querySelector('.rt-trigger.show')?.dataset.pendingText === expected;
+    }, text, { timeout: 3000 });
+    const touchGeometry = () => button.evaluate((element) => ({
+      button: element.getBoundingClientRect().toJSON(),
+      selection: window.getSelection().getRangeAt(0).getBoundingClientRect().toJSON(),
+      width: window.visualViewport.width,
+      height: window.visualViewport.height
+    }));
+
+    await touch('touchStart', [{ x: textBox.x + 10, y: textBox.y + 10 }]);
+    const selected = await select(4);
+    await touchPage.waitForTimeout(160);
+    check('触摸选区仍在调整时不显示按钮', !(await button.isVisible()));
+    await touch('touchCancel');
+    await button.waitFor({ state: 'visible', timeout: 3000 });
+    check('没有 mouseup 的触摸选区显示翻译按钮', await button.getAttribute('data-pending-text') === selected);
+    const right = await touchGeometry();
+    check('触摸按钮位于选区一侧并避开右下手柄',
+      right.button.left - right.selection.right >= 20 && right.button.top < right.selection.bottom);
+
+    const expanded = await select(8);
+    await waitForTouchText(expanded);
+    check('原生选区变化更新待翻译文本', await button.getAttribute('data-pending-text') === expanded);
+
+    const placeText = async (css, text) => {
+      await touchPage.locator('#t').evaluate((el, fixture) => {
+        el.style.cssText = 'position:fixed;width:max-content;margin:0;font:16px/20px monospace;' + fixture.css;
+        el.textContent = fixture.text;
+        window.getSelection().selectAllChildren(el);
+      }, { css, text });
+      await waitForTouchText(text);
+      return touchGeometry();
+    };
+    const left = await placeText('top:80px;right:8px', 'Right edge');
+    check('选区靠右时按钮换到左侧并避开左下手柄',
+      left.selection.left - left.button.right >= 20 && left.button.top < left.selection.bottom);
+    const wideText = 'abcdefghijklmnopqrstuvwxyz0123456789abcdef';
+    const above = await placeText('top:180px;left:8px', wideText);
+    check('长选区两侧放不下时，按钮置于上方并留出菜单空间',
+      above.selection.top - above.button.bottom >= 50, JSON.stringify(above));
+    const below = await placeText('top:8px;left:8px', wideText.toUpperCase());
+    check('顶部没有空间时，按钮与手柄保留垂直间距且完整可见',
+      below.button.top - below.selection.bottom >= 36 && below.button.bottom <= below.height &&
+      below.button.left >= 0 && below.button.right <= below.width, JSON.stringify(below));
+
+    await touchPage.evaluate(() => window.getSelection().removeAllRanges());
+    await button.waitFor({ state: 'hidden', timeout: 3000 });
+    check('清除触摸选区后隐藏按钮', !(await button.isVisible()));
+
+    await touchPage.evaluate(() => {
+      const frame = document.createElement('iframe');
+      frame.id = 'rt-touch-frame';
+      frame.style.cssText = 'position:fixed;left:20px;top:250px;width:260px;height:80px';
+      frame.srcdoc = '<span>Frame touch</span>';
+      document.body.appendChild(frame);
+    });
+    const frameText = touchPage.frameLocator('#rt-touch-frame').locator('span');
+    await frameText.waitFor();
+    await touchPage.waitForTimeout(500); // 等子 frame 的桥接脚本注入
+    const frameBox = await frameText.boundingBox();
+    await touch('touchStart', [{ x: frameBox.x + 5, y: frameBox.y + 5 }]);
+    await frameText.evaluate(el => window.getSelection().selectAllChildren(el));
+    await touch('touchCancel');
+    await waitForTouchText('Frame touch');
+    const frameButton = await button.boundingBox();
+    check('iframe 的触摸选区同样让开选区手柄',
+      frameButton.x - (frameBox.x + frameBox.width) >= 20 && frameButton.y < frameBox.y + frameBox.height);
+  } finally {
+    await touchPage.close();
+  }
+
+  /* ---- 打开鼠标测试页 ---- */
   const page = await ctx.newPage();
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'load' });
   await page.waitForTimeout(600); // 等内容脚本注入 + 取设置
