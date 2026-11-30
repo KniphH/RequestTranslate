@@ -30,7 +30,6 @@
   width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;
   color:var(--text);border:1px solid transparent;border-radius:8px;text-decoration:none
 }
-.github-link:hover{border-color:var(--strong);background:var(--quiet)}
 .github-link:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .github-link .icon{stroke:none;fill:currentColor;width:18px;height:18px}
 
@@ -449,13 +448,15 @@ button.link.hint-hide {
 .ui-language{
   position:relative;display:grid;place-items:center;flex:none;width:34px;height:34px;color:var(--text)
 }
-.settings-page-actions .ui-language{width:38px;height:38px}
 .ui-language > span[data-ui-icon] {position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .rt .ui-language select{appearance:none;background-image:none;
   display:block;width:100%;height:100%;min-height:0;padding:0;border:1px solid transparent;border-radius:8px;
   background:transparent;color:transparent;cursor:pointer
 }
-.rt .ui-language select:hover{border-color:var(--strong);background:var(--quiet)}
+.github-link:hover,
+.rt .ui-language select:hover,
+:is(.top .end, .settings-page-actions, .editor-title .actions) .icon-btn.ghost:hover:not(:disabled),
+button.heading-back:hover:not(:disabled) { border-color:transparent; background:var(--quiet); }
 .rt .ui-language select option{color:var(--ink)}
 .rt .ui-language select option:checked{color:var(--brand-ink)}
 @media(forced-colors:active){.rt .ui-language select{appearance:none;background-image:none;forced-color-adjust:none;color:transparent;border-color:ButtonText}}
@@ -532,7 +533,8 @@ button.link.hint-hide {
 .cfg-row.drop-before { border-top: 2px solid var(--brand); }
 .cfg-row.drop-after { border-bottom: 2px solid var(--brand); }
 
-.editor { min-width: 0; overflow-y: auto; padding: 22px max(var(--editor-pad), calc((100% - 860px) / 2)) 32px; }
+.editor, .settings-detail { min-width: 0; min-height: 0; overflow-y: auto; }
+.editor { padding: 22px max(var(--editor-pad), calc((100% - 860px) / 2)) 32px; }
 .editor-heading, .settings-title { min-width: 0; display: flex; align-items: center; gap: 6px; }
 .editor-heading-copy { min-width: 0; }
 .editor-heading-copy:has(.editor-name) { display: flex; align-items: center; gap: 6px 9px; }
@@ -589,7 +591,10 @@ button.link.hint-hide {
 #ocr-head { margin-top: 10px; }
 @media (min-width: 641px) {
   :is([data-panel="configs"], [data-panel="ocr"]) > .list { display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:hidden; }
-  .list-body, .builtin-entries { overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+  .list-body, .builtin-entries { overflow-y:auto; overscroll-behavior:contain; }
+  :is(.list, .list-body, .builtin-entries, .settings-index-list) { scrollbar-width:none; }
+  :is(.list, .list-body, .builtin-entries, .settings-index-list)::-webkit-scrollbar { display:none; }
+  .editor, .settings-detail { scrollbar-gutter:stable; }
 }
 .rb-adapter-note { color: var(--muted); }
 .rb-body .field { min-width: 0; }
@@ -619,7 +624,8 @@ button.link.hint-hide {
 #var-value[readonly] { cursor: default; }
 .var-value-heading label { font: inherit; }
 
-.settings-detail { min-width: 0; width: 100%; max-width: 850px; margin-inline: auto; padding: var(--settings-top) clamp(16px, 4vw, 32px) 30px; overflow-y: auto; }
+.settings-detail { padding: var(--settings-top) clamp(16px, 4vw, 32px) 30px; }
+.set-group { max-width: 786px; margin-inline: auto; }
 .settings-title { margin-bottom: 13px; }
 .set-group-body{display:grid;gap:5px}
 .settings-detail{
@@ -701,12 +707,12 @@ button.confirm-danger:hover:not(:disabled){background:var(--bad);border-color:va
   .top { padding-inline: 13px; }
   .top nav button { padding: 6px 8px; }
   .list { padding-inline: 7px; }
-  .settings-sidebar { padding-inline: 12px; }
   .list-title h2 { font-size: 14px; }
 }
 @media (max-width: 640px) {
   :root{
     --bottom-nav-height:62px;
+    --mobile-heading-height:38px;
     --bottom-nav-offset:calc(8px + env(safe-area-inset-bottom,0px));
     --bottom-nav-space:calc(var(--bottom-nav-height) + var(--bottom-nav-offset) + 14px);
     scroll-padding-bottom:var(--bottom-nav-space);
@@ -736,9 +742,13 @@ button.confirm-danger:hover:not(:disabled){background:var(--bad);border-color:va
   .tabpanel:not(.show-detail) > :is(.editor, .settings-detail, .empty-hint), .tabpanel.show-detail > .list { display: none; }
   .settings-sidebar .settings-index { max-height: none; }
   .settings-sidebar .settings-entry { padding-inline: 10px; }
-  .settings-directory-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 38px; margin-bottom: 10px; }
-  .settings-directory-title h1 { min-width: 0; font-size: 22px; font-weight: 690; letter-spacing: -.025em; line-height: 38px; }
-  .settings-page-actions :is(.github-link, button, .ui-language) { width: 38px; height: 38px; min-height: 38px; }
+  .settings-directory-title { display:flex; justify-content:space-between; gap:6px; }
+  .settings-directory-title, .settings-title, .editor-title, .editor-title:has(.editor-name), .is-imgcfg .editor-title {
+    align-items:center; min-height:var(--mobile-heading-height); margin-bottom:10px;
+  }
+  .settings-page-actions :is(.github-link, .icon-btn, .ui-language), .editor-title .actions .icon-btn, button.heading-back {
+    width:var(--mobile-heading-height); height:var(--mobile-heading-height); min-height:var(--mobile-heading-height);
+  }
   .ocr-list-title .ocr-switch { white-space: nowrap; }
   .app .toast { bottom: var(--bottom-nav-space); }
   .settings-index-list { max-height: none; overflow: visible; overscroll-behavior: auto; }
@@ -759,21 +769,17 @@ button.confirm-danger:hover:not(:disabled){background:var(--bad);border-color:va
   .builtin-row summary svg { display: none; }
   .builtin-row details > p { display: block; padding: 0 3px; }
   .builtin-row summary { cursor: default; }
-  .editor-title { align-items: center; margin-bottom: 9px; }
-  .editor-title .actions .icon-btn { width: 38px; height: 38px; min-height: 38px; }
   .editor-heading-copy { display: flex; align-items: center; gap: 6px; }
-  .editor-heading-copy h1, .settings-title h1 { font-size: 22px; font-weight: 690; letter-spacing: -.025em; line-height: 38px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .rt input.editor-name { height: 38px; padding-block: 0; }
-  .editor-title:has(.editor-name) { gap: 4px; margin-bottom: 10px; }
+  .editor-heading-copy h1, .settings-title h1, .settings-directory-title h1 { min-width:0; font-size:22px; font-weight:690; letter-spacing:-.025em; line-height:var(--mobile-heading-height); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .rt input.editor-name { height:var(--mobile-heading-height); padding-block:0; }
+  .editor-title:has(.editor-name) { gap: 4px; }
   .editor-heading-copy .save-status { margin: 0; font-size: 0; }
   .editor-heading-copy .save-status .icon { width: 16px; }
   .basic-fields { grid-template-columns: minmax(0, 1fr); }
-  button.heading-back { display: inline-flex; flex: none; height: 36px; min-height: 36px; margin-left: -4px; color: var(--brand-ink); }
+  button.heading-back { display:inline-flex; flex:none; margin-left:-4px; color:var(--brand-ink); }
   .name-field { margin-bottom: 10px; }
   .rb-head { gap: 5px; padding-inline: 7px; }
   .rb-body { padding-inline: 8px; }
-  .editor-title:has(.editor-name) .actions .icon-btn { width: 34px; height: 34px; min-height: 34px; }
-  .settings-title { margin-bottom: 10px; }
   .field-pair { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .code-box textarea { min-height: 166px; }
   .settings-detail { --setting-select-width: 132px; --setting-number-width: 80px; }
