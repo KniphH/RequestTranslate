@@ -93,7 +93,7 @@ mdui-card.popup-card {
 .popup .selects mdui-select::part(menu) {
   width: max-content !important;
   min-width: max(154px, var(--rt-select-w, 0px));
-  max-width: calc(100vw - 24px);
+  max-width: var(--rt-menu-max-w, calc(100vw - 24px));
   max-height: 196px;
 }
 
