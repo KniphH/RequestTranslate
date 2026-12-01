@@ -350,14 +350,21 @@ npm test              # full run: static checks + all test layers; counts live i
 # packing (runs the full suite first)
 python tools/pack.py          # produces dist/request-translate-<version>.zip
 python tools/pack.py --xpi    # also produces an identical-content .xpi (for Firefox / AMO)
-npm run check         # static checks only
+npm run check         # static checks + offline Iconify bundle check
 npm run test:lib      # parser / templates / extraction
 npm run test:engine   # local mock server, verifies every response format
 npm run test:ui       # real Edge with the extension, measures real DOM sizes
 npm run perf          # main-thread task time + process CPU across four streaming loads
-npm run icons         # regenerate icons
+npm run icons         # regenerate extension icons
+npm run icons:ui      # regenerate lib/ui-icons.generated.js from local @iconify-json/*
+npm run icons:check   # validate Iconify names and generated bundle freshness
 npm run pack          # npm test → strip comments → build → verify (syntax / line numbers / clean strip)
 ```
+
+### UI Icon Guidelines
+
+- Use `@iconify-json/material-symbols` (preferring `-rounded`) for general UI icons and `@iconify-json/simple-icons` for brand icons. Never hand-author general SVG paths or load remote Iconify CDNs / `iconify-icon` runtimes (only the RequestTranslate double-arrow logo mark is retained).
+- To add an icon: add `<semanticKey>: '<prefix>:<name>'` to `ICON_MAP` in `tools/generate-icons.mjs`, run `npm run icons:ui` to update `lib/ui-icons.generated.js`, and verify with `npm run icons:check`. Pages consume icons via `data-ui-icon` / `uiIcon()` and content scripts read the generated offline bundle via `lib/panel-core.js`.
 
 `npm run perf` can run a single load level for speed: `PERF_ONLY=heavy npm run perf` (`normal` / `fewLong` / `manyShort` / `heavy`).
 

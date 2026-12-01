@@ -280,7 +280,7 @@ try {
   await opt.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
   await opt.evaluate(() => {
     const b = document.querySelector('#req-blocks .req-block');
-    if (b && !b.classList.contains('open')) b.querySelector('.rb-head')?.click();
+    if (b && b.querySelector('.rb-collapse')?.value !== 'open') b.querySelector('.rb-head-toggle')?.click();
   });
   const basicGeom = await opt.evaluate(() => {
     const block = document.querySelector('#req-blocks .req-block');
@@ -533,7 +533,7 @@ try {
   const detailUncovered = await opt.evaluate(() => {
     window.scrollTo(0, document.documentElement.scrollHeight);
     const shellRect = document.getElementById('mobile-nav-shell').getBoundingClientRect();
-    const previewSummary = document.querySelector('#editor details.preview summary').getBoundingClientRect();
+    const previewSummary = document.querySelector('#editor .preview-collapse .collapse-trigger').getBoundingClientRect();
     const fabVisible = document.getElementById('btn-new').getBoundingClientRect().width > 0;
     return previewSummary.bottom <= shellRect.top + 1 && !fabVisible;
   });
@@ -559,6 +559,159 @@ try {
     clearDisabled: document.querySelector('#btn-clear').disabled
   }));
   assert(popCheck.selDefined && popCheck.items >= 1 && popCheck.langItems >= 25 && popCheck.clearDisabled);
+
+  // 10. Phase 04: Official MDUI Collapse animations, checkbox isolation, rapid toggles & reduced-motion + Offline Iconify check
+  await opt.bringToFront();
+  await opt.locator('[data-tab="configs"]').click();
+  await opt.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
+  // Ensure block starts open, verify .rb-enable checkbox click does NOT collapse the card
+  const collapseCheck = await opt.evaluate(async () => {
+    const block = document.querySelector('#req-blocks .req-block');
+    const col = block.querySelector('.rb-collapse');
+    const item = block.querySelector('.rb-item');
+    const foldBtn = block.querySelector('.rb-fold');
+    const chk = block.querySelector('.rb-enable');
+    const toggle = block.querySelector('.rb-head-toggle');
+    if (col.value !== 'open') {
+      toggle.click();
+      await new Promise(r => setTimeout(r, 380));
+    }
+    const wasChecked = chk.checked;
+    chk.click();
+    await new Promise(r => setTimeout(r, 100));
+    const stayedOpenAfterCheck = col.value === 'open' && item.classList.contains('is-open');
+    chk.click();
+    await new Promise(r => setTimeout(r, 50));
+    // Rapid toggles (close -> open -> close)
+    foldBtn.click();
+    await new Promise(r => setTimeout(r, 40));
+    foldBtn.click();
+    await new Promise(r => setTimeout(r, 40));
+    foldBtn.click();
+    const waitState = async (want, zero) => {
+      const body = item.shadowRoot.querySelector('[part="body"]');
+      const end = Date.now() + 2000;
+      while (Date.now() < end) {
+        const h = Math.round(body.getBoundingClientRect().height);
+        if (item.state === want && (zero ? h === 0 : h > 120 && body.style.height === 'auto')) return h;
+        await new Promise(r => setTimeout(r, 30));
+      }
+      const cs = getComputedStyle(body);
+      throw new Error(`waitState(${want}) timed out: state=${item.state}, active=${item.active}, colVal=${col.value}, h=${body.getBoundingClientRect().height}, styleH=${body.style.height}, csH=${cs.height}, dur=${cs.transitionDuration}, ov=${cs.overflow}`);
+    };
+    const closedHeight = await waitState('closed', true);
+    const closedAria = foldBtn.getAttribute('aria-expanded');
+    toggle.click();
+    const openedHeight = await waitState('opened', false);
+    const openedAria = foldBtn.getAttribute('aria-expanded');
+    return {
+      stayedOpenAfterCheck,
+      restoredChecked: chk.checked === wasChecked,
+      closedHeight,
+      closedAria,
+      openedHeight,
+      openedAria
+    };
+  });
+  assert.deepEqual(collapseCheck, {
+    stayedOpenAfterCheck: true,
+    restoredChecked: true,
+    closedHeight: 0,
+    closedAria: 'false',
+    openedHeight: collapseCheck.openedHeight,
+    openedAria: 'true'
+  });
+  assert(collapseCheck.openedHeight > 120, `Expected opened body height > 120, got ${collapseCheck.openedHeight}`);
+
+  // Reduced motion check on preview-collapse
+  await opt.emulateMedia({ reducedMotion: 'reduce' });
+  const rmCheck = await opt.evaluate(async () => {
+    const col = document.querySelector('#panel-configs .preview-collapse');
+    const item = col.querySelector('mdui-collapse-item');
+    const body = item.shadowRoot.querySelector('[part="body"]');
+    const dur = getComputedStyle(body).transitionDuration;
+    col.querySelector('.collapse-trigger').click();
+    await new Promise(r => setTimeout(r, 60));
+    const openedH = Math.round(body.getBoundingClientRect().height);
+    col.querySelector('.collapse-trigger').click();
+    await new Promise(r => setTimeout(r, 60));
+    const closedH = Math.round(body.getBoundingClientRect().height);
+    return { dur, openedH, closedH };
+  });
+  await opt.emulateMedia({ reducedMotion: 'no-preference' });
+  assert(rmCheck.dur === '0.001s' || rmCheck.dur === '1ms', `Expected 1ms reduced-motion duration, got ${rmCheck.dur}`);
+  assert(rmCheck.openedH > 40 && rmCheck.closedH === 0, `Reduced-motion collapse failed: ${JSON.stringify(rmCheck)}`);
+
+  // Offline check: verify all Options, Popup, and Webpage Panel icons render cleanly with 0 network
+  const failedRequests = [];
+  ctx.on('requestfailed', req => failedRequests.push(req.url()));
+  await ctx.setOffline(true);
+  await opt.reload({ waitUntil: 'load' });
+  await opt.locator('#cfg-list .cfg-item').first().waitFor();
+  await opt.locator('[data-tab="settings"]').click();
+  await opt.waitForTimeout(150);
+  const offlineIcons = await opt.evaluate(() => {
+    const svgs = [...document.querySelectorAll('svg.icon')].filter(el => el.getBoundingClientRect().width > 0);
+    const ghSvg = document.querySelector('.github-link svg')?.innerHTML || '';
+    const backupSvg = document.querySelector('#settings-categories [data-category="backup"] svg')?.innerHTML || '';
+    const brandSvg = document.querySelector('.brand .mark svg')?.innerHTML || '';
+    return {
+      visibleCount: svgs.length,
+      allSized: svgs.every(s => { const r = s.getBoundingClientRect(); return r.width > 0 && r.height > 0; }),
+      hasGithub: ghSvg.includes('path'),
+      backupNotBrand: backupSvg.length > 0 && backupSvg !== brandSvg
+    };
+  });
+  assert(offlineIcons.visibleCount >= 10 && offlineIcons.allSized && offlineIcons.hasGithub && offlineIcons.backupNotBrand, JSON.stringify(offlineIcons));
+  await popup.reload({ waitUntil: 'load' });
+  await popup.locator('#sel mdui-menu-item').first().waitFor({ state: 'attached' });
+  const offlinePopIcons = await popup.evaluate(() => {
+    const svgs = [...document.querySelectorAll('svg.icon')].filter(el => !el.closest('[hidden]'));
+    return svgs.length >= 5 && svgs.every(s => { const r = s.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+  });
+  assert.equal(offlinePopIcons, true, 'Popup offline icons must all render with non-zero box');
+  await ctx.setOffline(false);
+  await web.route('**/*', route => {
+    const u = route.request().url();
+    return (u.startsWith('http://127.0.0.1') || u.startsWith('chrome-extension://')) ? route.continue() : route.abort();
+  });
+  await web.reload({ waitUntil: 'load' });
+  await web.locator('#request-translate-host').waitFor({ state: 'attached', timeout: 10000 });
+  await web.evaluate(() => {
+    const p = document.getElementById('p');
+    const r = document.createRange();
+    r.selectNodeContents(p);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 60, clientY: 20 }));
+  });
+  await web.bringToFront();
+  await web.waitForTimeout(150);
+  const offlineWebIcon = await web.evaluate(() => {
+    const sr = document.getElementById('request-translate-host')?.shadowRoot;
+    const trigger = sr?.querySelector('.rt-trigger');
+    const svg = trigger?.querySelector('svg');
+    return Boolean(svg && svg.getBoundingClientRect().width > 0);
+  });
+  await web.locator('#request-translate-host .rt-trigger').click();
+  await web.waitForFunction(() => {
+    const p = document.getElementById('request-translate-host')?.shadowRoot?.querySelector('.rt-panel');
+    return Boolean(p && p.getBoundingClientRect().width > 0);
+  }, null, { timeout: 5000 });
+  const offlinePanelInfo = await web.evaluate(() => {
+    const sr = document.getElementById('request-translate-host')?.shadowRoot;
+    const all = [...(sr?.querySelectorAll('.rt-panel svg') || [])];
+    return all.map(s => {
+      const btn = s.closest('button');
+      const r = s.getBoundingClientRect();
+      return { btn: btn?.className || '', act: btn?.dataset?.act || '', w: r.width, h: r.height, hidden: Boolean(s.closest('[hidden]')) || (btn ? getComputedStyle(btn).display === 'none' : false) };
+    });
+  });
+  const offlinePanelIcons = offlinePanelInfo.filter(x => !x.hidden);
+  assert.equal(offlineWebIcon, true, 'Webpage floating trigger icon must render offline');
+  assert(offlinePanelIcons.length >= 4 && offlinePanelIcons.every(x => x.w > 0 && x.h > 0), 'Webpage floating panel icons must render offline: ' + JSON.stringify(offlinePanelInfo));
+  assert.equal(failedRequests.length, 0, 'Offline mode must have zero failed requests: ' + failedRequests.join(', '));
 
   assert.equal(errors.length, 0, 'Unexpected pageerrors: ' + errors.join(' | '));
   console.log(JSON.stringify({

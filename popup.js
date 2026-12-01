@@ -8,9 +8,10 @@ import { maskRequest, runRequest } from './lib/engine.js';
 import { requestFields } from './lib/request-fields.js';
 
 import { fillUiIcons } from './lib/ui-icons.js';
-import { setSelectItems, keepSingleValue, syncTooltips, showSnackbar } from './lib/mdui-helpers.js';
+import { setSelectItems, keepSingleValue, syncTooltips, showSnackbar, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 
 fillUiIcons();
+bindCollapseA11y();
 // Keep Escape inside an open <mdui-select> from dismissing the native toolbar popup window.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -105,12 +106,16 @@ function showResult(panel) {
   for (const key of resultPanels) $(`#${key}`).hidden = key !== panel;
 }
 
-function showFailure(message, details = '') {
+let retryAction = run;
+
+function showFailure(message, details = '', onRetry = run) {
   $('#error-message').textContent = message;
   const diagnostic = $('#diagnostic');
   diagnostic.hidden = !details || details === message;
-  diagnostic.open = false;
+  setCollapseOpen(diagnostic, false);
   $('#diagnostic-text').textContent = details;
+  retryAction = typeof onRetry === 'function' ? onRetry : null;
+  $('#btn-retry').hidden = !retryAction;
   showResult('failure');
 }
 
@@ -132,7 +137,7 @@ function showRequestDetails(result, vars) {
     return [term, data];
   });
   $('#request-details').replaceChildren(...fields);
-  details.open = false;
+  setCollapseOpen(details, false);
   details.hidden = !fields.length;
 }
 
@@ -339,8 +344,45 @@ clearBtn.addEventListener('click', () => {
   txt.focus();
 });
 
-$('#btn-retry').addEventListener('click', run);
+$('#btn-retry').addEventListener('click', () => {
+  if (retryAction) retryAction();
+});
 $('#link-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
+
+let shortcutPending = false;
+async function triggerPageShortcut(type, button) {
+  if (shortcutPending) return;
+  shortcutPending = true;
+  if (button) button.disabled = true;
+  try {
+    const res = await chrome.runtime.sendMessage({ type });
+    if (res && res.ok) {
+      window.close();
+      return;
+    }
+    showFailure(
+      (res && res.error) || uiText('popup_page_unsupported'),
+      (res && res.detail) || '',
+      () => triggerPageShortcut(type, button)
+    );
+  } catch (error) {
+    showFailure(
+      uiText('popup_page_unsupported'),
+      String((error && error.message) || error || ''),
+      () => triggerPageShortcut(type, button)
+    );
+  } finally {
+    shortcutPending = false;
+    if (button) button.disabled = false;
+  }
+}
+
+$('#btn-ocr-clipboard').addEventListener('click', () => {
+  triggerPageShortcut('rt-popup-ocr-clipboard', $('#btn-ocr-clipboard'));
+});
+$('#btn-shot-translate').addEventListener('click', () => {
+  triggerPageShortcut('rt-popup-shot-translate', $('#btn-shot-translate'));
+});
 
 async function run() {
   const text = txt.value.trim();
@@ -364,7 +406,7 @@ async function run() {
   setOut('');
   copyBtn.disabled = true;
   $('#success-diagnostic').hidden = true;
-  $('#success-diagnostic').open = false;
+  setCollapseOpen($('#success-diagnostic'), false);
   $('#request-details').replaceChildren();
   showResult('loading');
   const vars = buildVars({...state, settings: {...state.settings, targetLang: langSel.value}}, text, { url: 'popup', title: document.title });

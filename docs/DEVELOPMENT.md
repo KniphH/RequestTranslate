@@ -358,14 +358,21 @@ npm test              # 全量：静态检查 + test-lib + test-engine + test-st
 # 打包（会先跑一遍全量测试）
 python tools/pack.py          # 出 dist/request-translate-<版本>.zip
 python tools/pack.py --xpi    # 顺便出一个内容完全相同的 .xpi（火狐 / AMO 用）
-npm run check         # 只跑两项静态检查
+npm run check         # 静态检查与离线图标一致性校验
 npm run test:lib      # 解析器 / 模板 / 提取
 npm run test:engine   # 本地 mock 服务器，验证各类响应格式
 npm run test:ui       # 开真实 Edge 加载扩展，量 DOM 实际尺寸
 npm run perf          # 量性能：主线程任务时间 + 进程 CPU，四档流式负载对照
-npm run icons         # 重新生成图标
+npm run icons         # 重新生成扩展图标
+npm run icons:ui      # 从本地 @iconify-json/* 重新生成 lib/ui-icons.generated.js
+npm run icons:check   # 校验 Iconify 图标命名有效性及生成产物一致性
 npm run pack          # 跑 npm test → 剥注释出包 → 验包（语法 / 行号 / 剥得干净）
 ```
+
+### UI 图标新增规范
+
+- 通用 UI 图标统一使用 `@iconify-json/material-symbols`（优先 `-rounded` 风格），品牌图标按需使用 `@iconify-json/simple-icons`；除 RequestTranslate Logo 双箭头标识外，禁止手写或猜测 SVG Path，也不得引入在线 CDN / `iconify-icon` 运行时。
+- 新增图标时：在 `tools/generate-icons.mjs` 的 `ICON_MAP` 中登记语义名到 `<prefix>:<name>` 的映射 -> 运行 `npm run icons:ui` 生成 `lib/ui-icons.generated.js` -> 运行 `npm run icons:check` 验证。页面通过 `data-ui-icon` / `uiIcon()` 引用，Content Script 面板通过 `lib/panel-core.js` 读取静态清单，保证完全离线可用。
 
 `npm run perf` 只跑指定档位可以快很多：`PERF_ONLY=heavy npm run perf`（可选档位 `normal` / `fewLong` / `manyShort` / `heavy`）。
 

@@ -67,7 +67,7 @@ function inline(html) {
 import { uid, allRequests, requestChain, requestTemplateFor } from './lib/requests.js';
 import { runRequest, previewRequest } from './lib/engine.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
-import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, showSnackbar } from './lib/mdui-helpers.js';
+import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
 import { bindOptionsNavigation, bindSettingsDirectory, narrowOptions, openOptionsDetail } from './lib/options-navigation.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
@@ -292,6 +292,7 @@ async function init() {
   els.ocrBlocks.after(els.oNote);
 
   document.querySelector('.brand .mark').innerHTML = BRAND_MARK_SVG;
+  bindCollapseA11y(document);
   prepareScope(document.querySelector('.top'));
   prepareScope(document.getElementById('mobile-nav-shell'));
   prepareScope(document.getElementById('panel-configs'));
@@ -828,19 +829,17 @@ function bindBlockInputs(container, after) {
 }
 
 function bindBlockActions({ collect, render }, container) {
-  container.addEventListener('click', async (e) => {
-    const head = e.target.closest('.rb-head');
-    if (head && !e.target.closest('.rb-on, .rb-mini')) {
-      const node = head.closest('.req-block');
-      const open = node.classList.toggle('open');
-      node.querySelector('.rb-fold').setAttribute('aria-expanded', String(open));
-      blockFold.set(node.dataset.id, open);
-      return;
-    }
+  container.addEventListener('change', (e) => {
+    if (!e.target.classList?.contains('rb-collapse')) return;
+    const node = e.target.closest('.req-block');
+    if (node) blockFold.set(node.dataset.id, isCollapseOpen(e.target));
+  });
 
+  container.addEventListener('click', async (e) => {
     const btn = e.target.closest('mdui-button-icon, mdui-button, button');
-    const node = btn && btn.closest('.req-block');
-    if (!btn || !node) return;
+    if (!btn || btn.classList.contains('rb-fold')) return;
+    const node = btn.closest('.req-block');
+    if (!node) return;
     const cfg = collect();
     if (!cfg) return;
     const i = (cfg.fallbacks || []).findIndex((f) => f.id === node.dataset.id);
@@ -1147,8 +1146,10 @@ function templateFieldHtml({boxAttrs, title, value, placeholder, image, open, hi
     <textarea ${boxAttrs} aria-label="${escapeHtml(title)}" spellcheck="false" wrap="off" placeholder="${escapeHtml(placeholder)}">${escapeHtml(value)}</textarea></div>
     ${chips ? chipsHtml(chips) : ''}`;
   if (!image) return box;
-  return `<details class="simple img-tpl tpl-fold rb-only-request"${open ? ' open' : ''}>
-    <summary>${uiIcon('chevron')}<span>${escapeHtml(title)}</span></summary>${box}</details>`;
+  return `<mdui-collapse class="tpl-collapse rb-only-request" accordion${open ? ' value="open"' : ''}>` +
+    `<mdui-collapse-item value="open" class="img-tpl tpl-fold${open ? ' is-open' : ''}">` +
+    `<button type="button" slot="header" class="collapse-trigger" aria-expanded="${open ? 'true' : 'false'}">${uiIcon('chevron')}<span>${escapeHtml(title)}</span></button>` +
+    `${box}</mdui-collapse-item></mdui-collapse>`;
 }
 
 /* `idx` 是从 0 数起的位置（0 = 主请求），`lastIdx` 是最后一块的下标 —— 上下移按钮靠它禁用。
@@ -1237,61 +1238,67 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
   const ocr = !!opts.ocr;
   return `
     <mdui-card variant="outlined" class="req-block" data-id="${escapeHtml(item.id)}" data-adapter="${escapeHtml(item.adapter || '')}">
-      <div class="rb-head">
-        <span class="rb-on" title="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换（测试也不跑它）'))}">
-          <mdui-checkbox class="rb-enable" aria-label="${escapeHtml(T('opt_ui_enable_request', '启用请求'))}"${item.enabled ? ' checked' : ''}></mdui-checkbox>
-        </span>
-        <span class="rb-tag">${escapeHtml(isMain ? T('opt_main_req', '主请求') : T('opt_ui_fallback_index', '后备 $1$', [String(idx)]))}</span>
-        <small class="rb-sub">${escapeHtml(blockSummary(item, kind))}</small>
-        ${item.imageRequest && item.imageRequest.trim() ? `<span class="rb-badge" role="img" aria-label="${escapeHtml(T('opt_ui_image_template', '图片请求模板'))}" title="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）'))}">${uiIcon('image')}</span>` : ''}
-        <span class="rb-actions">
-        ${isMain ? '' : `
-          <mdui-button-icon variant="standard" class="rb-mini rb-up" title="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}" aria-label="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}"${idx <= 1 ? ' disabled' : ''}>${uiIcon("up")}</mdui-button-icon>
-          <mdui-button-icon variant="standard" class="rb-mini rb-down" title="${escapeHtml(T('opt_down', '下移'))}" aria-label="${escapeHtml(T('opt_down', '下移'))}"${idx >= lastIdx ? ' disabled' : ''}>${uiIcon("down")}</mdui-button-icon>
-          <mdui-button-icon variant="standard" class="rb-mini rb-del danger" title="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}" aria-label="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}">${uiIcon("trash")}</mdui-button-icon>`}
-          <mdui-button-icon variant="standard" class="rb-fold" title="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}" aria-label="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}">${uiIcon("chevron")}</mdui-button-icon>
-        </span>
-      </div>
-      <div class="rb-body">
-        ${isAdapter ? `
-        <div class="field rb-adapter-field">
-          <label>${escapeHtml(T('opt_label_adapter', '内置适配器'))}</label>
-          <p class="rb-adapter-note">${escapeHtml(adapterLabel(item.adapter))}</p>
-        </div>` : ''}
-        <mdui-segmented-button-group class="request-modes" selects="single" full-width aria-label="${escapeHtml(T('opt_request_mode', '请求编辑方式'))}" hidden>
-          <mdui-segmented-button value="basic">${escapeHtml(T('opt_request_basic', '基础配置'))}</mdui-segmented-button>
-          <mdui-segmented-button value="advanced">${escapeHtml(T('opt_request_advanced', '高级配置'))}</mdui-segmented-button>
-        </mdui-segmented-button-group>
-        <div class="rb-basic" hidden></div>
-        <div class="rb-advanced">
-        ${templateFieldHtml({
-          boxAttrs: 'class="rb-request"',
-          title: ocr ? T('opt_ui_ocr_template', 'OCR 请求模板') : T('opt_tpl_title', '请求模板'),
-          value: item.request,
-          placeholder: T('opt_tpl_ph', '在这里粘贴 curl，或者写原始 HTTP 报文'),
-          hidden: isAdapter,
-          chips: opts.chips
-        })}
-        ${ocr ? '' : templateFieldHtml({
-          boxAttrs: 'class="rb-image-request"',
-          title: T('opt_ui_image_template', '图片请求模板'),
-          value: item.imageRequest,
-          placeholder: T('opt_imgtpl_ph', '留空 = 图片那次也用上面那段模板'),
-          image: true,
-          open: !!item.imageRequest.trim(),
-          hidden: isAdapter,
-          chips: opts.chips
-        })}
-        <div class="field-pair"${hideReq}>
-          ${ocr ? '' : `<div class="field rb-only-request">
-            <mdui-select variant="outlined" class="rb-mode" label="${escapeHtml(T('opt_label_mode', '响应格式'))}" data-init-mode="${escapeHtml(item.responseMode || 'auto')}"><span slot="end-icon">${uiIcon('chevron')}</span>${menuItemsHtml(MODE_OPTIONS)}</mdui-select>
-          </div>`}
-          <div class="field rb-only-request">
-            <mdui-text-field variant="outlined" class="rb-path" label="${escapeHtml(T('opt_ui_response_path', '响应提取路径'))}" spellcheck="false" placeholder="${escapeHtml(T('opt_ui_auto_path', '留空自动识别'))}" value="${escapeHtml(item.path)}"></mdui-text-field>
+      <mdui-collapse class="rb-collapse" accordion>
+        <mdui-collapse-item value="open" class="rb-item" trigger=".rb-head-toggle, .rb-fold">
+          <div slot="header" class="rb-head">
+            <span class="rb-on" title="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换（测试也不跑它）'))}">
+              <mdui-checkbox class="rb-enable" aria-label="${escapeHtml(T('opt_ui_enable_request', '启用请求'))}"${item.enabled ? ' checked' : ''}></mdui-checkbox>
+            </span>
+            <div class="rb-head-toggle">
+              <span class="rb-tag">${escapeHtml(isMain ? T('opt_main_req', '主请求') : T('opt_ui_fallback_index', '后备 $1$', [String(idx)]))}</span>
+              <small class="rb-sub">${escapeHtml(blockSummary(item, kind))}</small>
+              ${item.imageRequest && item.imageRequest.trim() ? `<span class="rb-badge" role="img" aria-label="${escapeHtml(T('opt_ui_image_template', '图片请求模板'))}" title="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）'))}">${uiIcon('image')}</span>` : ''}
+            </div>
+            <span class="rb-actions">
+            ${isMain ? '' : `
+              <mdui-button-icon variant="standard" class="rb-mini rb-up" title="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}" aria-label="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}"${idx <= 1 ? ' disabled' : ''}>${uiIcon("up")}</mdui-button-icon>
+              <mdui-button-icon variant="standard" class="rb-mini rb-down" title="${escapeHtml(T('opt_down', '下移'))}" aria-label="${escapeHtml(T('opt_down', '下移'))}"${idx >= lastIdx ? ' disabled' : ''}>${uiIcon("down")}</mdui-button-icon>
+              <mdui-button-icon variant="standard" class="rb-mini rb-del danger" title="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}" aria-label="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}">${uiIcon("trash")}</mdui-button-icon>`}
+              <mdui-button-icon variant="standard" class="rb-fold" aria-expanded="false" title="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}" aria-label="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}">${uiIcon("chevron")}</mdui-button-icon>
+            </span>
           </div>
-        </div>
-        </div>
-      </div>
+          <div class="rb-body">
+            ${isAdapter ? `
+            <div class="field rb-adapter-field">
+              <label>${escapeHtml(T('opt_label_adapter', '内置适配器'))}</label>
+              <p class="rb-adapter-note">${escapeHtml(adapterLabel(item.adapter))}</p>
+            </div>` : ''}
+            <mdui-segmented-button-group class="request-modes" selects="single" full-width aria-label="${escapeHtml(T('opt_request_mode', '请求编辑方式'))}" hidden>
+              <mdui-segmented-button value="basic">${escapeHtml(T('opt_request_basic', '基础配置'))}</mdui-segmented-button>
+              <mdui-segmented-button value="advanced">${escapeHtml(T('opt_request_advanced', '高级配置'))}</mdui-segmented-button>
+            </mdui-segmented-button-group>
+            <div class="rb-basic" hidden></div>
+            <div class="rb-advanced">
+            ${templateFieldHtml({
+              boxAttrs: 'class="rb-request"',
+              title: ocr ? T('opt_ui_ocr_template', 'OCR 请求模板') : T('opt_tpl_title', '请求模板'),
+              value: item.request,
+              placeholder: T('opt_tpl_ph', '在这里粘贴 curl，或者写原始 HTTP 报文'),
+              hidden: isAdapter,
+              chips: opts.chips
+            })}
+            ${ocr ? '' : templateFieldHtml({
+              boxAttrs: 'class="rb-image-request"',
+              title: T('opt_ui_image_template', '图片请求模板'),
+              value: item.imageRequest,
+              placeholder: T('opt_imgtpl_ph', '留空 = 图片那次也用上面那段模板'),
+              image: true,
+              open: !!item.imageRequest.trim(),
+              hidden: isAdapter,
+              chips: opts.chips
+            })}
+            <div class="field-pair"${hideReq}>
+              ${ocr ? '' : `<div class="field rb-only-request">
+                <mdui-select variant="outlined" class="rb-mode" label="${escapeHtml(T('opt_label_mode', '响应格式'))}" data-init-mode="${escapeHtml(item.responseMode || 'auto')}"><span slot="end-icon">${uiIcon('chevron')}</span>${menuItemsHtml(MODE_OPTIONS)}</mdui-select>
+              </div>`}
+              <div class="field rb-only-request">
+                <mdui-text-field variant="outlined" class="rb-path" label="${escapeHtml(T('opt_ui_response_path', '响应提取路径'))}" spellcheck="false" placeholder="${escapeHtml(T('opt_ui_auto_path', '留空自动识别'))}" value="${escapeHtml(item.path)}"></mdui-text-field>
+              </div>
+            </div>
+            </div>
+          </div>
+        </mdui-collapse-item>
+      </mdui-collapse>
     </mdui-card>`;
 }
 
@@ -1316,8 +1323,7 @@ function renderBlocksInto(host, owner, opts) {
     node.dataset.viewKey = host.id + '/' + owner.id + '/' + node.dataset.id;
     paintRequestView(node);
     const open = foldOpen(node.dataset.id, node === host.firstElementChild);
-    node.classList.toggle('open', open);
-    node.querySelector('.rb-fold').setAttribute('aria-expanded', String(open));
+    setCollapseOpen(node.querySelector('.rb-collapse'), open);
     node.classList.toggle('rb-off', !node.querySelector('.rb-enable').checked);
   });
   // 动态建出来的模板框也要有「Tab 缩进 + 记住焦点」
@@ -1621,8 +1627,8 @@ $('#btn-duplicate').addEventListener('click', () => {
 function insertAtCursor(textarea, text) {
   /* 框被折起来时 `selectionStart` 恒为 0、`focus()` 是空操作 —— 字会插到最开头而且还看不见。
      所以插之前先把外面这道折摊开（模板那一段自己是一个 `<details>`；请求块那一层由调用方摊）。 */
-  const fold = textarea.closest('details.tpl-fold');
-  if (fold) fold.open = true;
+  const fold = textarea.closest('mdui-collapse.tpl-collapse');
+  if (fold && !isCollapseOpen(fold)) setCollapseOpen(fold, true);
 
   const start = textarea.selectionStart;
   const end = textarea.selectionEnd;
@@ -1938,8 +1944,9 @@ function resultBlockHtml({ head = '', body = '', fold, why = '' }) {
   if (!fold) {
     return `<div class="result-head">${headHtml}</div><div class="result-body">${body}</div>`;
   }
-  return `<details class="test-fold"><summary class="result-head">${uiIcon('chevron')}${headHtml}</summary>` +
-    `<div class="result-body">${body}</div></details>`;
+  return `<mdui-collapse class="test-fold-collapse" accordion><mdui-collapse-item value="open" class="test-fold">` +
+    `<div slot="header" class="result-head" role="button" tabindex="0" aria-expanded="false">${uiIcon('chevron')}${headHtml}</div>` +
+    `<div class="result-body">${body}</div></mdui-collapse-item></mdui-collapse>`;
 }
 
 /** 链里某一条的测试结果（一块）。多条时逐块堆下去，每块自己带条头。
@@ -2157,17 +2164,18 @@ function renderBuiltinVariables() {
     const token = '{{' + key + '}}';
     const description = escapeHtml(VAR_HINT_KEYS[key] ? T(VAR_HINT_KEYS[key], hint) : hint);
     const label = escapeHtml(T('opt_ui_copy_variable', '复制 $1$', [token]));
-    return `<mdui-list-item class="builtin-row" nonclickable alignment="start"><details><summary><code>${token}</code>${uiIcon('right')}</summary><p>${description}</p></details>
-      <mdui-button-icon slot="end-icon" variant="standard" data-copy-variable="${token}" aria-label="${label}" title="${label}">${uiIcon('copy')}</mdui-button-icon></mdui-list-item>`;
+    return `<mdui-list-item class="builtin-row" nonclickable alignment="start"><mdui-collapse class="builtin-collapse" accordion><mdui-collapse-item value="open" class="builtin-collapse-item"><button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><code>${token}</code>${uiIcon('right')}</button><p>${description}</p></mdui-collapse-item></mdui-collapse>` +
+      `<mdui-button-icon slot="end-icon" variant="standard" data-copy-variable="${token}" aria-label="${label}" title="${label}">${uiIcon('copy')}</mdui-button-icon></mdui-list-item>`;
   }).join('');
   const syncBuiltins = () => {
-    for (const detail of els.builtinBody.querySelectorAll('details')) detail.open = narrowOptions.matches;
+    const mobile = narrowOptions.matches;
+    for (const collapse of els.builtinBody.querySelectorAll('.builtin-collapse')) {
+      collapse.disabled = mobile;
+      setCollapseOpen(collapse, mobile);
+    }
   };
   syncBuiltins();
   narrowOptions.addEventListener('change', syncBuiltins);
-  els.builtinBody.addEventListener('click', event => {
-    if (narrowOptions.matches && event.target.closest('summary')) event.preventDefault();
-  });
 }
 
 /* ---- OCR 供应商 ---- */

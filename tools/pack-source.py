@@ -24,7 +24,7 @@ RUNTIME = [
 ]
 DIRS = ["lib", "_locales", "icons"]
 # AMO 要求提供「能执行所有必要技术步骤的构建脚本」
-TOOLS = ["pack.py", "pack-source.py", "minify-sources.mjs", "esbuild-minify.mjs", "strip-comments.mjs", "verify-pack.py", "generate-m3-palettes.mjs", "sync-mdui.mjs"]
+TOOLS = ["pack.py", "pack-source.py", "minify-sources.mjs", "esbuild-minify.mjs", "strip-comments.mjs", "verify-pack.py", "generate-m3-palettes.mjs", "generate-icons.mjs", "sync-mdui.mjs"]
 
 BUILD_MD = "\n".join([
     "# 如何重建本扩展的 .xpi",
@@ -34,14 +34,15 @@ BUILD_MD = "\n".join([
     "## 环境",
     "",
     "- Python 3.9+（只用到标准库，无第三方包）",
-    "- Node.js 18+（剥注释、同步 MDUI 资源与语法校验用）",
-    "- `npm ci` 安装锁定的开发与第三方预构建依赖（`mdui`、`esbuild` 等）；`npm run mdui` 可从 `node_modules/mdui` 重新恢复 `lib/vendor/mdui.global.js` 与 `lib/vendor/mdui.css`",
+    "- Node.js 18+（剥注释、同步 MDUI 资源、生成离线 Iconify 图标与语法校验用）",
+    "- `npm ci` 安装锁定的开发与第三方预构建依赖（`mdui`、`@iconify-json/*`、`@iconify/utils`、`esbuild` 等）；`npm run mdui` 可从 `node_modules/mdui` 重新恢复 `lib/vendor/mdui.global.js` 与 `lib/vendor/mdui.css`，`npm run icons:ui` 可重新生成 `lib/ui-icons.generated.js`",
     "",
     "## 重建",
     "",
     "```bash",
     "npm ci",
     "npm run mdui",
+    "npm run icons:ui",
     "python tools/pack.py --xpi --skip-test",
     "```",
     "",

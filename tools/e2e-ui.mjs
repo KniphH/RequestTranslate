@@ -2941,16 +2941,16 @@ try {
   /* 失败这块默认折起来 —— 和配置栏共用 resultBlockHtml（kniph 2026-10-14 要求的「覆盖到 OCR 栏」） */
   const rejectFold = await opt.evaluate(() => {
     const box = document.querySelector('#ocr-test-result');
-    const d = box.querySelector('details.test-fold');
-    const sum = d ? d.querySelector('summary') : null;
+    const d = box.querySelector('mdui-collapse-item.test-fold');
+    const c = box.querySelector('mdui-collapse.test-fold-collapse');
+    const sum = d ? d.querySelector('.result-head') : null;
     return {
       folded: !!d,
-      open: d ? d.open : null,
-      // 收起来 = 框高只剩标题栏那行（别用 offsetParent：收起的 <details> 在这个 Edge 上量不出来）
+      open: c ? c.value === 'open' : null,
       h: d ? Math.round(d.getBoundingClientRect().height) : -1,
       sumH: sum ? Math.round(sum.getBoundingClientRect().height) : -1,
       fullH: Math.round(box.getBoundingClientRect().height),
-      why: (box.querySelector('.test-fold > summary .why') || {}).textContent || ''
+      why: (box.querySelector('.test-fold > .result-head .why') || {}).textContent || ''
     };
   });
   check('OCR 测试失败的那块默认折起来（报错正文 / 请求 / 响应都不占屏）',
@@ -3121,7 +3121,8 @@ try {
       .find((r) => r.dataset.id === 'builtin-deepseek');
     row?.querySelector('.cfg-item')?.click();
     await new Promise((r) => setTimeout(r, 250));
-    document.querySelector('#req-blocks .req-block:first-child .img-tpl').open = true; // 默认收起的 <details>
+    const imgTpl = document.querySelector('#req-blocks .req-block:first-child .tpl-collapse');
+    if (imgTpl && imgTpl.value !== 'open') imgTpl.querySelector('[slot="header"]')?.click();
     const box = document.querySelector('#req-blocks .req-block:first-child .rb-image-request');
     box.value = '{"mode":"e2e-imgcfg-2","text":"{{image}}"}';
     box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3328,7 +3329,8 @@ try {
       .find((r) => r.dataset.id === 'builtin-deepseek');
     row?.querySelector('.cfg-item')?.click();
     await new Promise((r) => setTimeout(r, 250));
-    document.querySelector('#req-blocks .req-block:first-child .img-tpl').open = true;
+    const imgTpl = document.querySelector('#req-blocks .req-block:first-child .tpl-collapse');
+    if (imgTpl && imgTpl.value !== 'open') imgTpl.querySelector('[slot="header"]')?.click();
     const box = document.querySelector('#req-blocks .req-block:first-child .rb-image-request');
     box.value = '';
     box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3368,7 +3370,8 @@ try {
   }, imgTestCfgId);
   await opt.waitForTimeout(200);
   await opt.evaluate(async (tpl) => {
-    document.querySelector('#req-blocks .req-block:first-child .img-tpl').open = true;
+    const imgTpl = document.querySelector('#req-blocks .req-block:first-child .tpl-collapse');
+    if (imgTpl && imgTpl.value !== 'open') imgTpl.querySelector('[slot="header"]')?.click();
     const box = document.querySelector('#req-blocks .req-block:first-child .rb-image-request');
     box.value = tpl;
     box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -6163,11 +6166,11 @@ try {
     const items = [...box.querySelectorAll('.test-item')];
     return {
       total: items.length,
-      folded: items.filter((el) => el.querySelector('details.test-fold')).length,
-      openFolded: box.querySelectorAll('details.test-fold[open]').length,
-      // 摊开的那块 = .result-body 直接挂在 .test-item 下（折起来的那个在 details 里）
+      folded: items.filter((el) => el.querySelector('mdui-collapse-item.test-fold')).length,
+      openFolded: [...box.querySelectorAll('mdui-collapse.test-fold-collapse')].filter((c) => c.value === 'open').length,
+      // 摊开的那块 = .result-body 直接挂在 .test-item 下（折起来的那个在 mdui-collapse 里）
       expanded: items.filter((el) => el.querySelector(':scope > .result-body')).length,
-      why: [...box.querySelectorAll('.test-fold > summary .why')].map((el) => el.textContent)
+      why: [...box.querySelectorAll('.test-fold > .result-head .why')].map((el) => el.textContent)
     };
   });
   check('报错那块默认折起来（不再一屏一屏地摊报错正文 / 请求体 / 原始响应）',
@@ -6180,11 +6183,12 @@ try {
     JSON.stringify(cfgFold.why));
 
   // 点块头能摊开 —— ▸ 得真的可点，不然折起来就等于看不见
-  await opt3.locator('#test-result details.test-fold > summary').first().click();
-  await opt3.waitForTimeout(200);
+  await opt3.locator('#test-result mdui-collapse-item.test-fold > .result-head').first().click();
+  await opt3.waitForTimeout(350);
   const foldedOpened = await opt3.evaluate(() => {
-    const d = document.querySelector('#test-result details.test-fold');
-    return { open: d.open, text: d.textContent };
+    const c = document.querySelector('#test-result mdui-collapse.test-fold-collapse');
+    const d = document.querySelector('#test-result mdui-collapse-item.test-fold');
+    return { open: c.value === 'open', text: d.textContent };
   });
   check('点块头能摊开（错误 / 实际请求 / 原始响应都还在里面）',
     foldedOpened.open && foldedOpened.text.includes('错误') &&

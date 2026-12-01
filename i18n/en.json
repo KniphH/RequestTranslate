@@ -643,7 +643,12 @@
     "bing_no_translation": "Bing returned no translation. Structure: $1$",
     "bing_failed": "Bing translation failed: $1$",
     "opt_export_share_hardcoded": "The request template appears to contain a hard-coded secret. Share export can only clear variable values; export anyway?",
-    "opt_lang_map_bad_code": "Language codes must start with a letter and use only letters, digits, - or _."
+    "opt_lang_map_bad_code": "Language codes must start with a letter and use only letters, digits, - or _.",
+    "popup_tab_text": "Text translation",
+    "popup_clipboard_image": "Translate clipboard image",
+    "popup_region_translate": "Region translation",
+    "popup_page_unsupported": "This page does not allow script injection or capture. Try on a regular web page.",
+    "popup_tab_unavailable": "No active tab found."
   },
   "placeholders": {
     "panel_switched_to": {

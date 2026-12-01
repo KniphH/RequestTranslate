@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-RequestTranslate bundles the following third-party open-source runtime library in `lib/vendor/` for offline use in Options and Popup pages:
+RequestTranslate bundles the following third-party open-source resources for offline extension use:
 
 ## MDUI 2 (`mdui@2.1.5`)
 
@@ -32,18 +32,33 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Lucide Icon (`pencil`)
+## Material Symbols (`@iconify-json/material-symbols`)
 
-- Project: https://lucide.dev/icons/pencil
-- Usage: `edit` path in `lib/ui-icons.js`
-- License: ISC
+- Project: https://github.com/google/material-design-icons
+- Extracted static SVGs: `lib/ui-icons.generated.js` (generated at build time by `tools/generate-icons.mjs`)
+- License: Apache-2.0
 
 ```text
-ISC License
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
 
-Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2023 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2023.
+    http://www.apache.org/licenses/LICENSE-2.0
 
-Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
 
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+## Simple Icons (`@iconify-json/simple-icons`)
+
+- Project: https://github.com/simple-icons/simple-icons
+- Extracted static SVGs: `lib/ui-icons.generated.js` (`simple-icons:github`)
+- License: CC0-1.0 (Public Domain Dedication)
+
+```text
+Creative Commons Zero v1.0 Universal (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
 ```

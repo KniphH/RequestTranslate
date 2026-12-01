@@ -197,7 +197,7 @@
     badge: { round: true, html: window.RTPanelCore.BRAND_MARK_SVG },
     globe: {
       round: false,
-      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><ellipse cx="12" cy="12" rx="3.9" ry="8.6"/><path d="M3.6 9.1h16.8M3.6 14.9h16.8"/></svg>'
+      html: window.RTPanelCore.GLOBE_SVG
     },
     // 自定义：没有底座（CSS 里 .s-custom 全是 none / 0），html 是「还没填图标」时的占位。
     // ⚠️ 写成模板字符串（真换行）而不是 '\n'：test-lib 是拿**文件原文**去比对这份 SVG 的，
@@ -3119,7 +3119,8 @@
       if (msg.type === 'rt-ocr-clipboard') {
         // 快捷键触发时没有右键上下文 —— lastRightClick 是**上次**右键的陈旧位置，
         // 面板杵在那儿很莫名其妙；改贴最近鼠标位置（按快捷键时手就在那儿）。
-        const pt = msg.via === 'hotkey' ? lastMouse : lastRightClick;
+        // 从 Popup 触发时走默认角落锚点（null），不沿用过期鼠标/右键位置。
+        const pt = msg.via === 'hotkey' ? lastMouse : msg.via === 'popup' ? null : lastRightClick;
         startOcr(pt ? pointRect(pt.x, pt.y) : null);
       }
       // 右键菜单里那条「框选截图翻译」：图已经截好了，这里负责框选

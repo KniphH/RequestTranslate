@@ -2744,5 +2744,25 @@
   "opt_ui_rename": {
     "message": "编辑名称",
     "description": "详情页标题旁的编辑图标提示"
+  },
+  "popup_tab_text": {
+    "message": "文本翻译",
+    "description": "popup 顶栏标签页：文本翻译"
+  },
+  "popup_clipboard_image": {
+    "message": "剪贴板图片翻译",
+    "description": "popup 顶栏快捷操作：剪贴板图片翻译"
+  },
+  "popup_region_translate": {
+    "message": "框选翻译",
+    "description": "popup 顶栏快捷操作：框选翻译"
+  },
+  "popup_page_unsupported": {
+    "message": "当前页面不支持该操作，请在普通网页中使用。",
+    "description": "popup 快捷操作在不可注入或不可截图页面上的提示"
+  },
+  "popup_tab_unavailable": {
+    "message": "未找到当前标签页。",
+    "description": "popup 快捷操作未找到活动标签页时的提示"
   }
 }

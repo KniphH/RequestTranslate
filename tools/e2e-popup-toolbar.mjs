@@ -13,8 +13,19 @@ const name = process.env.RT_POPUP_NAME || 'edge';
 const scale = process.env.RT_POPUP_DPR;
 const palette = process.env.RT_POPUP_COLOR || '';
 let responseMode = 'success';
+let responseDelay = evidence ? 950 : 350;
 const longText = Array.from({length: 80}, (_, index) => `第 ${index + 1} 行译文`).join('\n');
 const fixture = createServer((request, response) => {
+  if (request.url?.startsWith('/page')) {
+    response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+    response.end('<!doctype html><html><body style="min-height:1400px;margin:0;padding:40px;font:16px sans-serif"><h1>RequestTranslate Fixture Page</h1><p>Selectable region sample text for popup capture &amp; clipboard test.</p></body></html>');
+    return;
+  }
+  if (request.url?.startsWith('/ocr')) {
+    response.writeHead(200, {'Content-Type': 'application/json'});
+    response.end(JSON.stringify({text: 'Captured region text'}));
+    return;
+  }
   setTimeout(() => {
     if (responseMode === 'error') {
       response.writeHead(401, {'Content-Type': 'application/json'});
@@ -23,7 +34,7 @@ const fixture = createServer((request, response) => {
       response.writeHead(200, {'Content-Type': 'application/json'});
       response.end(JSON.stringify({translation: longText}));
     }
-  }, 950);
+  }, responseDelay);
 });
 fixture.listen(0, '127.0.0.1');
 await once(fixture, 'listening');
@@ -83,8 +94,9 @@ try {
   });
   async function send(method, params = {}) {
     const id = ++nextId;
+    const caller = new Error(method + ' timed out');
     const result = new Promise((resolveResult, reject) => {
-      const timer = setTimeout(() => reject(new Error(method + ' timed out')), method === 'Page.captureScreenshot' ? 20000 : 8000);
+      const timer = setTimeout(() => reject(caller), method === 'Page.captureScreenshot' ? 20000 : 8000);
       callbacks.set(id, data => {
         clearTimeout(timer);
         callbacks.delete(id);
@@ -117,16 +129,31 @@ try {
     assert.equal(actual, expected, 'native popup must use the saved palette');
   }
   const measurements = {userAgent};
+  const popupErrors = [];
+  await send('Runtime.enable');
+  cdp.on('Target.receivedMessageFromTarget', event => {
+    if (event.sessionId !== sessionId) return;
+    const data = JSON.parse(event.message);
+    if (data.method === 'Runtime.exceptionThrown') {
+      popupErrors.push(data.params?.exceptionDetails?.text || 'exceptionThrown');
+    }
+  });
   async function checkLayout(state) {
     const geometry = await evaluate(`(() => {
       const rects = {};
-      for (const selector of ['html','body','.popup-frame','.popup','.selects','.field','#sel','#lang','#txt','#btn-go','#link-options']) {
+      for (const selector of ['html','body','.popup-frame','#popup-top-bar','#popup-tabs','#tab-text','.popup-top-actions','#btn-ocr-clipboard','#btn-shot-translate','#link-options','.popup','.selects','.field','#sel','#lang','#txt','#btn-go']) {
         const element = document.querySelector(selector);
-        const {x,y,width,height,right} = element.getBoundingClientRect();
-        rects[selector] = {x,y,width,height,right,scrollWidth:element.scrollWidth};
+        const {x,y,width,height,right,bottom} = element.getBoundingClientRect();
+        rects[selector] = {x,y,width,height,right,bottom,scrollWidth:element.scrollWidth};
       }
       const out=document.querySelector('#out');
+      const bodyBg = getComputedStyle(document.body).backgroundColor;
+      const composeBg = getComputedStyle(document.getElementById('compose-card')).backgroundColor;
+      const resultEl = document.querySelector('#translation:not([hidden]), #failure:not([hidden])');
+      const resultBg = resultEl ? getComputedStyle(resultEl).backgroundColor : null;
       return {width:innerWidth,height:innerHeight,dpr:devicePixelRatio,rects,theme:document.documentElement.dataset.theme,
+        bodyPaddingTop:getComputedStyle(document.body).paddingTop,
+        bodyBg,composeBg,resultBg,
         translationHeight:out.clientHeight,translationScroll:out.scrollHeight};
     })()`);
     assert.equal(geometry.width, 400, `${state}: container shrank`);
@@ -134,15 +161,28 @@ try {
     const r = geometry.rects;
     assert.equal(r.html.scrollWidth, geometry.width, `${state}: document overflows`);
     assert.equal(r.body.width, r['.popup-frame'].width);
-    assert(r['#sel'].width > 190 && r['#lang'].width >= 90 && r['#sel'].right < r['#lang'].x);
+    assert.equal(geometry.bodyPaddingTop, '0px', `${state}: mdui-top-app-bar injected extra body padding`);
+    assert.equal(r['#popup-top-bar'].width, geometry.width, `${state}: top bar must span popup width`);
+    assert(r['.popup'].y >= r['#popup-top-bar'].bottom - 0.5, `${state}: popup body overlaps top bar`);
+    assert(r['#popup-tabs'].right < r['.popup-top-actions'].x - 4, `${state}: tabs overlap right shortcut actions`);
+    assert(r['#btn-ocr-clipboard'].right <= r['#btn-shot-translate'].x + 0.5 && r['#btn-shot-translate'].right <= r['#link-options'].x + 0.5, `${state}: shortcut order mismatch`);
+    for (const id of ['#btn-ocr-clipboard', '#btn-shot-translate', '#link-options']) {
+      assert.equal(Math.round(r[id].width), 40, `${state}: ${id} width`);
+      assert.equal(Math.round(r[id].height), 40, `${state}: ${id} height`);
+      assert(Math.abs((r[id].y + r[id].height / 2) - (r['#popup-top-bar'].y + r['#popup-top-bar'].height / 2)) <= 2, `${state}: ${id} vertical alignment`);
+    }
+    assert.notEqual(geometry.composeBg, 'rgba(0, 0, 0, 0)', `${state}: compose card background transparent`);
+    assert.notEqual(geometry.composeBg, geometry.bodyBg, `${state}: compose card matches body background`);
+    if (geometry.resultBg) {
+      assert.notEqual(geometry.resultBg, 'rgba(0, 0, 0, 0)', `${state}: result card background transparent`);
+      assert.notEqual(geometry.resultBg, geometry.bodyBg, `${state}: result card matches body background`);
+    }
+    assert(r['#sel'].width > 210 && r['#lang'].width >= 105 && r['#sel'].right < r['#lang'].x, `${state}: selectors should expand after moving settings button`);
     assert.equal(r['#sel'].y, r['#lang'].y);
-    assert(Math.abs((r['#lang'].y + r['#lang'].height / 2) - (r['#link-options'].y + r['#link-options'].height / 2)) <= 2);
-    assert(r['#lang'].right < r['#link-options'].x);
-    assert.equal(r['#link-options'].width, 40);
-    for (const selector of ['#lang','#txt','#btn-go','#link-options']) assert(r[selector].right < r['.popup'].right);
+    for (const selector of ['#lang','#txt','#btn-go']) assert(r[selector].right < r['.popup'].right);
     if (state === 'success') assert(geometry.translationHeight <= 150 && geometry.translationScroll > geometry.translationHeight);
     measurements[state] = geometry;
-    if (evidence && process.env.RT_POPUP_SKIP_SCREENSHOTS !== '1') {
+    if (evidence && process.env.RT_POPUP_SKIP_SCREENSHOTS !== '1' && state !== 'loading') {
       const shot = await send('Page.captureScreenshot', {format: 'png'});
       writeFileSync(join(evidence, `toolbar-${name}-${state}.png`), Buffer.from(shot.data, 'base64'));
     }
@@ -181,6 +221,38 @@ try {
     await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
     await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
     await waitDropdown(false);
+    const singleLineTips = await evaluate(`(async () => {
+      const results = [];
+      for (const tip of document.querySelectorAll('mdui-tooltip')) {
+        const trigger = tip.firstElementChild;
+        if (!trigger || !trigger.getClientRects().length) continue;
+        const wasDisabled = Boolean(trigger.disabled);
+        if (wasDisabled) trigger.disabled = false;
+        tip.open = true;
+        await tip.updateComplete;
+        await new Promise(r => setTimeout(r, 60));
+        const popup = tip.shadowRoot.querySelector('.popup');
+        const content = tip.shadowRoot.querySelector('.content');
+        const r = popup.getBoundingClientRect();
+        const cs = getComputedStyle(content);
+        const lh = parseFloat(cs.lineHeight) || 16;
+        results.push({
+          id: trigger.id,
+          content: tip.content,
+          height: r.height,
+          left: r.left,
+          right: r.right,
+          whiteSpace: cs.whiteSpace,
+          singleLine: r.height <= lh + 14 && r.left >= 0 && r.right <= innerWidth + 0.5
+        });
+        tip.open = false;
+        await tip.updateComplete;
+        if (wasDisabled) trigger.disabled = true;
+      }
+      return results;
+    })()`);
+    assert(singleLineTips.length === 4 && singleLineTips.every(t => t.singleLine && t.whiteSpace === 'nowrap'),
+      `Popup tooltips must stay single-line inside viewport: ${JSON.stringify(singleLineTips)}`);
     const pickerEnhanced = true;
     await evaluate(`document.querySelector('#btn-go').click()`);
     await waitFor('#empty-input:not([hidden])');
@@ -195,22 +267,212 @@ try {
     await checkLayout('loading');
     await waitFor('#translation:not([hidden])');
     await checkLayout('success');
-    await evaluate("document.querySelector('#success-diagnostic summary').click()");
-    assert.equal(await evaluate("document.querySelector('#success-diagnostic').open"), true);
+    const copyTip = await evaluate(`(async () => {
+      const tip = document.querySelector('#btn-copy')?.closest('mdui-tooltip');
+      tip.open = true;
+      await tip.updateComplete;
+      await new Promise(r => setTimeout(r, 60));
+      const popup = tip.shadowRoot.querySelector('.popup');
+      const content = tip.shadowRoot.querySelector('.content');
+      const r = popup.getBoundingClientRect();
+      const cs = getComputedStyle(content);
+      const lh = parseFloat(cs.lineHeight) || 16;
+      tip.open = false;
+      await tip.updateComplete;
+      return {height: r.height, left: r.left, right: r.right, whiteSpace: cs.whiteSpace, singleLine: r.height <= lh + 14 && r.left >= 0 && r.right <= innerWidth + 0.5};
+    })()`);
+    assert(copyTip.singleLine && copyTip.whiteSpace === 'nowrap', `Copy tooltip wrapped/clipped: ${JSON.stringify(copyTip)}`);
+    await evaluate("document.querySelector('#success-diagnostic .collapse-trigger').click()");
+    assert.equal(await evaluate("document.querySelector('#success-diagnostic').value"), 'open');
     assert.match(await evaluate("document.querySelector('#request-details').textContent"), /200/);
+    const cardParity = await evaluate(`(() => {
+      const compose = document.getElementById('compose-card');
+      const trans = document.getElementById('translation');
+      const clr = document.getElementById('btn-clear').getBoundingClientRect();
+      const cpy = document.getElementById('btn-copy').getBoundingClientRect();
+      const srcH = document.getElementById('source-heading').getBoundingClientRect();
+      const dstH = trans.querySelector('h3').getBoundingClientRect();
+      const cr = compose.getBoundingClientRect();
+      const tr = trans.getBoundingClientRect();
+      const go = document.getElementById('btn-go').getBoundingClientRect();
+      const txt = document.getElementById('txt');
+      return {
+        variantsMatch: compose.variant === 'filled' && trans.variant === 'filled',
+        cardsAligned: Math.abs(cr.left - tr.left) <= 0.5 && Math.abs(cr.right - tr.right) <= 0.5,
+        btnBetweenCards: go.top >= cr.bottom - 1 && tr.top >= go.bottom - 1,
+        headingsAligned: Math.abs(srcH.left - dstH.left) <= 0.5,
+        actionsMatchSize: Math.round(clr.width) === Math.round(cpy.width) && Math.round(clr.height) === Math.round(cpy.height) && Math.abs(clr.right - cpy.right) <= 0.5,
+        noDuplicateFloatingLabel: !txt.hasAttribute('label') && !txt.shadowRoot.querySelector('[part="label"]')
+      };
+    })()`);
+    assert.deepEqual(cardParity, {
+      variantsMatch: true,
+      cardsAligned: true,
+      btnBetweenCards: true,
+      headingsAligned: true,
+      actionsMatchSize: true,
+      noDuplicateFloatingLabel: true
+    });
+    async function waitTargetClosed(targetId) {
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline) {
+        const {targetInfos: infos} = await cdp.send('Target.getTargets', {filter: [{}]});
+        if (!infos.some(i => i.targetId === targetId)) return;
+        await new Promise(r => setTimeout(r, 30));
+      }
+      throw new Error('Popup did not close');
+    }
+
+    await evaluate('setTimeout(() => window.close(), 0)').catch(() => {});
+    await waitTargetClosed(target.targetId);
+
     await worker.evaluate(async () => {
       const {state} = await chrome.storage.local.get('state');
       state.settings.theme = 'dark';
       await chrome.storage.local.set({state});
     });
+
+    async function openFreshPopup() {
+      const before = new Set((await cdp.send('Target.getTargets', {filter: [{}]})).targetInfos.map(t => t.targetId));
+      await worker.evaluate(() => chrome.action.openPopup());
+      const {targetInfos: afterInfos} = await cdp.send('Target.getTargets', {filter: [{}]});
+      const t = afterInfos.find(info => !before.has(info.targetId) && info.type === 'page' && info.url === url.replace('options.html', 'popup.html'))
+        || afterInfos.find(info => info.type === 'page' && info.url === url.replace('options.html', 'popup.html'));
+      assert(t, 'Fresh toolbar popup target not created');
+      const {sessionId: sid} = await cdp.send('Target.attachToTarget', {targetId: t.targetId, flatten: false});
+      const sendPopup = async (method, params = {}) => {
+        const mid = ++nextId;
+        const waitRes = new Promise((res, rej) => {
+          const timer = setTimeout(() => rej(new Error(method + ' timed out')), method === 'Page.captureScreenshot' ? 20000 : 8000);
+          const onMsg = ev => {
+            if (ev.sessionId !== sid) return;
+            const d = JSON.parse(ev.message);
+            if (d.id !== mid) return;
+            cdp.off('Target.receivedMessageFromTarget', onMsg);
+            clearTimeout(timer);
+            if (d.error) rej(new Error(d.error.message));
+            else res(d.result);
+          };
+          cdp.on('Target.receivedMessageFromTarget', onMsg);
+        });
+        await cdp.send('Target.sendMessageToTarget', {sessionId: sid, message: JSON.stringify({id: mid, method, params})});
+        return waitRes;
+      };
+      const evalPopup = async (expr) => {
+        const res = await sendPopup('Runtime.evaluate', {expression: expr, returnByValue: true, awaitPromise: true, userGesture: true});
+        assert(!res.exceptionDetails, res.exceptionDetails?.exception?.description);
+        return res.result.value;
+      };
+      const waitPopup = async (selector) => {
+        const deadline = Date.now() + 8000;
+        while (Date.now() < deadline) {
+          if (await evalPopup(`Boolean(document.querySelector(${JSON.stringify(selector)})?.getClientRects().length)`)) return;
+          await new Promise(r => setTimeout(r, 30));
+        }
+        throw new Error('Fresh popup did not reach ' + selector);
+      };
+      await waitPopup('#btn-shot-translate');
+      await sendPopup('Runtime.enable');
+      cdp.on('Target.receivedMessageFromTarget', ev => {
+        if (ev.sessionId !== sid) return;
+        const d = JSON.parse(ev.message);
+        if (d.method === 'Runtime.exceptionThrown') popupErrors.push(d.params?.exceptionDetails?.text || 'exceptionThrown');
+      });
+      return {targetId: t.targetId, sendPopup, evalPopup, waitPopup};
+    }
+
+    await page.bringToFront();
+    const darkPop = await openFreshPopup();
+    assert.equal(await darkPop.evalPopup("document.documentElement.dataset.theme"), 'dark');
     responseMode = 'error';
-    await evaluate(`document.querySelector('#btn-go').click()`);
-    await waitFor('#failure:not([hidden])');
-    await checkLayout('error');
-    assert.equal(measurements.error.theme, 'dark');
+    responseDelay = 120;
+    await darkPop.evalPopup("const f=document.querySelector('#txt');f.value='Dark error test';f.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#btn-go').click();");
+    await darkPop.waitPopup('#failure:not([hidden])');
+    const darkMetrics = await darkPop.evalPopup(`(() => {
+      const bodyBg = getComputedStyle(document.body).backgroundColor;
+      const composeBg = getComputedStyle(document.getElementById('compose-card')).backgroundColor;
+      const failureBg = getComputedStyle(document.getElementById('failure')).backgroundColor;
+      return {width: innerWidth, theme: document.documentElement.dataset.theme, bodyBg, composeBg, failureBg};
+    })()`);
+    assert.equal(darkMetrics.width, 400);
+    assert.equal(darkMetrics.theme, 'dark');
+    assert.notEqual(darkMetrics.composeBg, darkMetrics.bodyBg);
+    assert.notEqual(darkMetrics.failureBg, darkMetrics.bodyBg);
+    measurements.error = darkMetrics;
+    if (evidence && process.env.RT_POPUP_SKIP_SCREENSHOTS !== '1') {
+      const shot = await darkPop.sendPopup('Page.captureScreenshot', {format: 'png'});
+      writeFileSync(join(evidence, `toolbar-${name}-error.png`), Buffer.from(shot.data, 'base64'));
+    }
     responseMode = 'success';
-    await evaluate(`document.querySelector('#btn-retry').click()`);
-    await waitFor('#translation:not([hidden])');
+    await darkPop.evalPopup("document.querySelector('#btn-retry').click()");
+    await darkPop.waitPopup('#translation:not([hidden])');
+
+    // Unsupported tab (options.html has no content script): shortcuts keep Popup open and surface failure cleanly.
+    await darkPop.evalPopup("document.querySelector('#btn-shot-translate').click()");
+    await darkPop.waitPopup('#failure:not([hidden])');
+    assert.match(await darkPop.evalPopup("document.querySelector('#error-message').textContent"), /不支持|regular web page/);
+    await darkPop.evalPopup("document.querySelector('#btn-ocr-clipboard').click()");
+    await darkPop.waitPopup('#failure:not([hidden])');
+    assert.deepEqual(popupErrors, [], `Popup runtime exceptions: ${popupErrors.join('; ')}`);
+    await darkPop.evalPopup('setTimeout(() => window.close(), 0)').catch(() => {});
+    await waitTargetClosed(darkPop.targetId);
+
+    // Switch back to light theme & open real webpage tab to verify shot/clipboard handoff + auto-close + options open.
+    await worker.evaluate(async (fixturePort) => {
+      const {state} = await chrome.storage.local.get('state');
+      state.settings.theme = 'light';
+      state.ocr = {
+        disabled: false,
+        activeId: 'toolbar-mock-ocr',
+        providers: [{
+          id: 'toolbar-mock-ocr',
+          name: 'ToolbarMockOCR',
+          request: `GET http://127.0.0.1:${fixturePort}/ocr`,
+          path: 'text',
+          responseMode: 'json'
+        }]
+      };
+      await chrome.storage.local.set({state});
+    }, port);
+    const webPage = await browser.newPage();
+    const webErrors = [];
+    webPage.on('pageerror', err => webErrors.push(err.message));
+    await webPage.goto(`http://127.0.0.1:${port}/page`);
+    await webPage.bringToFront();
+
+    // 1. Region screenshot translate handoff: popup closes, user drags region, OCR + translate complete on webpage.
+    const shotPop = await openFreshPopup();
+    await shotPop.evalPopup("document.querySelector('#btn-shot-translate').click()");
+    await waitTargetClosed(shotPop.targetId);
+    await webPage.locator('[data-rt-shot]').waitFor();
+    await webPage.mouse.move(40, 30);
+    await webPage.mouse.down();
+    await webPage.mouse.move(320, 160, {steps: 5});
+    await webPage.mouse.up();
+    await webPage.locator('[data-rt-shot]').waitFor({state: 'detached'});
+    await webPage.waitForFunction(() => {
+      const h = document.getElementById('request-translate-host');
+      const txt = h?.shadowRoot?.textContent || '';
+      return Boolean(h?.shadowRoot?.querySelector('.rt-panel.show') && txt.includes('Captured region text') && txt.includes('第 1 行译文'));
+    }, {timeout: 8000});
+
+    // 2. Clipboard image translate handoff: popup closes and webpage floating panel handles clipboard workflow.
+    const clipPop = await openFreshPopup();
+    await clipPop.evalPopup("document.querySelector('#btn-ocr-clipboard').click()");
+    await waitTargetClosed(clipPop.targetId);
+    await webPage.waitForFunction(() => {
+      const h = document.getElementById('request-translate-host');
+      const p = h?.shadowRoot?.querySelector('.rt-panel.show');
+      const txt = h?.shadowRoot?.textContent || '';
+      return Boolean(p && /剪切板|OCR|clipboard/i.test(txt));
+    }, {timeout: 8000});
+    assert.deepEqual(webErrors, [], `Webpage runtime exceptions: ${webErrors.join('; ')}`);
+
+    // 3. Settings shortcut from top app bar opens Options tab cleanly.
+    const optPop = await openFreshPopup();
+    await optPop.evalPopup("document.querySelector('#link-options').click()");
+    await page.waitForFunction(() => document.visibilityState === 'visible', {timeout: 5000});
+
     if (evidence) writeFileSync(join(evidence, `toolbar-${name}-regression.json`), JSON.stringify(measurements, null, 2) + '\n');
     console.log(`${name}: native toolbar popup passed at DPR ${measurements.idle.dpr}; enhanced picker ${pickerEnhanced ? 'verified' : 'unavailable'}.`);
   }

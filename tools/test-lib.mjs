@@ -822,8 +822,8 @@ section('11. 翻译按钮：样式预设与尺寸');
       /\.s-badge\)[^{]*\{[^}]*background: #6541c6/.test(TRIGGER_CSS));
 
   const globe = getTriggerStyle('globe');
-  check('地球 = 正圆 + SVG', globe.round === false && /^<svg /.test(globe.svg || ''));
-  check('地球画了经纬线', globe.svg.includes('<ellipse') && globe.svg.includes('<path d="M3.6 9.1'));
+  check('地球 = 正圆 + Iconify SVG', globe.round === false && /^<svg /.test(globe.svg || ''));
+  check('地球使用生成清单里的 Iconify 路径', globe.svg.includes(globalThis.RT_UI_ICONS.globe.body));
 
   const custom = getTriggerStyle('custom');
   check('自定义 = 无底座', custom.round === false && custom.bare === true);
@@ -913,7 +913,8 @@ section('13. 按钮样式：content.js 里的副本必须和 lib 一致');
       !squash(src).includes(squash(TRIGGER_CSS).slice(0, 200)));
   for (const s of TRIGGER_STYLES) {
     if (!s.svg) continue;
-    check(`预设「${s.name}」的 SVG 逐字一致`, squash(src).includes(squash(s.svg)));
+    check(`预设「${s.name}」使用共享 Iconify 地球 SVG`,
+      src.includes('window.RTPanelCore.GLOBE_SVG') && globalThis.RT_UI_ICONS.globe.body.length > 0);
   }
 
   check('预设名都对得上（badge/globe/custom）',
@@ -2056,24 +2057,24 @@ section('15f. 设置页的「图片配置」那条线也认后备');
      kniph：「变量是在请求模板内的…你就不能都统一到里面吗」）。 */
   check('两个模板共用可插入占位符',
     (opt.match(/chips: opts\.chips/g) || []).length === 2 && opt.includes("chipsHtml(chips)"));
-  check('图片模板使用可折叠区域',
-    opt.includes('<details class="simple img-tpl tpl-fold rb-only-request"') &&
-      opt.includes("<summary>${uiIcon('chevron')}<span>${escapeHtml(title)}</span></summary>${box}</details>"));
+  check('图片模板使用 MDUI Collapse 可折叠区域',
+    opt.includes('<mdui-collapse class="tpl-collapse rb-only-request" accordion') &&
+      opt.includes('<mdui-collapse-item value="open" class="img-tpl tpl-fold'));
   check('模板滚动与样式由同一类控制',
     /\.code-box textarea\{[^}]*min-height:180px;[^}]*overflow:auto;white-space:pre/.test(css));
-  /* ---- 折叠手势统一：**点块头**（整条标题栏）就折，角落那个 ▾ 只是指示器 ----
-     kniph 2026-10-14 报的「有的地方点一下顶部收起，有的地方点一下角落的按钮」。 */
+  /* ---- 折叠手势统一：点块头标题区（.rb-head-toggle）或 ▾ 图标折叠，放过勾选框与 ↑↓× ---- */
   check('点块头折叠，并且放过块头里的控件（勾选框 / ↑↓×）',
-    /const head = e\.target\.closest\('\.rb-head'\);[\s\S]{0,120}if \(head && !e\.target\.closest\('\.rb-on, \.rb-mini'\)\)/.test(opt));
-  check('▾ 不再是独立手势（它自己那条 toggle 分支已经删掉）',
-    !/btn\.classList\.contains\('rb-fold'\)/.test(opt));
-  check('块头 cursor: pointer + 文字不可选（拖选文字会顺手把块折了）',
-    /\.rb-head \{[\s\S]{0,260}cursor: pointer;[\s\S]{0,80}user-select: none;/.test(css));
+    opt.includes('trigger=".rb-head-toggle, .rb-fold"') &&
+      /if \(!btn \|\| btn\.classList\.contains\('rb-fold'\)\) return;/.test(opt));
+  check('块头不再依赖手动 .open class 切换，统一由 MDUI Collapse 管理',
+    !/node\.classList\.toggle\('open'/.test(opt) && opt.includes("e.target.classList?.contains('rb-collapse')"));
+  check('块头标题区 cursor: pointer + 文字不可选（拖选文字会顺手把块折了）',
+    /\.rb-head \{[^}]*user-select: none;/.test(css) && /\.rb-head-toggle \{[^}]*cursor: pointer;/.test(css));
   check('折叠图标使用统一 SVG，沿用请求启闭行为',
     opt.includes('uiIcon("chevron")') && /\.rb-mini, \.rb-fold \{[^}]*width: (?:28|32)px/.test(css) &&
     opt.includes('mdui-button-icon variant="standard" class="rb-fold"'));
-  check('往框里插标签前先把模板那层折块摊开（收起时 selectionStart 恒为 0）',
-    /textarea\.closest\('details\.tpl-fold'\)[\s\S]{0,80}fold\.open = true/.test(opt));
+  check('往框里插标签前先把模板那层 MDUI Collapse 摊开（收起时 selectionStart 恒为 0）',
+    /textarea\.closest\('mdui-collapse\.tpl-collapse'\)[\s\S]{0,80}setCollapseOpen\(fold, true\)/.test(opt));
 
   /* ---- 同样的推进也要覆盖到 OCR 栏（kniph 2026-10-14）----
      OCR 那栏只有一段模板，所以是「换骨架」：原来 `.field` + label + 裸 textarea，现在和配置栏
@@ -2178,7 +2179,7 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   check('图片配置提示提供关闭和恢复入口',
     optHtml.includes('id="btn-dismiss-image-hint"') && optHtml.includes('id="btn-restore-hints"'));
   check('SVG 和 CSS 技术参考仍默认折叠，图片直传说明改用 Info',
-    (optHtml.match(/<details class="simple help-details">/g) || []).length === 2 &&
+    (optHtml.match(/<mdui-collapse-item value="open" class="help-details">/g) || []).length === 2 &&
     /data-setting-help="opt_hint_ocr_direct"[^>]*>\s*<span data-i18n="opt_image_help"/.test(optHtml));
   check('恢复图片配置提示时保留其他存档项',
     opt.includes('hiddenHints.filter(key => key !== id)'));
@@ -3098,9 +3099,8 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
   check('测试结果的外壳只有一处（resultBlockHtml：定义 1 处 + 配置栏 / OCR 栏各一个调用点）',
     /function resultBlockHtml\(\{ head = ''[\s\S]{0,60}fold, why = '' \}\)/.test(optSrc) &&
       (optSrc.match(/resultBlockHtml\(\{/g) || []).length === 3);
-  check('没拿到结果的那块包成 <details>（默认收起），拿到的不加',
-    optSrc.includes('<details class="test-fold">') &&
-      /<\/summary>` \+/.test(optSrc) &&
+  check('没拿到结果的那块包成 MDUI Collapse（默认收起），拿到的不加',
+    optSrc.includes('<mdui-collapse class="test-fold-collapse" accordion><mdui-collapse-item value="open" class="test-fold">') &&
       /fold: !r\.text/.test(optSrc) &&           // 配置栏：这条请求没译文
       /fold: !\(r && r\.text\)/.test(optSrc));   // OCR 栏：没认出文字
   check('折起来的块头挂一行「为什么挂」：从错误正文里捞 message（整体 parse 会挂 —— 后面还跟着我们自己加的提示）',
@@ -3110,8 +3110,8 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
       /fold && why \? `<span class="why">/.test(optSrc));
   const optCss = readFileSync(new URL('../options.css', import.meta.url), 'utf8');
   check('测试诊断用共享 SVG 指示折叠状态',
-    optSrc.includes("<summary class=\"result-head\">${uiIcon('chevron')}") &&
-      /\.test-fold:not\(\[open\]\) > summary > \.icon \{ transform: rotate\(-90deg\); \}/.test(optCss));
+    optSrc.includes("<div slot=\"header\" class=\"result-head\" role=\"button\" tabindex=\"0\" aria-expanded=\"false\">${uiIcon('chevron')}") &&
+      /\.test-fold:not\(\.is-open\) > \.result-head > \.icon \{ transform: rotate\(-90deg\); \}/.test(optCss));
 }
 
 section('26. 打码跟着变量走：名字里含 key 的才是密钥');
@@ -5160,8 +5160,9 @@ section('语言包下发 / 入口去重（2026-11-15 实测反馈）');
     const body = iSrc2.slice(st, iSrc2.indexOf('\n  }', st) + 4);
     return !/fetchAny|downloadPack|fetch\(/.test(body);
   })());
-  check('Popup 设置入口位于顶部选择器旁',
-    /class="selects"[\s\S]*id="link-options"[^>]*data-ui-icon="settings"/.test(popupHtml2));
+  check('Popup 设置入口位于顶栏快捷操作最右侧',
+    /<mdui-top-app-bar[\s\S]*class="popup-top-actions"[\s\S]*id="btn-ocr-clipboard"[\s\S]*id="btn-shot-translate"[\s\S]*id="link-options"[^>]*data-ui-icon="settings"[\s\S]*<\/mdui-top-app-bar>/.test(popupHtml2) &&
+    !/class="selects"[\s\S]*id="link-options"/.test(popupHtml2));
   check('设置说明由 Info 按钮展示',
     /data-setting-help="opt_lang_map_hint"[^>\n]*>.*opt_lang_map_label/.test(optHtml2) &&
     !optHtml2.includes('class="setting-note"'));

@@ -50,10 +50,17 @@ def main():
     problems = []
 
     with tempfile.TemporaryDirectory() as tmp:
-        # 0. 包内不能夹带开发期垃圾（node_modules / Source Map / 类型声明）
+        # 0. 包内不能夹带开发期垃圾（node_modules / Source Map / 类型声明 / Iconify 原始数据集），并校验离线静态图标包存在
         for n in names:
-            if "node_modules/" in n or n.endswith((".map", ".d.ts")):
+            if "node_modules/" in n or "@iconify" in n or n.endswith((".map", ".d.ts")):
                 problems.append(f"{n} 不应进入正式扩展包")
+        if "lib/ui-icons.generated.js" not in names:
+            problems.append("缺少离线静态图标文件：lib/ui-icons.generated.js")
+        for n in names:
+            if n.endswith((".js", ".css", ".html")) and not n.startswith("lib/vendor/"):
+                text = z.read(n).decode("utf-8", errors="ignore")
+                if "api.iconify.design" in text or "fonts.googleapis.com" in text:
+                    problems.append(f"{n} 包含远程图标/字体依赖，破坏离线可用性")
 
         # 1. 语法
         for n in names:

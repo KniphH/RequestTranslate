@@ -78,12 +78,14 @@
             <mdui-button id="btn-test" variant="filled" data-i18n="opt_set_013">发送</mdui-button>
           </div>
 
-          <details class="preview simple">
-            <summary><span data-ui-icon="chevron"></span><span data-i18n="opt_view_request_preview">查看请求预览</span></summary>
-            <p class="hint" data-i18n="opt_preview_masked">凭据已遮蔽。</p>
-            <p class="hint" id="cfg-test-help" data-i18n="opt_set_014">按顺序测试已启用的请求，拿到译文后停止。</p>
-            <pre id="f-preview"></pre>
-          </details>
+          <mdui-collapse class="preview-collapse" accordion>
+            <mdui-collapse-item value="open" class="preview">
+              <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_view_request_preview">查看请求预览</span></button>
+              <p class="hint" data-i18n="opt_preview_masked">凭据已遮蔽。</p>
+              <p class="hint" id="cfg-test-help" data-i18n="opt_set_014">按顺序测试已启用的请求，拿到译文后停止。</p>
+              <pre id="f-preview"></pre>
+            </mdui-collapse-item>
+          </mdui-collapse>
           <div id="test-result" role="status" hidden></div>
         </div>
       </div>
@@ -153,11 +155,13 @@
           </div>
           <p class="hint" id="ocr-test-hint" data-i18n-html="opt_hint_ocr_test">未选文件时读取剪贴板中的第一张图片。</p>
           <p class="hint" id="image-test-unavailable" data-i18n="opt_image_test_unavailable" hidden>填写图片请求模板后可测试。</p>
-          <details class="preview simple">
-            <summary><span data-ui-icon="chevron"></span><span id="o-preview-summary" data-i18n="opt_view_request_preview">查看请求预览</span></summary>
-            <p class="hint" id="ocr-preview-privacy" data-i18n="opt_preview_masked">凭据已遮蔽。</p>
-            <pre id="o-preview"></pre>
-          </details>
+          <mdui-collapse class="preview-collapse" accordion>
+            <mdui-collapse-item value="open" class="preview">
+              <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span id="o-preview-summary" data-i18n="opt_view_request_preview">查看请求预览</span></button>
+              <p class="hint" id="ocr-preview-privacy" data-i18n="opt_preview_masked">凭据已遮蔽。</p>
+              <pre id="o-preview"></pre>
+            </mdui-collapse-item>
+          </mdui-collapse>
           <div id="ocr-test-result" class="result" role="status" hidden></div>
         </div>
       </div>
@@ -314,10 +318,10 @@
               <div class="card-label"><label for="s-trigsvg" data-i18n="opt_set_076">自定义图标（SVG）</label></div>
               <div class="card-control"><textarea id="s-trigsvg" spellcheck="false" rows="6" placeholder="&lt;svg viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot;&gt;&#10;  &lt;path d=&quot;M4 12h10M9 7l5 5-5 5&quot;/&gt;&#10;&lt;/svg&gt;"></textarea>
                 <p class="trig-svg-msg" id="s-trigsvg-msg" hidden></p>
-                <div class="card-actions"><details class="simple help-details">
-                  <summary><span data-ui-icon="chevron"></span><span data-i18n="opt_svg_help">SVG 用法</span></summary>
+                <div class="card-actions"><mdui-collapse class="help-collapse" accordion><mdui-collapse-item value="open" class="help-details">
+                  <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_svg_help">SVG 用法</span></button>
                   <p class="hint" data-i18n-html="opt_hint_trigsvg">粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。<code>currentColor</code> 跟随主题。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。</p>
-                </details><div class="trig-examples">
+                </mdui-collapse-item></mdui-collapse><div class="trig-examples">
                   <mdui-button id="btn-trigsvg-demo" variant="outlined" class="trig-ex" data-i18n="opt_set_080">插入示例图标</mdui-button>
                   <mdui-button id="btn-trigsvg-clear" variant="outlined" class="trig-ex" data-i18n="opt_set_081">清空</mdui-button>
                 </div></div></div>
@@ -394,10 +398,10 @@
             <mdui-card variant="filled" class="setting card-wide">
               <div class="card-label"><label for="s-panelcss" data-i18n="opt_set_095">自定义面板样式（CSS）</label></div>
               <div class="card-control"><textarea id="s-panelcss" rows="6" spellcheck="false" placeholder="/* 例： #rt-panel { border-radius: 8px } */" data-i18n-ph="opt_ph_211"></textarea>
-                <div class="card-actions"><details class="simple help-details">
-                  <summary><span data-ui-icon="chevron"></span><span data-i18n="opt_css_help">CSS 选择器参考</span></summary>
+                <div class="card-actions"><mdui-collapse class="help-collapse" accordion><mdui-collapse-item value="open" class="help-details">
+                  <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_css_help">CSS 选择器参考</span></button>
                   <p class="hint" data-i18n-html="opt_hint_panelcss">这里的 CSS 写入面板的 Shadow DOM。用 <code>#rt-panel</code> 设定面板样式，用 <code>[data-rt-theme="dark"]</code> 或 <code>[data-rt-theme="light"]</code> 区分主题。也可以为单个控件设置样式。<br><code>.rt-head</code> <code>.rt-cfg</code> <code>.rt-lang</code> <code>.rt-out</code> <code>.rt-src</code> <code>.rt-slot</code> <code>.rt-slot-h</code> <code>.rt-slot-name</code> <code>.rt-slot-b</code> <code>.rt-acts</code> <code>.rt-act</code> <code>.rt-foot</code> <code>.rt-msg</code> <code>.rt-more</code> <code>.rt-diag</code> <code>.d-k</code> <code>.d-v</code> <code>.rt-btn</code> <code>.rt-dot</code>。</p>
-                </details><div class="io-row">
+                </mdui-collapse-item></mdui-collapse><div class="io-row">
                   <mdui-button id="btn-panelcss-warm" variant="outlined" data-i18n="opt_set_096">插入暖色示例</mdui-button>
                   <mdui-button id="btn-panelcss-clear" variant="outlined" data-i18n="opt_set_081">清空</mdui-button>
                 </div></div></div>
@@ -422,7 +426,7 @@
 
             <mdui-card variant="filled" class="setting card-inline">
               <div class="card-label" data-setting-help="opt_set_112 opt_import_merge_info"><label data-i18n="opt_set_110">导入</label></div>
-              <div class="card-control"><mdui-button id="btn-import" variant="outlined"><span slot="icon" data-ui-icon="out"></span><span data-i18n="opt_set_111">从文件导入</span></mdui-button></div>
+              <div class="card-control"><mdui-button id="btn-import" variant="outlined"><span slot="icon" data-ui-icon="upload"></span><span data-i18n="opt_set_111">从文件导入</span></mdui-button></div>
             </mdui-card>
 
             <mdui-card variant="outlined" class="setting card-inline danger-card">
@@ -466,6 +470,7 @@
 </div>
 
 <script src="lib/i18n.js" defer></script>
+<script src="lib/ui-icons.generated.js" defer></script>
 <script src="lib/panel-core.js" defer></script>
 <script type="module" src="options.js"></script>
 

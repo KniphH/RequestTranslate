@@ -207,12 +207,12 @@ mdui-button-icon.title-edit-btn svg.icon{width:15px;height:15px}
 .builtin-row{--shape-corner-rounded:14px}
 .builtin-row::part(container){min-height:40px;padding:4px 8px}
 .builtin-row::part(end-icon){margin-left:6px}
-.builtin-row details{min-width:0;width:100%}
-.builtin-row summary{display:flex;gap:6px;justify-content:space-between;align-items:center;list-style:none;cursor:pointer;padding:4px 2px;min-height:32px}
-.builtin-row summary code{font-size:12px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--brand-ink)}
+.builtin-row .builtin-collapse{min-width:0;width:100%}
+.builtin-row .collapse-trigger{display:flex;gap:6px;justify-content:space-between;align-items:center;width:100%;padding:4px 2px;min-height:32px}
+.builtin-row .collapse-trigger code{font-size:12px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--brand-ink)}
 .builtin-row p{padding:2px 4px 8px;overflow-wrap:anywhere;color:var(--muted);font-size:12px}
-.builtin-row summary .icon{width:14px;height:14px;flex:none;color:var(--muted)}
-.builtin-row details[open] summary .icon{transform:rotate(90deg)}
+.builtin-row .collapse-trigger .icon{width:14px;height:14px;flex:none;color:var(--muted)}
+.builtin-row mdui-collapse-item.is-open .collapse-trigger .icon{transform:rotate(90deg)}
 .builtin-row mdui-button-icon{width:34px;height:34px}
 
 /* Settings sidebar directory & search */
@@ -278,7 +278,7 @@ mdui-button-icon.title-edit-btn svg.icon{width:15px;height:15px}
 }
 .setting .hint, .tests .hint, .help-details .hint, #o-note { max-inline-size: 66ch; }
 .help-details .hint { margin-block-end: 6px; }
-.help-details > summary .icon { width: 14px; height: 14px; }
+.help-details > .collapse-trigger .icon { width: 14px; height: 14px; }
 mdui-button.hint-hide {
   height: 28px;
   margin-inline-start: 4px;
@@ -362,18 +362,19 @@ mdui-button.hint-hide {
   background: var(--panel-2);
   margin-bottom: 10px;
 }
-.test-fold > summary {
+.test-fold > .result-head {
   cursor: pointer;
   user-select: none;
-  list-style: none;
 }
-.test-fold[open] > summary { border-bottom: 1px solid var(--line-soft); }
-.test-fold:not([open]) > summary { border-bottom: none; }
-.test-fold > summary::-webkit-details-marker { display: none; }
-.test-fold > summary > .icon { width: 15px; color: var(--fg-faint); }
-.test-fold:not([open]) > summary > .icon { transform: rotate(-90deg); }
-.test-fold > summary:hover { color: var(--fg); }
-.test-fold > summary .why {
+.test-fold.is-open > .result-head { border-bottom: 1px solid var(--line-soft); }
+.test-fold:not(.is-open) > .result-head { border-bottom: none; }
+.test-fold > .result-head > .icon {
+  width: 15px; height: 15px; color: var(--fg-faint);
+  transition: transform .2s var(--mdui-motion-easing-standard, cubic-bezier(.2, 0, 0, 1));
+}
+.test-fold:not(.is-open) > .result-head > .icon { transform: rotate(-90deg); }
+.test-fold > .result-head:hover { color: var(--fg); }
+.test-fold > .result-head .why {
   flex: 1 1 100%;
   min-width: 0;
   overflow: hidden;
@@ -569,22 +570,21 @@ mdui-button.hint-hide {
   background-color: var(--bg);
   --mdui-color-background: var(--mdui-color-surface);
   border-color: var(--line);
-  overflow: visible;
+  overflow: hidden;
 }
 .req-block.rb-off .rb-head { opacity: .65; }
-.rb-head { min-height: 52px; padding: 8px 12px; font-weight: 650; display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
-.rb-body details.simple > summary { padding: 6px 2px; font-weight: 600; }
+.rb-head { min-height: 52px; padding: 0 12px; font-weight: 650; display: flex; align-items: center; gap: 6px; user-select: none; }
+.rb-head-toggle { flex: 1 1 auto; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 8px; padding-block: 8px; cursor: pointer; }
+.rb-body .tpl-collapse .collapse-trigger { padding: 6px 2px; font-weight: 600; }
 .rb-tag { flex: none; line-height: 1.3; }
 .rb-on { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; }
 .rb-enable { --mdui-comp-ripple-state-layer-color: var(--m3-primary); }
 .rb-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--muted); font-size: 12px; line-height: 1.35; }
 .rb-badge { display: inline-flex; align-items: center; color: var(--brand-ink); }
-.rb-badge svg { width: 15px; height: 15px; }
+.rb-badge .icon { width: 15px; height: 15px; }
 .rb-actions { margin-inline-start: auto; display: flex; gap: 2px; align-items: center; flex: none; }
 .rb-mini, .rb-fold { width: 32px; height: 32px; }
-.rb-mini .icon, .rb-fold .icon { width: 16px; height: 16px; pointer-events: none; }
-.req-block:not(.open) .rb-fold svg { transform: rotate(-90deg); }
-.req-block:not(.open) .rb-body { display: none; }
+.rb-mini .icon, .rb-fold .icon { width: 16px; height: 16px; pointer-events: none; transition: transform .2s var(--mdui-motion-easing-standard, cubic-bezier(.2, 0, 0, 1)); }
 .rb-body { border-top: 1px solid var(--line); padding: 16px; }
 .request-heading { margin-bottom: 10px; }
 .add-fallback { height: 36px; margin-top: 2px; }
@@ -884,10 +884,10 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   .builtin-compact { display: block; padding-top: 2px; }
   .builtin-compact h2 { margin-bottom: 10px; }
   .builtin-row::part(container) { padding-block: 6px; }
-  .builtin-row summary { min-height: auto; padding-block: 0; cursor: default; }
-  .builtin-row summary code { font-size: 13px; }
-  .builtin-row summary svg { display: none; }
-  .builtin-row details > p { display: block; padding: 0 3px; }
+  .builtin-row .collapse-trigger { min-height: auto; padding-block: 0; cursor: default; }
+  .builtin-row .collapse-trigger code { font-size: 13px; }
+  .builtin-row .collapse-trigger .icon { display: none; }
+  .builtin-row p { display: block; padding: 0 3px; }
   .editor-heading-copy { display: flex; align-items: center; flex-wrap: nowrap; gap: 4px; }
   .editor-heading-copy h1, .settings-title h1, .settings-directory-title h1 {
     min-width: 0; font-size: 19px; font-weight: 690; letter-spacing: -.02em;

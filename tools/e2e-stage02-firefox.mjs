@@ -118,7 +118,7 @@ try {
   })`);
   assert.equal(await evaluate(`(() => {
     document.querySelector('[data-tab="vars"]').click();
-    return [...document.querySelectorAll('.builtin-entries details')].filter(item => item.open).length;
+    return [...document.querySelectorAll('.builtin-entries .builtin-collapse')].filter(item => item.value === 'open').length;
   })()`), 12);
   await screenshot('firefox-V02.png');
 

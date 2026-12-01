@@ -75,14 +75,70 @@ function ensureMenu() {
   return menuPending;
 }
 
+async function getActiveTab() {
+  const [focused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (focused && typeof focused.id === 'number') return focused;
+  const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return current && typeof current.id === 'number' ? current : null;
+}
+
+async function dispatchClipboardOcr(tab, via = '') {
+  if (!tab || typeof tab.id !== 'number') {
+    return { ok: false, reason: 'no-tab', error: await tMsg('popup_tab_unavailable', '未找到当前标签页。') };
+  }
+  try {
+    await chrome.tabs.sendMessage(tab.id, via ? { type: 'rt-ocr-clipboard', via } : { type: 'rt-ocr-clipboard' });
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: 'unsupported-page',
+      error: await tMsg('popup_page_unsupported', '当前页面不支持该操作，请在普通网页中使用。'),
+      detail: String((err && err.message) || err || '')
+    };
+  }
+}
+
+async function dispatchShotTranslate(tab, { relayCaptureErrorToTab = false } = {}) {
+  if (!tab || typeof tab.id !== 'number') {
+    return { ok: false, reason: 'no-tab', error: await tMsg('popup_tab_unavailable', '未找到当前标签页。') };
+  }
+  let dataUrl;
+  try {
+    dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+  } catch (err) {
+    const detail = String((err && err.message) || err || '');
+    if (relayCaptureErrorToTab) {
+      await chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', error: detail }).catch(() => {});
+    }
+    return {
+      ok: false,
+      reason: 'capture-failed',
+      error: await tMsg('popup_page_unsupported', '当前页面不支持该操作，请在普通网页中使用。'),
+      detail
+    };
+  }
+  try {
+    await chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', dataUrl });
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: 'unsupported-page',
+      error: await tMsg('popup_page_unsupported', '当前页面不支持该操作，请在普通网页中使用。'),
+      detail: String((err && err.message) || err || '')
+    };
+  }
+}
+
 /* 全局快捷键（可在 edge://extensions/shortcuts 改）：选区在页面那边，后台只转发；
    框选截图要先 captureVisibleTab —— **必须赶在这次按键的手势里截**，
    对没有 <all_urls> 的页面，captureVisibleTab 靠的就是这次手势授予的 activeTab，
    拖完框再截就晚了（和右键菜单那条同一个原因）。 */
 chrome.commands.onCommand.addListener(async (command) => {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab || typeof tab.id !== 'number') return;
+    const tab = await getActiveTab();
+    if (!tab) return;
 
     if (command === 'translate-selection') {
       await chrome.tabs.sendMessage(tab.id, { type: 'hotkey-translate' });
@@ -90,18 +146,11 @@ chrome.commands.onCommand.addListener(async (command) => {
     }
     if (command === 'ocr-clipboard') {
       // via 标记：快捷键没有右键上下文，content 端别用陈旧的 lastRightClick 定面板
-      await chrome.tabs.sendMessage(tab.id, { type: 'rt-ocr-clipboard', via: 'hotkey' });
+      await dispatchClipboardOcr(tab, 'hotkey');
       return;
     }
     if (command === 'shot-translate') {
-      try {
-        const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-        await chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', dataUrl });
-      } catch (err) {
-        await chrome.tabs
-          .sendMessage(tab.id, { type: 'rt-shot-translate', error: String((err && err.message) || err) })
-          .catch(() => {});
-      }
+      await dispatchShotTranslate(tab, { relayCaptureErrorToTab: true });
     }
   } catch {
     /* 页面没注入 content script（浏览器内部页等）—— 静默 */
@@ -131,9 +180,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   // 「翻译剪切板中的截图」：剪切板在 content script 那边读不到，
   // 所以只让页面开个面板等着，读取和识别都由这里做，结果再回传过去。
   if (info.menuItemId === OCR_MENU_ID) {
-    chrome.tabs.sendMessage(tab.id, { type: 'rt-ocr-clipboard' }).catch(() => {
-      /* 同上 */
-    });
+    dispatchClipboardOcr(tab);
     return;
   }
 
@@ -141,24 +188,33 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   // 截图必须赶在这次点击里做 —— 对没有 <all_urls> 的页面，captureVisibleTab
   // 靠的是这次手势授予的 activeTab，拖完框再截就晚了。
   if (info.menuItemId === SHOT_MENU_ID) {
-    chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
-      .then((dataUrl) => chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', dataUrl }))
-      .catch((err) => {
-        // chrome://、商店页这类截不了；页面多半也没有 content script，报得过就报
-        chrome.tabs
-          .sendMessage(tab.id, { type: 'rt-shot-translate', error: String((err && err.message) || err) })
-          .catch(() => {});
-      });
+    dispatchShotTranslate(tab, { relayCaptureErrorToTab: true });
   }
 });
 
-/* ---- 页面缩放 ---- */
+/* ---- 页面缩放 & Popup 快捷操作 ---- */
 /* 网页缩放（Ctrl + 加减号）会把页面里所有 fixed 定位的东西一起放大，
    内容脚本自己看不到缩放比，只能由这里查出来告诉它，那边再做反向补偿。
    zoom 相关的 tabs 方法不需要额外的权限声明。 */
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!msg || msg.type !== 'rt-get-zoom') return false;
+  if (!msg) return false;
+
+  if (msg.type === 'rt-popup-ocr-clipboard') {
+    getActiveTab()
+      .then((tab) => dispatchClipboardOcr(tab, 'popup'))
+      .then(sendResponse, (err) => sendResponse({ ok: false, reason: 'unexpected', error: String((err && err.message) || err || '') }));
+    return true;
+  }
+
+  if (msg.type === 'rt-popup-shot-translate') {
+    getActiveTab()
+      .then((tab) => dispatchShotTranslate(tab))
+      .then(sendResponse, (err) => sendResponse({ ok: false, reason: 'unexpected', error: String((err && err.message) || err || '') }));
+    return true;
+  }
+
+  if (msg.type !== 'rt-get-zoom') return false;
 
   const tabId = sender && sender.tab ? sender.tab.id : null;
   if (typeof tabId !== 'number') {
