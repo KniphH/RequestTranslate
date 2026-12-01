@@ -3126,6 +3126,7 @@ function renderPanelPreview() {
     panel.innerHTML = RTPanelCore.shellHtml();
     shadow.appendChild(panel);
     RTPanelCore.mountSelects(shadow);
+    RTPanelCore.mountTooltips?.(shadow);
 
     /* 真面板在网页上是 fixed 弹层；预览也照做 —— 不再塞进框里、不再 transform 缩放。
        位置先给个默认（设置页右侧偏上），之后可以拖。 */

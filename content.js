@@ -261,6 +261,7 @@
   shadow.appendChild(panel);
 
   RTPanelCore.mountSelects(shadow);
+  const tooltipCtrl = RTPanelCore.mountTooltips ? RTPanelCore.mountTooltips(shadow) : null;
   const dot = panel.querySelector('.rt-dot');
   const cfgSelect = panel.querySelector('.rt-cfg');
   const langSelect = panel.querySelector('.rt-lang');
@@ -353,6 +354,8 @@
     };
   }
 
+  let diagOpen = false;
+
   /** 按当前浏览器视口实际高度与页面缩放比，换算面板自身允许的最大布局高度（保留上下 EDGE 留白）。 */
   function maxPanelViewportHeight() {
     return Math.max(80, Math.floor(viewportSize().height * zoom - 2 * EDGE));
@@ -369,13 +372,28 @@
 
     const vpMax = maxPanelViewportHeight();
     const h = Number(prefs.panelHeight) || 0;
-    if (h > 0) {
-      const wanted = Math.min(2400, Math.max(200, h));
-      panel.style.maxHeight = Math.min(wanted, vpMax) + 'px';
+    const wanted = h > 0 ? Math.min(2400, Math.max(200, h)) : 0;
+    const panelCap = wanted > 0 ? Math.min(wanted, vpMax) : vpMax;
+    if (wanted > 0) {
+      panel.style.maxHeight = panelCap + 'px';
       panel.classList.add('fixed-h');
     } else {
       panel.style.maxHeight = vpMax + 'px';
       panel.classList.remove('fixed-h');
+    }
+
+    const hasImg = Boolean(srcBox && srcBox.classList.contains('has-img') && !srcBox.classList.contains('hidden'));
+    const imgRatioCap = Math.round(panelCap * 0.42);
+    const imgReserveCap = panelCap - 210;
+    const imgMax = Math.max(88, Math.min(imgRatioCap, imgReserveCap));
+    panel.style.setProperty('--rt-img-max-h', imgMax + 'px');
+
+    if (hasImg && diagOpen) {
+      const imgRectH = Math.min(imgMax + 16, Math.max(88, srcBox.getBoundingClientRect().height || imgMax + 16));
+      const diagMax = Math.max(76, Math.min(Math.round(vpMax * 0.34), Math.floor(panelCap - imgRectH - 165)));
+      panel.style.setProperty('--rt-diag-max-h', diagMax + 'px');
+    } else {
+      panel.style.removeProperty('--rt-diag-max-h');
     }
 
     // 只在自适应模式下有用（固定高度时上面那条 max-height: none 说了算）
@@ -623,6 +641,7 @@
   }
 
   function hidePanel() {
+    tooltipCtrl?.hide();
     panelClosedByUser = true;
     /* 藏起来**不等于**请求结束 —— 后台收到 abort 后通常不回 done/fatal。
        这里不收尾的话：busy 一直为 true、各槽 state 还停在 busy、
@@ -684,6 +703,7 @@
   function hideTrigger() {
     clearTriggerTimers();
     trigHovered = false;
+    tooltipCtrl?.hide();
     trigger.classList.remove('show');
   }
 
@@ -890,8 +910,6 @@
 
   /* ---- 底部「…」里的诊断 ---- */
 
-  let diagOpen = false;
-
   /**
    * 字节数 → 人能读的大小。
    *
@@ -915,15 +933,19 @@
     if (lastOcr) {
       rows.push(lastOcr.direct
         ? {
-      k: T('panel_shot_direct', '截图直传'),
-      v: T('panel_shot_direct_desc', '没有走 OCR，图片直接进了请求') + (lastOcr.bytes ? T('panel_size_suffix', ' · 图 $1$', [formatBytes(lastOcr.bytes)]) : ''),
+      kKey: 'diag_img_mode',
+      k: '处理方式',
+      v: T('diag_img_direct', '图片直传') + (lastOcr.bytes ? T('panel_size_suffix', ' · 图 $1$', [formatBytes(lastOcr.bytes)]) : ''),
       hint: T('panel_img_template_hint', '设置里勾了「禁用外置 OCR」，这张图是靠 {{image}} 塞进请求模板的')
           }
         : {
-      k: T('panel_shot_ocr', '截图 OCR'),
-            v: `${lastOcr.provider} · ${secs(lastOcr.ms)}` +
-      (lastOcr.bytes ? T('panel_size_suffix', ' · 图 $1$', [formatBytes(lastOcr.bytes)]) : ''),
-      hint: T('panel_shot_ocr_hint', '这段原文是剪切板里那张截图认出来的'),
+      kKey: 'diag_img_mode',
+      k: '处理方式',
+      v: T('diag_img_ocr', '外置 OCR') +
+        (lastOcr.provider ? ` · ${lastOcr.provider}` : '') +
+        (typeof lastOcr.ms === 'number' ? ` · ${secs(lastOcr.ms)}` : '') +
+        (lastOcr.bytes ? T('panel_size_suffix', ' · 图 $1$', [formatBytes(lastOcr.bytes)]) : ''),
+      hint: T('panel_shot_ocr_hint', '这段原文是剪切板里那张截图认出来的')
           });
     }
     if (r.requestSource) rows.push({ k: T('diag_request_source', '请求来源'), v: r.requestSource });
@@ -973,6 +995,8 @@
     msgBox.parentElement.hidden = !msgBox.textContent;
     moreBtn.classList.toggle('warn', rows.some((x) => x.warn || x.err));
     diagBox.hidden = !any || !diagOpen;
+    moreBtn.setAttribute('aria-expanded', String(!diagBox.hidden));
+    applyPanelSize();
   }
 
   function resetDiag() {
@@ -982,6 +1006,7 @@
     moreBtn.disabled = true;
     moreBtn.classList.remove('warn');
     moreBtn.setAttribute('aria-expanded', 'false');
+    applyPanelSize();
   }
 
   /* 重连收尾：忙碌中的槽统一退回 idle，不谎称完成（第十版）。
@@ -1849,15 +1874,20 @@
     const img = document.createElement('img');
     img.className = 'rt-srcimg';
     img.alt = T('panel_shot_alt', '截取的图');
+    img.addEventListener('load', () => {
+      applyPanelSize();
+      keepPanelInView();
+    });
     img.addEventListener('error', () => {
       img.remove();
       srcBox.classList.remove('has-img');
       srcBox.textContent = directSrcNote();
+      applyPanelSize();
+      keepPanelInView();
     });
     img.src = dataUrl;
-    const note = document.createElement('div');
-    note.textContent = directSrcNote();
-    srcBox.append(img, note);
+    srcBox.append(img);
+    applyPanelSize();
   }
 
   function translate(text, configId, ocr, opts) {
@@ -2654,6 +2684,7 @@
     prefs.showOriginal = !prefs.showOriginal;
     syncSrcBtn();
     saveSetting('showOriginal', prefs.showOriginal);
+    applyPanelSize();
     keepPanelInView();   // 原文区一露出来面板就变高了
   });
 
@@ -2662,6 +2693,7 @@
     diagOpen = !diagOpen;
     diagBox.hidden = !diagOpen || diagBox.childElementCount === 0;
     moreBtn.setAttribute('aria-expanded', String(diagOpen));
+    applyPanelSize();
     keepPanelInView();   // 诊断区展开会让面板变高
   });
 
@@ -2737,6 +2769,7 @@
       diagBox.dataset.configId = cid;
       diagBox.hidden = !diagOpen || !diagBox.childElementCount;
       panel.querySelectorAll('[data-act=detail-one]').forEach(b => b.setAttribute('aria-expanded', String(diagOpen && b.dataset.cid === cid)));
+      applyPanelSize();
       keepPanelInView();
       return;
     }
@@ -3227,8 +3260,6 @@
     const img = srcBox.querySelector('img');
     if (img) {
       img.alt = T('panel_shot_alt', '截取的图');
-      const imgNote = srcBox.querySelector('div');
-      if (imgNote) imgNote.textContent = directSrcNote();
     } else if (lastOcr && lastOcr.direct && !srcBox.classList.contains('has-img')) {
       srcBox.textContent = directSrcNote();
     }

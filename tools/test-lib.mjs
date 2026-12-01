@@ -3386,10 +3386,10 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     /classList\.remove\('has-img'\)/.test(src));
 
   const css = PANEL_CSS;   // 唯一真相源在 lib/panel-core.js（2026-11-09 合并）
-  check('贴出来的图有尺寸上限（长截图不该把面板撑破）',
-    /\.rt-src \.rt-srcimg \{[\s\S]{0,400}max-height:\s*11em/.test(css));
-  check('原文区有图时高度上限抬高（不然 6em 里塞不下图 + 那句话）',
-    css.includes('.rt-src.has-img { max-height: 14em; }'));
+  check('贴出来的图有比例缩放与动态视口上限（长截图不该把面板撑破）',
+    /\.rt-src \.rt-srcimg \{[\s\S]{0,400}max-height:\s*var\(--rt-img-max-h[\s\S]{0,120}object-fit:\s*contain/.test(css));
+  check('原文区有图时不参与收缩（避免译文或诊断挤压图片）',
+    /\.rt-src\.has-img \{[\s\S]{0,240}flex:\s*0 0 auto/.test(css));
 }
 
 

@@ -2776,5 +2776,17 @@
   "popup_shortcut_no_response": {
     "message": "扩展后台未响应快捷操作请求，请重试或重新加载扩展。",
     "description": "popup 快捷操作未能从后台 service worker 收到有效回复时的提示"
+  },
+  "diag_img_mode": {
+    "message": "处理方式",
+    "description": "悬浮窗诊断区：图片处理方式键名"
+  },
+  "diag_img_direct": {
+    "message": "图片直传",
+    "description": "悬浮窗诊断区：图片直接发给多模态模型"
+  },
+  "diag_img_ocr": {
+    "message": "外置 OCR",
+    "description": "悬浮窗诊断区：先经外置 OCR 识别再翻译"
   }
 }
