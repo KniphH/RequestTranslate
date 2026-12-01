@@ -35,6 +35,12 @@ docs/TODO.md
 docs/HISTORY.md
 docs/RELEASE-*.md
 docs/REVIEW-*.md
+# Local browser test evidence and design session files
+test-results/
+.design-flow/
+.agents/
+skills-lock.json
+
 
 # ---- 上架过程产物 / 内部报告：本地留着，不进公开仓库 ----
 firefox/

@@ -102,6 +102,8 @@
   let lastMouse = null;
   /** 最近一次选区变化是否来自键盘；键盘路径优先贴 caret，caret 量不到才退回鼠标位置。 */
   let lastSelByKeyboard = false;
+  let touchSelection = null;
+  let touchSelectionTimer = 0;
   /** 当前选区所在方向的文本方向；面板位置与 dir 都用它。 */
   let panelDirection = 'ltr';
   /** 最近一次右键的位置。右键菜单的 onClicked 不给坐标，面板只能记着用户点在哪儿 */
@@ -192,7 +194,7 @@
   }
 
   const TRIGGER_PRESETS = {
-    badge: { round: true, html: '译' },
+    badge: { round: true, html: window.RTPanelCore.BRAND_MARK_SVG },
     globe: {
       round: false,
       html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><ellipse cx="12" cy="12" rx="3.9" ry="8.6"/><path d="M3.6 9.1h16.8M3.6 14.9h16.8"/></svg>'
@@ -255,6 +257,7 @@
   shadow.appendChild(trigger);
   shadow.appendChild(panel);
 
+  RTPanelCore.mountSelects(shadow);
   const dot = panel.querySelector('.rt-dot');
   const cfgSelect = panel.querySelector('.rt-cfg');
   const langSelect = panel.querySelector('.rt-lang');
@@ -314,6 +317,7 @@
 
   function applyTheme() {
     const light = !resolveDark();
+    window.RTM3Theme.apply(shadow.host, prefs.themeColor, light ? 'light' : 'dark');
     panel.classList.toggle('light', light);
     panel.dataset.rtTheme = light ? 'light' : 'dark';
     // 按钮不在面板里（是 shadow 的另一个子节点），主题得单独同步一次
@@ -651,6 +655,7 @@
     const rendered = text || '';
     msgBox.textContent = rendered;
     msgBox.className = 'rt-msg' + (kind ? ' ' + kind : '');
+    if (msgBox.parentElement) msgBox.parentElement.hidden = !rendered;
     /* 静态 i18n 文案才记元数据；拼出来的动态状态（HTTP · 耗时 · 路径）不记。 */
     lastStatusI18n = (lastTLookup && lastTLookup.out === rendered) ? lastTLookup.meta : null;
     lastStatusRenderedText = rendered;
@@ -885,6 +890,8 @@
       hint: T('panel_shot_ocr_hint', '这段原文是剪切板里那张截图认出来的'),
           });
     }
+    if (r.requestSource) rows.push({ k: T('diag_request_source', '请求来源'), v: r.requestSource });
+    if (r.status) rows.push({ k: 'HTTP', v: String(r.status) });
     rows.push({ k: T('diag_first', '首字'), v: secs(r.firstDeltaMs), hint: T('diag_first_hint', '第一个译文分片出现的时间，你等待的就是它') });
     rows.push({ k: T('diag_total', '总耗时'), v: secs(r.ms) });
     if (r.mode) rows.push({ k: T('diag_mode', '响应格式'), v: String(r.mode).toUpperCase() });
@@ -925,7 +932,9 @@
        免得那边手抄一遍又落后（2026-11-01）。这里只管状态。 */
     RTPanelCore.renderDiag(diagBox, rows);
     const any = rows.length > 0;
-    moreBtn.hidden = !any;
+    moreBtn.disabled = !any;
+    if (slots.length === 1) { const detail = outBox.querySelector('[data-act=detail-one]'); if (detail) detail.disabled = !any; }
+    msgBox.parentElement.hidden = !msgBox.textContent;
     moreBtn.classList.toggle('warn', rows.some((x) => x.warn || x.err));
     diagBox.hidden = !any || !diagOpen;
   }
@@ -934,8 +943,9 @@
     diagOpen = false;
     diagBox.textContent = '';
     diagBox.hidden = true;
-    moreBtn.hidden = true;
+    moreBtn.disabled = true;
     moreBtn.classList.remove('warn');
+    moreBtn.setAttribute('aria-expanded', 'false');
   }
 
   /* 重连收尾：忙碌中的槽统一退回 idle，不谎称完成（第十版）。
@@ -1168,15 +1178,7 @@
           outBox.textContent = r.text;
         }
       }
-      // 状态栏只留「HTTP · 耗时 · 路径」三段，其余都收进「…」
-      const bits = [];
-    if (lastOcr) bits.push(lastOcr.direct ? T('panel_shot_direct', '截图直传') : T('panel_shot_ocr', '截图 OCR'));
-      if (r.status) bits.push('HTTP ' + r.status);
-      if (typeof r.ms === 'number') bits.push((r.ms / 1000).toFixed(1) + 's');
-      if (r.usedPath) bits.push(r.usedPath);
-      const noisy = (r.warnings && r.warnings.length > 0) ||
-        (r.missingVars && r.missingVars.length > 0);
-      setStatus(bits.join(' · '), noisy ? 'warn' : '');
+      setStatus('');
       setDot('ok');
       showDiag(buildDiag(r));
       return;
@@ -1346,6 +1348,7 @@
     if (msg.type === 'done') {
       const r = msg.result || {};
       const sl = slotForMsg(msg);
+      if (sl && sl.statusText) r.requestSource = sl.statusText;
       // 归档按「发出这条请求时那条配置」——请求在飞的时候用户可能已经切走了
       rememberResult(msg.configId || pendingConfigId, r, lastOcr, lastAction, false);
       if (!sl) {
@@ -1370,7 +1373,7 @@
           leaveBusy();
           const okCount = slots.filter((s2) => s2.state === 'done').length;
           setDot(okCount ? 'ok' : 'err');
-          setStatus(settledSummary(), okCount ? '' : 'err');
+          setStatus(okCount ? '' : settledSummary(), okCount ? '' : 'err');
         }
       }
       return;
@@ -1607,6 +1610,19 @@
       }
     }
 
+    const singleActions = panel.querySelector('.rt-single-actions');
+    if (slots.length === 1) {
+      const acts = outBox.firstElementChild?.querySelector('.rt-acts');
+      if (acts) { singleActions.replaceChildren(acts); }
+    } else {
+      singleActions.replaceChildren();
+    }
+    for (let i = 0; i < slots.length; i += 1) {
+      const node = outBox.children[i];
+      node.dataset.singleMatch = String(slots.length === 1 && slots[i].configId === cfgSelect.value);
+      const detail = node.querySelector('[data-act=detail-one]');
+      if (detail) detail.disabled = !(slots[i].result || (slots.length === 1 && diagBox.childElementCount));
+    }
     if (keepTop) outBox.scrollTop = keepTop;
     keepPanelInView();
   }
@@ -1636,7 +1652,7 @@
       if (allSettled()) {
         leaveBusy();
         setDot(slots.some((s2) => s2.state === 'done') ? 'ok' : 'err');
-    setStatus(settledSummary(), settledAllFailed() ? 'err' : '');
+    setStatus(settledAllFailed() ? settledSummary() : '', settledAllFailed() ? 'err' : '');
       }
     }
   }
@@ -1740,7 +1756,7 @@
         renderSlots();
         leaveBusy();
         setDot('ok');
-    setStatus(settledSummary(), settledAllFailed() ? 'err' : '');
+    setStatus(settledAllFailed() ? settledSummary() : '', settledAllFailed() ? 'err' : '');
       }
       keepPanelInView();
       return;
@@ -2263,7 +2279,7 @@
         return { text, atMouse: true, anchor: { rect: pointRect(lastMouse.x, lastMouse.y) }, panelRect: null };
       }
     }
-    if (lastMouse) {
+    if (lastMouse && !touchSelection) {
       let panelRect = null;
       try {
         const segs = Array.from(sel.getRangeAt(0).getClientRects()).filter(
@@ -2280,26 +2296,51 @@
     }
 
     let rect;
-    let segments;
+    let segments = [];
     try {
       const range = sel.getRangeAt(0);
       rect = range.getBoundingClientRect();
       segments = Array.from(range.getClientRects()).filter((r) => r.width > 0 || r.height > 0);
-    } catch {
-      return null;
+    } catch { /* 某些 Shadow DOM 选区没有可用的几何量。 */ }
+
+    // Shadow DOM 选区有时没有可用的几何量，触屏改用最近的触点。
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      if (!touchSelection) return null;
+      rect = touchSelection.point;
     }
 
-    // 几何量全丢（Shadow DOM 里划词：rect 全 0、clientRects 空）—— 上面又没有鼠标位置
-    // 可用，贴哪儿都不知道，只能放弃。
-    if (!rect || (rect.width === 0 && rect.height === 0)) return null;
-
-    // 键盘扩展选区：贴「光标那一行」的角
-    const care = caretRect(sel);
-    if (care) return { text, anchor: { rect: care } };
-
-    // 兜底：贴最后一行末尾
     const tail = segments.length ? segments[segments.length - 1] : rect;
-    return { text, anchor: { rect: tail } };
+    return { text, anchor: { rect: caretRect(sel) || tail }, touchRect: touchSelection ? rect : null };
+  }
+
+  function placeTouchTrigger(rect, anchor, size, k) {
+    const viewport = window.visualViewport;
+    const left = viewport?.offsetLeft ?? 0;
+    const top = viewport?.offsetTop ?? 0;
+    const edge = 6 * k;
+    const minX = left + edge;
+    const minY = top + edge;
+    const maxX = Math.max(minX, left + (viewport?.width ?? window.innerWidth) - size - edge);
+    const maxY = Math.max(minY, top + (viewport?.height ?? window.innerHeight) - size - edge);
+
+    // 同行侧边优先，与选区下方的两个手柄以及可能出现在上方的系统菜单错开。
+    const sideGap = 24 * k;
+    const right = rect.right + sideGap;
+    const leftOfSelection = rect.left - size - sideGap;
+    const sideY = Math.max(minY, Math.min((anchor.top + anchor.bottom - size) / 2, maxY));
+    const sides = panelDirection === 'rtl' ? [leftOfSelection, right] : [right, leftOfSelection];
+    for (const x of sides) {
+      if (x >= minX && x <= maxX) return { x, y: sideY };
+    }
+
+    // 长行没有侧边空间时，给系统菜单和手柄分别留出上下间距。
+    const x = Math.max(minX, Math.min((rect.left + rect.right - size) / 2, maxX));
+    const above = rect.top - size - 56 * k;
+    const below = rect.bottom + 40 * k;
+    if (above >= minY && above <= maxY) return { x, y: above };
+    if (below >= minY && below <= maxY) return { x, y: below };
+    // 选区几乎占满视口时，放在余量较大的一侧边缘。
+    return { x, y: rect.top - minY >= maxY + size - rect.bottom ? minY : maxY };
   }
 
   function updateTrigger() {
@@ -2348,6 +2389,8 @@
       y = seg.bottom + off;
       if (x + size > vw - gap) x = seg.left - size - off;
       if (y + size > vh - gap) y = seg.bottom - size - off;
+    } else if (found.touchRect) {
+      ({ x, y } = placeTouchTrigger(found.touchRect, seg, size, k));
     } else {
       // 贴着光标（或最后一行）的右下角，放不下就翻到左上
       x = seg.right + gap;
@@ -2355,8 +2398,10 @@
       if (x + size > vw - gap) x = seg.left - size - gap;
       if (y + size > vh - gap) y = seg.top - size - gap;
     }
-    x = Math.max(gap, Math.min(x, vw - size - gap));
-    y = Math.max(gap, Math.min(y, vh - size - gap));
+    if (!found.touchRect) {
+      x = Math.max(gap, Math.min(x, vw - size - gap));
+      y = Math.max(gap, Math.min(y, vh - size - gap));
+    }
 
     trigger.style.left = x + 'px';
     trigger.style.top = y + 'px';
@@ -2373,8 +2418,47 @@
     window.setTimeout(updateTrigger, 10);
   }
 
+  function stopTouchSelection() {
+    clearTimeout(touchSelectionTimer);
+    touchSelection = null;
+  }
+
+  function updateTouchSelection() {
+    clearTimeout(touchSelectionTimer);
+    if (touchSelection.active || !touchSelection.changed) return;
+    touchSelectionTimer = window.setTimeout(() => {
+      touchSelection.changed = false;
+      updateTrigger();
+    }, 120);
+  }
+
+  // 原生长按或拖动选区手柄不保证发 mouseup，选区也可能在手指离开后才更新。
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) return;
+    stopTouchSelection();
+    if (e.pointerType !== 'touch' || e.composedPath().includes(host)) return;
+    touchSelection = { active: true, changed: false, point: pointRect(e.clientX, e.clientY) };
+    lastSelByKeyboard = false;
+    hideTrigger();
+  }, { capture: true, passive: true });
+
+  const finishTouch = (e) => {
+    if (!touchSelection || e.pointerType !== 'touch' || !e.isPrimary) return;
+    touchSelection.active = false;
+    updateTouchSelection();
+  };
+  document.addEventListener('pointerup', finishTouch, { capture: true, passive: true });
+  document.addEventListener('pointercancel', finishTouch, { capture: true, passive: true });
+  document.addEventListener('selectionchange', () => {
+    if (!touchSelection) return;
+    touchSelection.changed = true;
+    updateTouchSelection();
+  }, true);
+
+  // 同一触摸手势可能补发兼容鼠标事件，不能让它覆盖选区定位。
   document.addEventListener('mouseup', (e) => {
     if (e.composedPath && e.composedPath().includes(host)) return;
+    if (touchSelection || e.sourceCapabilities?.firesTouchEvents) return;
     lastSelByKeyboard = false;
     lastMouse = { x: e.clientX, y: e.clientY };
     onSelectionMaybeChanged();
@@ -2386,6 +2470,7 @@
   // 是 `mouseleave` 之后紧跟一个 `mousemove`，那个 mousemove 会顺手把「移开短计时」清掉
   // （于是「移开才消失」永远不生效）。一个事件源自己判断在不在按钮上，就没这个次序问题。
   document.addEventListener('mousemove', (e) => {
+    if (touchSelection || e.sourceCapabilities?.firesTouchEvents) return;
     lastMouse = { x: e.clientX, y: e.clientY };
     if (!trigger.classList.contains('show')) return;
 
@@ -2408,6 +2493,7 @@
 
   document.addEventListener('keyup', (e) => {
     if (e.key === 'Shift' || e.key === 'Escape' || e.shiftKey) {
+      stopTouchSelection();
       // 键盘改的选区：优先贴 caret；caret 量不到（Shadow DOM / 输入框）时保留最后鼠标位置兜底。
       if (e.key !== 'Escape') lastSelByKeyboard = true;
       onSelectionMaybeChanged();
@@ -2416,6 +2502,7 @@
 
   document.addEventListener('mousedown', (e) => {
     if (e.composedPath && e.composedPath().includes(host)) return;
+    if (touchSelection || e.sourceCapabilities?.firesTouchEvents) return;
     hideTrigger();
   }, true);
 
@@ -2468,16 +2555,18 @@
     const top = oy + m.rect.top;
     const right = ox + m.rect.right;
     const bottom = oy + m.rect.bottom;
+    const rect = { left, top, right, bottom };
     lastFrameSel = {
       text: String(m.text),
-      anchor: { rect: { left, top, right, bottom } },
-      atMouse: false
+      anchor: { rect },
+      touchRect: m.fromTouch === true ? rect : null
     };
     onSelectionMaybeChanged();
   });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && panel.classList.contains('show')) {
+      if (shadow.querySelector('.rt-select-menu:not([hidden])')) return;
       hidePanel();
     }
   }, true);
@@ -2531,9 +2620,10 @@
   });
 
   moreBtn.addEventListener('click', () => {
-    if (moreBtn.hidden) return;
+    if (moreBtn.disabled) return;
     diagOpen = !diagOpen;
     diagBox.hidden = !diagOpen || diagBox.childElementCount === 0;
+    moreBtn.setAttribute('aria-expanded', String(diagOpen));
     keepPanelInView();   // 诊断区展开会让面板变高
   });
 
@@ -2602,6 +2692,16 @@
     const slot = cid ? slotBy(cid) : null;
     const text = slot ? slot.text : (outBox.textContent || '');
 
+    if (act === 'detail-one') {
+      if (slot?.result) { RTPanelCore.renderDiag(diagBox, buildDiag(slot.result)); moreBtn.disabled = false; }
+      const same = diagBox.dataset.configId === cid;
+      diagOpen = !diagOpen || !same;
+      diagBox.dataset.configId = cid;
+      diagBox.hidden = !diagOpen || !diagBox.childElementCount;
+      panel.querySelectorAll('[data-act=detail-one]').forEach(b => b.setAttribute('aria-expanded', String(diagOpen && b.dataset.cid === cid)));
+      keepPanelInView();
+      return;
+    }
     if (act === 'copy') {
       await copyText(text);
       return;
@@ -2615,6 +2715,7 @@
     }
   }
   outBox.addEventListener('click', onActClick);
+  panel.querySelector('.rt-single-actions').addEventListener('click', onActClick);
 
   /**
    * 只重试某一条配置。
@@ -2970,7 +3071,7 @@
 
     const head = panel.querySelector('[data-drag]');
     head.addEventListener('mousedown', (e) => {
-      if (e.target.closest('.rt-btn') || e.target.closest('.rt-cfg') ||
+      if (e.target.closest('.rt-btn') || e.target.closest('.rt-select') || e.target.closest('.rt-cfg') ||
           e.target.closest('.rt-lang')) return;
       dragging = true;
       sx = e.clientX;
