@@ -4520,7 +4520,7 @@ function syncImageConfigUi(hasConfigs) {
   const dismissed = state.settings.hiddenHints.includes(els.imgcfgFoot.dataset.hint);
   $('#image-source-meta').hidden = !direct || !hasConfigs;
   els.imgcfgFoot.hidden = !direct || !hasConfigs || dismissed;
-  $('#btn-restore-hints').hidden = !dismissed;
+  $('#btn-restore-hints').hidden = !direct || !hasConfigs || !dismissed;
   const unavailable = direct && !hasConfigs;
   els.ocrTestBtn.disabled = unavailable;
   $('#image-test-unavailable').hidden = !unavailable;

@@ -131,13 +131,13 @@
 
         <mdui-button id="btn-ocr-add-fallback" variant="tonal" class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
 
-        <p class="image-source-meta" id="image-source-meta" hidden>
-          <span id="image-request-source"></span>
-          <span class="hint" id="imgcfg-foot" hidden data-hint="imgcfg-foot">
-            <span data-i18n-html="opt_hint_imgcfg_foot">在“配置”页编辑图片请求模板。</span>
+        <div class="image-source-meta" id="image-source-meta" hidden>
+          <p class="image-source-line" id="image-request-source"></p>
+          <p class="hint once-hint" id="imgcfg-foot" hidden data-hint="imgcfg-foot">
+            <span class="once-hint-text" data-i18n-html="opt_hint_imgcfg_foot">在“配置”页编辑图片请求模板。</span>
             <mdui-button variant="text" class="link hint-hide" id="btn-dismiss-image-hint" data-i18n="opt_hint_dismiss">不再显示</mdui-button>
-          </span>
-        </p>
+          </p>
+        </div>
         <div class="field image-config-picker" id="image-config-picker" hidden>
           <mdui-select id="image-config-select" variant="outlined" label="图片配置" data-i18n-label="opt_img_configs"><span slot="end-icon" data-ui-icon="chevron"></span></mdui-select>
         </div>
