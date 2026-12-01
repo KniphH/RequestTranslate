@@ -120,7 +120,9 @@ function showFailure(message, details = '', onRetry = run) {
 }
 
 function showRequestDetails(result, vars) {
+  lastDiagRender = result ? { result, vars } : null;
   const details = $('#success-diagnostic');
+  const wasOpen = details.value === 'open';
   const fields = [
     [uiText('popup_http_status'), result.status],
     [uiText('popup_request_time'), Number.isFinite(result.ms) ? (result.ms / 1000).toFixed(1) + ' s' : ''],
@@ -137,7 +139,7 @@ function showRequestDetails(result, vars) {
     return [term, data];
   });
   $('#request-details').replaceChildren(...fields);
-  setCollapseOpen(details, false);
+  setCollapseOpen(details, wasOpen);
   details.hidden = !fields.length;
 }
 
@@ -149,6 +151,7 @@ function setBusy(busy) {
 
 let state = null;
 let controller = null;
+let lastDiagRender = null;
 let statusTimer = 0;
 /** run 序号：连点两次时，旧那轮恢复后不许再写界面 */
 let runSeq = 0;
@@ -297,7 +300,17 @@ langSel.addEventListener('change', () => {
   updatePreference(latest => { latest.settings.targetLang = value; });
 });
 chrome.storage.onChanged.addListener(async (changes, area) => {
-  if (area !== 'local' || !changes.state || !state) return;
+  if (area !== 'local') return;
+  if (changes.rt_i18n) {
+    const p = changes.rt_i18n.newValue;
+    packStrings = p && p.strings ? p.strings : null;
+    document.documentElement.lang = packStrings && p.lang ? p.lang : 'zh-CN';
+    applyPopupI18n();
+    goLabel.textContent = uiText(controller ? 'popup_translating' : 'popup_translate');
+    if (state) renderSelectors();
+    if (lastDiagRender && !$('#translation').hidden) showRequestDetails(lastDiagRender.result, lastDiagRender.vars);
+  }
+  if (!changes.state || !state) return;
   await preferenceWrites;
   state = await loadState();
   renderSelectors();
@@ -355,7 +368,12 @@ async function triggerPageShortcut(type, button) {
   shortcutPending = true;
   if (button) button.disabled = true;
   try {
-    const res = await chrome.runtime.sendMessage({ type });
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const res = await chrome.runtime.sendMessage({
+      type,
+      tabId: tab && typeof tab.id === 'number' ? tab.id : undefined,
+      windowId: tab && typeof tab.windowId === 'number' ? tab.windowId : undefined
+    });
     if (res && res.ok) {
       window.close();
       return;
@@ -407,6 +425,7 @@ async function run() {
   copyBtn.disabled = true;
   $('#success-diagnostic').hidden = true;
   setCollapseOpen($('#success-diagnostic'), false);
+  lastDiagRender = null;
   $('#request-details').replaceChildren();
   showResult('loading');
   const vars = buildVars({...state, settings: {...state.settings, targetLang: langSel.value}}, text, { url: 'popup', title: document.title });

@@ -75,33 +75,110 @@ function ensureMenu() {
   return menuPending;
 }
 
+const CONTENT_SCRIPT_FILES = [
+  'lib/m3-palettes.js',
+  'lib/m3-theme.js',
+  'lib/i18n.js',
+  'lib/ui-icons.generated.js',
+  'lib/panel-core.js',
+  'content.js'
+];
+
+function isRestrictedPageUrl(url) {
+  const s = String(url || '').trim();
+  if (!s) return true;
+  if (/^(chrome|edge|about|devtools|view-source|chrome-extension|moz-extension|safari-extension):/i.test(s)) return true;
+  if (/^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons|addons\.mozilla\.org)\b/i.test(s)) return true;
+  return !/^(https?|file):/i.test(s);
+}
+
+function isMissingReceiverError(err) {
+  return /Receiving end does not exist|Could not establish connection|message port closed/i.test(String((err && err.message) || err || ''));
+}
+
 async function getActiveTab() {
+  const [normalFocused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true, windowType: 'normal' });
+  if (normalFocused && typeof normalFocused.id === 'number') return normalFocused;
   const [focused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (focused && typeof focused.id === 'number') return focused;
   const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
   return current && typeof current.id === 'number' ? current : null;
 }
 
-async function dispatchClipboardOcr(tab, via = '') {
-  if (!tab || typeof tab.id !== 'number') {
-    return { ok: false, reason: 'no-tab', error: await tMsg('popup_tab_unavailable', '未找到当前标签页。') };
+async function resolveTargetTab(msg) {
+  if (typeof msg?.tabId === 'number') {
+    try {
+      const tab = await chrome.tabs.get(msg.tabId);
+      if (tab && typeof tab.id === 'number') return tab;
+    } catch { /* fall through to active tab lookup */ }
   }
+  return getActiveTab();
+}
+
+async function sendTabCommand(tab, payload) {
   try {
-    await chrome.tabs.sendMessage(tab.id, via ? { type: 'rt-ocr-clipboard', via } : { type: 'rt-ocr-clipboard' });
+    await chrome.tabs.sendMessage(tab.id, payload);
     return { ok: true };
   } catch (err) {
+    const detail = String((err && err.message) || err || '');
+    if (isRestrictedPageUrl(tab.url)) {
+      return {
+        ok: false,
+        reason: 'unsupported-page',
+        error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
+        detail
+      };
+    }
+    if (isMissingReceiverError(err) && chrome.scripting && chrome.scripting.executeScript) {
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: CONTENT_SCRIPT_FILES });
+        await chrome.tabs.sendMessage(tab.id, payload);
+        return { ok: true };
+      } catch (injectErr) {
+        const injectDetail = String((injectErr && injectErr.message) || injectErr || '');
+        if (/Cannot access|extension manifest|chrome:\/\/|edge:\/\//i.test(injectDetail)) {
+          return {
+            ok: false,
+            reason: 'unsupported-page',
+            error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
+            detail: injectDetail
+          };
+        }
+        return {
+          ok: false,
+          reason: 'need-refresh',
+          error: await tMsg('popup_page_refresh', '当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。'),
+          detail: injectDetail
+        };
+      }
+    }
     return {
       ok: false,
-      reason: 'unsupported-page',
-      error: await tMsg('popup_page_unsupported', '当前页面不支持该操作，请在普通网页中使用。'),
-      detail: String((err && err.message) || err || '')
+      reason: 'need-refresh',
+      error: await tMsg('popup_page_refresh', '当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。'),
+      detail
     };
   }
 }
 
+async function dispatchClipboardOcr(tab, via = '') {
+  if (!tab || typeof tab.id !== 'number') {
+    return { ok: false, reason: 'no-tab', error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。') };
+  }
+  return sendTabCommand(tab, via ? { type: 'rt-ocr-clipboard', via } : { type: 'rt-ocr-clipboard' });
+}
+
 async function dispatchShotTranslate(tab, { relayCaptureErrorToTab = false } = {}) {
   if (!tab || typeof tab.id !== 'number') {
-    return { ok: false, reason: 'no-tab', error: await tMsg('popup_tab_unavailable', '未找到当前标签页。') };
+    return { ok: false, reason: 'no-tab', error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。') };
+  }
+  if (!relayCaptureErrorToTab && isRestrictedPageUrl(tab.url)) {
+    return {
+      ok: false,
+      reason: 'unsupported-page',
+      error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
+      detail: tab.url || ''
+    };
   }
   let dataUrl;
   try {
@@ -111,24 +188,22 @@ async function dispatchShotTranslate(tab, { relayCaptureErrorToTab = false } = {
     if (relayCaptureErrorToTab) {
       await chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', error: detail }).catch(() => {});
     }
+    if (isRestrictedPageUrl(tab.url) || /Cannot access|extension manifest/i.test(detail)) {
+      return {
+        ok: false,
+        reason: 'unsupported-page',
+        error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
+        detail
+      };
+    }
     return {
       ok: false,
       reason: 'capture-failed',
-      error: await tMsg('popup_page_unsupported', '当前页面不支持该操作，请在普通网页中使用。'),
+      error: await tMsg('popup_page_capture_failed', '无法截取当前标签页画面，请确认标签页可见且未被系统限制。'),
       detail
     };
   }
-  try {
-    await chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', dataUrl });
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      reason: 'unsupported-page',
-      error: await tMsg('popup_page_unsupported', '当前页面不支持该操作，请在普通网页中使用。'),
-      detail: String((err && err.message) || err || '')
-    };
-  }
+  return sendTabCommand(tab, { type: 'rt-shot-translate', dataUrl });
 }
 
 /* 全局快捷键（可在 edge://extensions/shortcuts 改）：选区在页面那边，后台只转发；
@@ -201,14 +276,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return false;
 
   if (msg.type === 'rt-popup-ocr-clipboard') {
-    getActiveTab()
+    resolveTargetTab(msg)
       .then((tab) => dispatchClipboardOcr(tab, 'popup'))
       .then(sendResponse, (err) => sendResponse({ ok: false, reason: 'unexpected', error: String((err && err.message) || err || '') }));
     return true;
   }
 
   if (msg.type === 'rt-popup-shot-translate') {
-    getActiveTab()
+    resolveTargetTab(msg)
       .then((tab) => dispatchShotTranslate(tab))
       .then(sendResponse, (err) => sendResponse({ ok: false, reason: 'unexpected', error: String((err && err.message) || err || '') }));
     return true;

@@ -159,6 +159,12 @@ mdui-card { display: block; font-family: var(--body); }
 mdui-chip { font-family: var(--mono); --shape-corner: 8px; height: 30px; font-size: 12px; }
 mdui-divider { display: block; }
 mdui-tooltip { --z-index: 2500; }
+mdui-tooltip::part(popup) {
+  max-width: min(20rem, calc(100vw - 16px));
+  width: max-content;
+  white-space: nowrap;
+}
+mdui-tooltip::part(content) { white-space: nowrap; }
 
 /* Native M3 Extra-Large 28px Dialog */
 mdui-dialog { --z-index: 2400; padding: 16px; }

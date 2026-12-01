@@ -9,7 +9,9 @@
   window.__requestTranslateInjected = true;
 
   const HOST_ID = 'request-translate-host';
-  if (document.getElementById(HOST_ID)) return;
+  const staleHost = document.getElementById(HOST_ID);
+  if (staleHost) staleHost.remove();
+  document.querySelectorAll('[data-rt-shot]').forEach((el) => el.remove());
 
   /* ---- 状态 ---- */
 
@@ -147,6 +149,7 @@
   let lastTLookup = null;
   let lastStatusI18n = null;
   let lastStatusRenderedText = '';
+  let lastDiagResult = null;
 
   /* 文案查表。lib/i18n.js 是普通脚本、在 manifest 里排在 panel-core 前面；
      万一它没加载，回落成中文原文 —— 面板不能因为少一个文件就显示成 key。
@@ -1180,14 +1183,16 @@
       }
       setStatus('');
       setDot('ok');
+      lastDiagResult = r;
       showDiag(buildDiag(r));
       return;
     }
 
     const why = (r && r.error) || (fatal ? T('panel_error_fallback', '出错了') : T('panel_no_translation', '没有拿到译文'));
+    lastDiagResult = fatal ? null : (r || {});
     showFailure(why, fatal
       ? {}
-      : { placeholder: T('panel_no_content', '没有返回内容'), diag: buildDiag(r || {}) });
+      : { placeholder: T('panel_no_content', '没有返回内容'), diag: buildDiag(lastDiagResult) });
   }
 
   /** 这次的结果按配置归档 —— 同一段原文内，切回来就靠它 */
@@ -3175,10 +3180,36 @@
       .catch(() => {});
   } catch { /* 忽略 */ }
 
+  function refreshLiveI18n() {
+    refreshShellText();
+    renderConfigOptions();
+    renderLangOptions();
+    if (outBox.classList.contains('empty')) {
+      outBox.dataset.placeholder = busy
+        ? T('panel_waiting', '等待结果…')
+        : T('panel_click_retry', '划选文字或截图后开始翻译');
+    } else if (slots.length && outBox.children.length) {
+      renderSlots();
+    }
+    const img = srcBox.querySelector('img');
+    if (img) {
+      img.alt = T('panel_shot_alt', '截取的图');
+      const imgNote = srcBox.querySelector('div');
+      if (imgNote) imgNote.textContent = directSrcNote();
+    } else if (lastOcr && lastOcr.direct && !srcBox.classList.contains('has-img')) {
+      srcBox.textContent = directSrcNote();
+    }
+    if (lastDiagResult && !moreBtn.disabled) showDiag(buildDiag(lastDiagResult));
+  }
+
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !changes.state) return;
-      applyState(changes.state.newValue);
+      if (area !== 'local') return;
+      if (changes.rt_i18n) {
+        if (window.RTI18n && window.RTI18n.setPack) window.RTI18n.setPack(changes.rt_i18n.newValue || null);
+        refreshLiveI18n();
+      }
+      if (changes.state) applyState(changes.state.newValue);
     });
   } catch { /* 忽略 */ }
 

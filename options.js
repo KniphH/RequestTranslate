@@ -204,12 +204,16 @@ function escapeHtml(s) {  return String(s ?? '')
 const readyTabs = new Set(['configs']);
 let langMapReady = false;
 let currentTab = 'configs';
+let settingsDir = null;
+let refreshHotkeysFn = null;
+let syncUiLangSelection = null;
+let builtinResizeBound = false;
 
-function prepareScope(root) {
+function prepareScope(root, { force = false } = {}) {
   if (!root) return;
   fillUiIcons(root);
   for (const element of root.querySelectorAll('[data-ui-label]')) {
-    if (element.dataset.uiLabelDone) continue;
+    if (!force && element.dataset.uiLabelDone) continue;
     const label = T(element.dataset.uiLabel, element.textContent.trim());
     element.setAttribute('aria-label', label);
     element.title = label;
@@ -240,12 +244,100 @@ function ensureTabReady(tab) {
   } else if (tab === 'settings') {
     fillTargetLangOptions();
     renderSettings();
-    bindSettingsDirectory(panel, key => T(key, ''), settingHelp, key => {
+    settingsDir = bindSettingsDirectory(panel, key => T(key, ''), settingHelp, key => {
       if (key === 'translation') ensureLangMapReady();
       if (key === 'panel') renderPanelPreview();
     });
   }
   window.RTI18n?.applyI18n?.(panel, { onlyMissing: true });
+}
+
+function captureCollapseOpen(selector) {
+  return [...document.querySelectorAll(selector)].map(c => isCollapseOpen(c));
+}
+
+function restoreCollapseOpen(selector, states) {
+  [...document.querySelectorAll(selector)].forEach((c, idx) => {
+    if (idx < states.length) setCollapseOpen(c, states[idx]);
+  });
+}
+
+function applyLiveLocale() {
+  if (!state) return;
+  const i18nApi = window.RTI18n;
+  if (currentConfig()) collectEditor();
+  if (currentOcrProvider()) collectOcrEditor();
+
+  const savedTestText = els.testText ? els.testText.value : '';
+  const savedTestHtml = els.testResult ? els.testResult.innerHTML : '';
+  const savedTestHidden = els.testResult ? els.testResult.hidden : true;
+  const savedOcrHtml = els.ocrTestResult ? els.ocrTestResult.innerHTML : '';
+  const savedOcrHidden = els.ocrTestResult ? els.ocrTestResult.hidden : true;
+  const savedCfgPreviewOpen = isCollapseOpen($('#panel-configs .preview-collapse'));
+  const savedOcrPreviewOpen = isCollapseOpen($('#panel-ocr .preview-collapse'));
+  const savedTplOpenIds = new Set(
+    [...document.querySelectorAll('.req-block')]
+      .filter(b => isCollapseOpen(b.querySelector('.tpl-collapse')))
+      .map(b => b.dataset.id)
+  );
+  const savedHelpOpen = captureCollapseOpen('.help-collapse');
+  const savedBuiltinOpen = captureCollapseOpen('#builtin-body .builtin-collapse');
+  const varNameInput = $('#var-name');
+  const varValInput = $('#var-value');
+  const savedVarName = varNameInput ? varNameInput.value : '';
+  const savedVarVal = varValInput ? varValInput.value : '';
+
+  document.documentElement.lang = i18nApi?.currentPack()?.lang || 'zh-CN';
+  for (const root of [document, els.desktopTabs, els.mobileNavShell]) {
+    if (!root) continue;
+    i18nApi?.applyI18n?.(root);
+    prepareScope(root, { force: true });
+  }
+  updatePaletteLabels();
+  updateSettingHelpLabels(document);
+  refreshHotkeysFn?.();
+  syncUiLangSelection?.();
+
+  renderConfigList();
+  renderEditor();
+  if (els.testText) els.testText.value = savedTestText;
+  if (els.testResult) {
+    els.testResult.innerHTML = savedTestHtml;
+    els.testResult.hidden = savedTestHidden;
+  }
+  setCollapseOpen($('#panel-configs .preview-collapse'), savedCfgPreviewOpen);
+  for (const b of document.querySelectorAll('#req-blocks .req-block')) {
+    if (savedTplOpenIds.has(b.dataset.id)) setCollapseOpen(b.querySelector('.tpl-collapse'), true);
+  }
+  setSaveStatus(T('opt_ui_saved', '已保存'), true);
+
+  if (readyTabs.has('ocr')) {
+    renderOcrList();
+    renderOcrEditor();
+    if (els.ocrTestResult) {
+      els.ocrTestResult.innerHTML = savedOcrHtml;
+      els.ocrTestResult.hidden = savedOcrHidden;
+    }
+    setCollapseOpen($('#panel-ocr .preview-collapse'), savedOcrPreviewOpen);
+    for (const b of document.querySelectorAll('#ocr-blocks .req-block')) {
+      if (savedTplOpenIds.has(b.dataset.id)) setCollapseOpen(b.querySelector('.tpl-collapse'), true);
+    }
+  }
+  if (readyTabs.has('vars')) {
+    renderVars();
+    renderBuiltinVariables();
+    if (varNameInput && !$('#vars-editor')?.hidden) varNameInput.value = savedVarName;
+    if (varValInput && !$('#vars-editor')?.hidden) varValInput.value = savedVarVal;
+    restoreCollapseOpen('#builtin-body .builtin-collapse', savedBuiltinOpen);
+  }
+  if (readyTabs.has('settings')) {
+    fillTargetLangOptions();
+    renderSettings();
+    settingsDir?.refresh();
+    if (langMapReady) renderLangMap();
+    if (document.getElementById('panel-preview')?.shadowRoot) renderPanelPreview();
+  }
+  restoreCollapseOpen('.help-collapse', savedHelpOpen);
 }
 
 function refreshReadyTabs() {
@@ -2175,7 +2267,16 @@ function renderBuiltinVariables() {
     }
   };
   syncBuiltins();
-  narrowOptions.addEventListener('change', syncBuiltins);
+  if (!builtinResizeBound) {
+    builtinResizeBound = true;
+    narrowOptions.addEventListener('change', () => {
+      const mobile = narrowOptions.matches;
+      for (const collapse of els.builtinBody.querySelectorAll('.builtin-collapse')) {
+        collapse.disabled = mobile;
+        setCollapseOpen(collapse, mobile);
+      }
+    });
+  }
 }
 
 /* ---- OCR 供应商 ---- */
@@ -3277,6 +3378,17 @@ function settingHelp(keys) {
   return (keys || '').split(' ').filter(Boolean).map(key => T(key, '').replace(/<\/?code>/gi, '')).join('\n');
 }
 
+function updateSettingHelpLabels(root = document) {
+  for (const label of root.querySelectorAll('.card-label[data-setting-help]')) {
+    const button = label.querySelector('.setting-info');
+    if (!button) continue;
+    const title = label.firstElementChild.textContent.trim();
+    const name = T('opt_setting_info_label', '查看「$1$」的说明', [title]);
+    button.title = name;
+    button.setAttribute('aria-label', name);
+  }
+}
+
 function bindSettingHelp(root) {
   for (const label of root.querySelectorAll('.card-label[data-setting-help]')) {
     const title = label.firstElementChild.textContent.trim();
@@ -3288,7 +3400,7 @@ function bindSettingHelp(root) {
     button.setAttribute('aria-label', name);
     button.setAttribute('aria-haspopup', 'dialog');
     button.innerHTML = uiIcon('info');
-    button.addEventListener('click', () => showActionDialog(title, settingHelp(label.dataset.settingHelp)));
+    button.addEventListener('click', () => showActionDialog(label.firstElementChild.textContent.trim(), settingHelp(label.dataset.settingHelp)));
     label.append(button);
   }
 }
@@ -3594,6 +3706,14 @@ function renderPreview() {
 const colorSeeds = {purple:'#6750A4',blue:'#415F91',green:'#386A5D',warm:'#984715',rose:'#984061',gray:'#676767'};
 const colorNames = {purple:['opt_palette_purple','紫色'],blue:['opt_palette_blue','蓝色'],green:['opt_palette_green','绿色'],warm:['opt_palette_warm','暖色'],rose:['opt_palette_rose','玫红色'],gray:['opt_palette_gray','中性灰']};
 let colorTouched = false;
+function updatePaletteLabels() {
+  document.querySelectorAll('#palette-menu button').forEach(button => {
+    const spec = colorNames[button.dataset.color];
+    if (!spec) return;
+    button.title = T(...spec);
+    button.setAttribute('aria-label', button.title);
+  });
+}
 function updatePalette() {
   const current = state?.settings?.themeColor || 'purple';
   document.querySelectorAll('#palette-menu button').forEach(button => {
@@ -3619,12 +3739,23 @@ function bindPalette() {
     });
     menu.append(button);
   }
-  dropdown.addEventListener('open', () => {
+  const tip = dropdown.querySelector('mdui-tooltip');
+  dropdown.addEventListener('open', (e) => {
+    if (e.target !== dropdown) return;
+    if (tip) {
+      tip.open = false;
+      tip.disabled = true;
+    }
     toggle.setAttribute('aria-expanded', 'true');
     requestAnimationFrame(() => (menu.querySelector('[aria-pressed=true]') || menu.firstElementChild)?.focus());
   });
-  dropdown.addEventListener('close', () => {
+  dropdown.addEventListener('close', (e) => {
+    if (e.target !== dropdown) return;
     toggle.setAttribute('aria-expanded', 'false');
+  });
+  dropdown.addEventListener('closed', (e) => {
+    if (e.target !== dropdown) return;
+    if (tip) tip.disabled = false;
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes.state || !state || colorTouched) return;
@@ -3667,12 +3798,12 @@ function bindSettings() {
   if (chrome.commands && chrome.commands.getAll) {
     /* 这三条和 manifest 的 commands 描述是同一批文案（cmdTranslateSelection 等），
        共用 key —— 否则设置页和快捷键设置页会显示两种语言的同一个功能。 */
-    const NAMES = {
-      'translate-selection': T('cmdTranslateSelection', '翻译选中的文字'),
-      'shot-translate': T('cmdShotTranslate', '框选截图翻译'),
-      'ocr-clipboard': T('cmdOcrClipboard', '翻译剪切板中的截图')
-    };
     const render = () => {
+      const NAMES = {
+        'translate-selection': T('cmdTranslateSelection', '翻译选中的文字'),
+        'shot-translate': T('cmdShotTranslate', '框选截图翻译'),
+        'ocr-clipboard': T('cmdOcrClipboard', '翻译剪切板中的截图')
+      };
       chrome.commands.getAll((list) => {
         const rows = Object.entries(NAMES).flatMap(([name, label]) => {
           const cur = (list.find((c) => c.name === name) || {}).shortcut;
@@ -3685,6 +3816,7 @@ function bindSettings() {
         $('#hotkey-list').replaceChildren(...rows);
       });
     };
+    refreshHotkeysFn = render;
     render();
     $('#btn-hotkey-open').addEventListener('click', () => {
       // Edge 和 Chromium 的快捷键设置页路径同名，只有协议头不同
@@ -4054,6 +4186,21 @@ async function bindUiLang() {
     sel.appendChild(o);
   }
   setSingleValue(sel, selectedLanguage());
+  syncUiLangSelection = () => {
+    const installed = api.currentPack();
+    if (installed?.lang && ![...sel.querySelectorAll('mdui-menu-item')].some((o) => o.value === installed.lang || o.value === 'cached:' + installed.lang)) {
+      const o = newMenuItem(selectedLanguage(), installed.lang);
+      o.hidden = o.disabled = Boolean(installed.source !== api.packSource);
+      sel.appendChild(o);
+    }
+    setSingleValue(sel, selectedLanguage());
+  };
+  let localSwitch = false;
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.rt_i18n || localSwitch) return;
+    api.setPack?.(changes.rt_i18n.newValue || null);
+    applyLiveLocale();
+  });
 
   const langFiles = {};
   let probing = false;
@@ -4090,7 +4237,24 @@ async function bindUiLang() {
     }
   };
 
-  dropdown.addEventListener('open', () => { probeOnce(); });
+  const langTip = dropdown.querySelector('mdui-tooltip');
+  dropdown.addEventListener('open', (e) => {
+    if (e.target !== dropdown) return;
+    if (langTip) {
+      langTip.open = false;
+      langTip.disabled = true;
+    }
+    toggle?.setAttribute('aria-expanded', 'true');
+    probeOnce();
+  });
+  dropdown.addEventListener('close', (e) => {
+    if (e.target !== dropdown) return;
+    toggle?.setAttribute('aria-expanded', 'false');
+  });
+  dropdown.addEventListener('closed', (e) => {
+    if (e.target !== dropdown) return;
+    if (langTip) langTip.disabled = false;
+  });
 
   sel.addEventListener('change', async () => {
     if (!keepSingleValue(sel, selectedLanguage())) return;
@@ -4099,15 +4263,20 @@ async function bindUiLang() {
     dropdown.open = false;
     if (!probed) { await probeOnce(); }
     if (!code) {
-      await api.clearPack();
+      localSwitch = true;
       try {
-        state.settings.targetNames = defaultTargetNames((k) => api.t(k));
-        await saveState(state);
-      } catch {
-        /* 重置失败不该挡住切回中文本身 */
+        await api.clearPack();
+        try {
+          state.settings.targetNames = defaultTargetNames((k) => api.t(k));
+          await saveState(state);
+        } catch {
+          /* 重置失败不该挡住切回中文本身 */
+        }
+        applyLiveLocale();
+        say(T('opt_ui_lang_reset', '已切回内置中文').replace(/[，,]?\s*(正在重载|reloading)[…。.]*$/i, ''), false, true);
+      } finally {
+        localSwitch = false;
       }
-      say(T('opt_ui_lang_reset', '已切回内置中文，正在重载…'));
-      setTimeout(() => location.reload(), 600);
       return;
     }
     const now = api.currentPack();
@@ -4118,8 +4287,14 @@ async function bindUiLang() {
     }
     say(T('opt_ui_lang_dl', '正在下载…'));
     if (toggle) toggle.disabled = true;
-    const r = await api.downloadPack(code, langFiles[code] || '');
-    if (toggle) toggle.disabled = false;
+    localSwitch = true;
+    let r;
+    try {
+      r = await api.downloadPack(code, langFiles[code] || '');
+    } finally {
+      if (toggle) toggle.disabled = false;
+      localSwitch = false;
+    }
     if (r.ok) {
       if (!sameLanguage) {
         try {
@@ -4129,8 +4304,8 @@ async function bindUiLang() {
           /* 重置失败不该挡住切语言本身 */
         }
       }
-      say(T('opt_ui_lang_ok_pre', '已装好') + ' ' + r.count + ' ' + T('opt_ui_lang_ok_post', '条，正在重载…'));
-      setTimeout(() => location.reload(), 600);
+      applyLiveLocale();
+      say((T('opt_ui_lang_ok_pre', '已装好') + ' ' + r.count + ' ' + T('opt_ui_lang_ok_post', '条')).replace(/[，,]?\s*(正在重载|reloading)[…。.]*$/i, ''), false, true);
     } else {
       setSingleValue(sel, selectedLanguage());
       say(T('opt_ui_lang_fail', '下载失败：') + r.why, true);

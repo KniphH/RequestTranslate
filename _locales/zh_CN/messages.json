@@ -2758,11 +2758,19 @@
     "description": "popup 顶栏快捷操作：框选翻译"
   },
   "popup_page_unsupported": {
-    "message": "当前页面不支持该操作，请在普通网页中使用。",
-    "description": "popup 快捷操作在不可注入或不可截图页面上的提示"
+    "message": "当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。",
+    "description": "popup 快捷操作在浏览器内部页或受限页面上的提示"
+  },
+  "popup_page_capture_failed": {
+    "message": "无法截取当前标签页画面，请确认标签页可见且未被系统限制。",
+    "description": "popup 框选翻译调用 captureVisibleTab 失败时的提示"
+  },
+  "popup_page_refresh": {
+    "message": "当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。",
+    "description": "popup 快捷操作在普通网页注入或通信失败时的提示"
   },
   "popup_tab_unavailable": {
-    "message": "未找到当前标签页。",
+    "message": "未找到当前活动标签页。",
     "description": "popup 快捷操作未找到活动标签页时的提示"
   }
 }

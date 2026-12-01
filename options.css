@@ -78,6 +78,14 @@ mdui-top-app-bar.top {
   align-items: center;
   gap: 4px;
 }
+mdui-dropdown > mdui-tooltip[slot=trigger] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  vertical-align: middle;
+}
 .github-link .icon { stroke: none; fill: currentColor; width: 19px; height: 19px; }
 
 /* Inline page/section header behavior on Desktop (> 640px) for [data-mobile-app-bar] */

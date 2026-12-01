@@ -25,12 +25,12 @@
       <mdui-tooltip placement="bottom"><mdui-button-icon class="github-link" variant="standard" href="https://github.com/KniphH/RequestTranslate" target="_blank" rel="noopener noreferrer" data-ui-icon="github" data-ui-label="opt_ui_github"></mdui-button-icon></mdui-tooltip>
       <mdui-tooltip placement="bottom"><mdui-button-icon id="theme-toggle" variant="standard" data-ui-icon="moon" data-ui-label="opt_ui_theme" aria-pressed="false"></mdui-button-icon></mdui-tooltip>
       <mdui-dropdown id="palette-dropdown" class="palette-picker" placement="bottom-end">
-        <mdui-button-icon slot="trigger" id="palette-toggle" variant="standard" data-ui-icon="palette" data-ui-label="opt_ui_palette" aria-expanded="false" aria-controls="palette-menu"></mdui-button-icon>
+        <mdui-tooltip slot="trigger" placement="bottom"><mdui-button-icon id="palette-toggle" variant="standard" data-ui-icon="palette" data-ui-label="opt_ui_palette" aria-expanded="false" aria-controls="palette-menu"></mdui-button-icon></mdui-tooltip>
         <div id="palette-menu" class="palette-menu" role="group"></div>
       </mdui-dropdown>
       <div class="ui-language">
         <mdui-dropdown id="ui-lang-dropdown" placement="bottom-end">
-          <mdui-button-icon slot="trigger" id="ui-lang-toggle" variant="standard" data-ui-icon="globe" data-ui-label="opt_ui_lang"></mdui-button-icon>
+          <mdui-tooltip slot="trigger" placement="bottom"><mdui-button-icon id="ui-lang-toggle" variant="standard" data-ui-icon="globe" data-ui-label="opt_ui_lang" aria-expanded="false" aria-controls="s-ui-lang"></mdui-button-icon></mdui-tooltip>
           <mdui-menu id="s-ui-lang" selects="single" dense value="__builtin__" data-ui-label="opt_ui_lang">
             <mdui-menu-item value="__builtin__" data-i18n="opt_ui_lang_builtin">中文（内置）</mdui-menu-item>
           </mdui-menu>

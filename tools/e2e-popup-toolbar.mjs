@@ -410,7 +410,7 @@ try {
     // Unsupported tab (options.html has no content script): shortcuts keep Popup open and surface failure cleanly.
     await darkPop.evalPopup("document.querySelector('#btn-shot-translate').click()");
     await darkPop.waitPopup('#failure:not([hidden])');
-    assert.match(await darkPop.evalPopup("document.querySelector('#error-message').textContent"), /不支持|regular web page/);
+    assert.match(await darkPop.evalPopup("document.querySelector('#error-message').textContent"), /受限页面|不支持|restricted page/);
     await darkPop.evalPopup("document.querySelector('#btn-ocr-clipboard').click()");
     await darkPop.waitPopup('#failure:not([hidden])');
     assert.deepEqual(popupErrors, [], `Popup runtime exceptions: ${popupErrors.join('; ')}`);
