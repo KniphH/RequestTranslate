@@ -152,14 +152,14 @@ async function sendTabCommand(tab, payload) {
             ok: false,
             reason: 'unsupported-page',
             error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
-            detail: injectDetail
+            detail: injectDetail || detail || tabUrl || 'scripting.executeScript rejected'
           };
         }
         return {
           ok: false,
           reason: 'need-refresh',
           error: await tMsg('popup_page_refresh', '当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。'),
-          detail: injectDetail
+          detail: injectDetail || detail || tabUrl || 'scripting.executeScript failed'
         };
       }
     }
@@ -167,21 +167,31 @@ async function sendTabCommand(tab, payload) {
       ok: false,
       reason: 'need-refresh',
       error: await tMsg('popup_page_refresh', '当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。'),
-      detail
+      detail: detail || tabUrl || 'tabs.sendMessage failed'
     };
   }
 }
 
 async function dispatchClipboardOcr(tab, via = '') {
   if (!tab || typeof tab.id !== 'number') {
-    return { ok: false, reason: 'no-tab', error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。') };
+    return {
+      ok: false,
+      reason: 'no-tab',
+      error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。'),
+      detail: tab ? 'missing tab.id' : 'no active tab found'
+    };
   }
   return sendTabCommand(tab, via ? { type: 'rt-ocr-clipboard', via } : { type: 'rt-ocr-clipboard' });
 }
 
 async function dispatchShotTranslate(tab, { relayCaptureErrorToTab = false } = {}) {
   if (!tab || typeof tab.id !== 'number') {
-    return { ok: false, reason: 'no-tab', error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。') };
+    return {
+      ok: false,
+      reason: 'no-tab',
+      error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。'),
+      detail: tab ? 'missing tab.id' : 'no active tab found'
+    };
   }
   const tabUrl = tab.url || tab.pendingUrl || '';
   if (!relayCaptureErrorToTab && isRestrictedPageUrl(tabUrl)) {
@@ -189,7 +199,7 @@ async function dispatchShotTranslate(tab, { relayCaptureErrorToTab = false } = {
       ok: false,
       reason: 'unsupported-page',
       error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
-      detail: tabUrl
+      detail: tabUrl || 'restricted url'
     };
   }
   let dataUrl;
@@ -208,14 +218,14 @@ async function dispatchShotTranslate(tab, { relayCaptureErrorToTab = false } = {
         ok: false,
         reason: 'unsupported-page',
         error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
-        detail
+        detail: detail || tabUrl || 'captureVisibleTab restricted'
       };
     }
     return {
       ok: false,
       reason: 'capture-failed',
       error: await tMsg('popup_page_capture_failed', '无法截取当前标签页画面，请确认标签页可见且未被系统限制。'),
-      detail
+      detail: detail || tabUrl || 'captureVisibleTab failed'
     };
   }
   return sendTabCommand(tab, { type: 'rt-shot-translate', dataUrl });

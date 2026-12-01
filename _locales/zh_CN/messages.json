@@ -2772,5 +2772,9 @@
   "popup_tab_unavailable": {
     "message": "未找到当前活动标签页。",
     "description": "popup 快捷操作未找到活动标签页时的提示"
+  },
+  "popup_shortcut_no_response": {
+    "message": "扩展后台未响应快捷操作请求，请重试或重新加载扩展。",
+    "description": "popup 快捷操作未能从后台 service worker 收到有效回复时的提示"
   }
 }

@@ -650,7 +650,8 @@
     "popup_page_unsupported": "This is a browser internal or restricted page where capture and script injection are blocked. Try on a regular web page.",
     "popup_page_capture_failed": "Could not capture the active tab. Make sure the tab is visible and allowed.",
     "popup_page_refresh": "The content script is not ready on this page (for example right after an extension reload). Refresh the page and try again.",
-    "popup_tab_unavailable": "No active tab found."
+    "popup_tab_unavailable": "No active tab found.",
+    "popup_shortcut_no_response": "The extension background worker did not respond to the shortcut request. Try again or reload the extension."
   },
   "placeholders": {
     "panel_switched_to": {

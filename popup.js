@@ -363,30 +363,62 @@ $('#btn-retry').addEventListener('click', () => {
 $('#link-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
 let shortcutPending = false;
+async function queryPopupActiveTab() {
+  const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (current && typeof current.id === 'number') return current;
+  const [focused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  return focused && typeof focused.id === 'number' ? focused : null;
+}
+
 async function triggerPageShortcut(type, button) {
   if (shortcutPending) return;
   shortcutPending = true;
   if (button) button.disabled = true;
+  let tab = null;
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const res = await chrome.runtime.sendMessage({
+    tab = await queryPopupActiveTab();
+    const payload = {
       type,
       tabId: tab && typeof tab.id === 'number' ? tab.id : undefined,
       windowId: tab && typeof tab.windowId === 'number' ? tab.windowId : undefined
-    });
+    };
+    let res = await chrome.runtime.sendMessage(payload);
+    if (res == null) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      res = await chrome.runtime.sendMessage(payload);
+    }
     if (res && res.ok) {
       window.close();
       return;
     }
+    const fallbackError = uiText(
+      'popup_shortcut_no_response',
+      undefined,
+      '扩展后台未响应快捷操作请求，请重试或重新加载扩展。'
+    );
+    const diagParts = [];
+    if (res && res.detail) {
+      diagParts.push(String(res.detail));
+    } else {
+      diagParts.push(`type=${type}`);
+      if (tab && typeof tab.id === 'number') diagParts.push(`tabId=${tab.id}`);
+      diagParts.push(`res=${res === undefined ? 'undefined' : JSON.stringify(res)}`);
+    }
     showFailure(
-      (res && res.error) || uiText('popup_page_unsupported'),
-      (res && res.detail) || '',
+      (res && res.error) || fallbackError,
+      diagParts.join(' · '),
       () => triggerPageShortcut(type, button)
     );
   } catch (error) {
+    const fallbackError = uiText(
+      'popup_shortcut_no_response',
+      undefined,
+      '扩展后台未响应快捷操作请求，请重试或重新加载扩展。'
+    );
+    const detail = String((error && error.message) || error || '').trim();
     showFailure(
-      uiText('popup_page_unsupported'),
-      String((error && error.message) || error || ''),
+      fallbackError,
+      detail || `type=${type} · tabId=${tab && typeof tab.id === 'number' ? tab.id : 'none'}`,
       () => triggerPageShortcut(type, button)
     );
   } finally {

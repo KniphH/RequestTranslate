@@ -483,6 +483,53 @@ try {
     return Boolean(sr?.querySelector('.rt-panel.show') && sr.textContent.includes('剪切板里没有图片'));
   }, { timeout: 8000 });
 
+  // Undefined response fallback: must retry once, NOT claim restricted page, and always populate #diagnostic
+  const noRespDiag = await (async () => {
+    const before = new Set((await cdpGh.send('Target.getTargets', { filter: [{}] })).targetInfos.map(t => t.targetId));
+    await worker.evaluate(() => chrome.action.openPopup());
+    const { targetInfos } = await cdpGh.send('Target.getTargets', { filter: [{}] });
+    const t = targetInfos.find(i => !before.has(i.targetId) && i.type === 'page' && i.url.endsWith('popup.html'))
+      || targetInfos.find(i => i.type === 'page' && i.url.endsWith('popup.html'));
+    const { sessionId } = await cdpGh.send('Target.attachToTarget', { targetId: t.targetId, flatten: false });
+    const evalPop = async (expr) => {
+      const mid = Math.floor(Math.random() * 1e9);
+      const wait = new Promise((res) => {
+        const onMsg = ev => {
+          if (ev.sessionId !== sessionId) return;
+          const d = JSON.parse(ev.message);
+          if (d.id === mid) { cdpGh.off('Target.receivedMessageFromTarget', onMsg); res(d.result); }
+        };
+        cdpGh.on('Target.receivedMessageFromTarget', onMsg);
+      });
+      await cdpGh.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: mid, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true } }) });
+      return (await wait).result.value;
+    };
+    while (!(await evalPop("Boolean(document.querySelector('#btn-shot-translate'))"))) await new Promise(r => setTimeout(r, 25));
+    await evalPop(`(() => {
+      window.__sendCalls = 0;
+      chrome.runtime.sendMessage = async () => { window.__sendCalls += 1; return undefined; };
+    })()`);
+    await evalPop("document.querySelector('#btn-shot-translate').click()");
+    const dl = Date.now() + 3000;
+    while (Date.now() < dl) {
+      const visible = await evalPop("!document.querySelector('#failure').hidden");
+      if (visible) break;
+      await new Promise(r => setTimeout(r, 30));
+    }
+    return evalPop(`({
+      calls: window.__sendCalls,
+      failureHidden: document.querySelector('#failure').hidden,
+      errorMsg: document.querySelector('#error-message').textContent,
+      diagHidden: document.querySelector('#diagnostic').hidden,
+      diagText: document.querySelector('#diagnostic-text').textContent
+    })`);
+  })();
+  assert.equal(noRespDiag.calls, 2, 'Popup must retry sendMessage once when response is undefined');
+  assert.equal(noRespDiag.failureHidden, false);
+  assert.ok(!noRespDiag.errorMsg.includes('浏览器内部页或受限页面'), 'Undefined response must NOT blame restricted page: ' + noRespDiag.errorMsg);
+  assert.equal(noRespDiag.diagHidden, false, 'Diagnostic collapse must remain visible when sendMessage returns undefined');
+  assert.match(noRespDiag.diagText, /res=undefined/);
+
   assert.deepEqual(errors, [], `Unexpected page errors: ${errors.join('; ')}`);
   console.log('Hotfix E2E passed: Options tooltips, live zh<->en sync across 4 surfaces, pre-reload injection, GitHub real PNG clipboard OCR+translate, empty clipboard diagnostic.');
 } finally {
