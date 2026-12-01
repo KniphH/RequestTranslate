@@ -88,7 +88,13 @@ function isRestrictedPageUrl(url) {
   const s = String(url || '').trim();
   if (!s) return true;
   if (/^(chrome|edge|about|devtools|view-source|chrome-extension|moz-extension|safari-extension):/i.test(s)) return true;
-  if (/^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons|addons\.mozilla\.org)\b/i.test(s)) return true;
+  const lower = s.toLowerCase();
+  if (lower.startsWith('https://chromewebstore.google.com') ||
+      lower.startsWith('https://chrome.google.com/webstore') ||
+      lower.startsWith('https://microsoftedge.microsoft.com/addons') ||
+      lower.startsWith('https://addons.mozilla.org')) {
+    return true;
+  }
   return !/^(https?|file):/i.test(s);
 }
 
@@ -136,7 +142,7 @@ async function sendTabCommand(tab, payload) {
         return { ok: true };
       } catch (injectErr) {
         const injectDetail = String((injectErr && injectErr.message) || injectErr || '');
-        if (/Cannot access|extension manifest|chrome:\/\/|edge:\/\//i.test(injectDetail)) {
+        if (/Cannot access|extension manifest/i.test(injectDetail) || /^(chrome|edge):/i.test(tab.url || '')) {
           return {
             ok: false,
             reason: 'unsupported-page',
