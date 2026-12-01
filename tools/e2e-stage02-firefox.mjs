@@ -139,7 +139,9 @@ try {
           width:view.innerWidth, height:view.innerHeight, dpr:view.devicePixelRatio,
           scrollWidth:doc.documentElement.scrollWidth, empty:!doc.querySelector('#empty-input').hidden,
           tagName:doc.querySelector('#sel').tagName,
-          config:rect('#sel'), language:rect('#lang'), settings:rect('#link-options')
+          topBar:rect('#popup-top-bar'), tabs:rect('#popup-tabs'),
+          clip:rect('#btn-ocr-clipboard'), shot:rect('#btn-shot-translate'), settings:rect('#link-options'),
+          config:rect('#sel'), language:rect('#lang')
         });
       }
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -149,9 +151,12 @@ try {
   assert.equal(popup.width, 400);
   assert.equal(popup.scrollWidth, popup.width);
   assert.equal(popup.empty, true);
-  assert(popup.config.right < popup.language.x && popup.language.right < popup.settings.x);
-  assert(Math.abs((popup.config.y + popup.config.height / 2) - (popup.settings.y + popup.settings.height / 2)) <= 2);
-  assert.equal(popup.settings.width, 40);
+  assert(popup.tabs.right < popup.clip.x && popup.clip.right <= popup.shot.x + 0.5 && popup.shot.right <= popup.settings.x + 0.5);
+  assert(Math.abs((popup.clip.y + popup.clip.height / 2) - (popup.settings.y + popup.settings.height / 2)) <= 2);
+  assert(Math.abs((popup.shot.y + popup.shot.height / 2) - (popup.settings.y + popup.settings.height / 2)) <= 2);
+  assert.equal(Math.round(popup.settings.width), 40);
+  assert(popup.config.right < popup.language.x && popup.config.y === popup.language.y);
+  assert(popup.config.y > popup.topBar.y + popup.topBar.height);
   writeFileSync(resolve(evidence, 'toolbar-firefox-regression.json'), JSON.stringify({version: capabilities.browserVersion, ...popup}, null, 2) + '\n');
   console.log(`Firefox ${capabilities.browserVersion}: installed the XPI and verified keyboard segments, mobile variables and the native 400 CSS px toolbar popup.`);
 
