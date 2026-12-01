@@ -177,7 +177,7 @@ try {
       assert.notEqual(geometry.resultBg, 'rgba(0, 0, 0, 0)', `${state}: result card background transparent`);
       assert.notEqual(geometry.resultBg, geometry.bodyBg, `${state}: result card matches body background`);
     }
-    assert(r['#sel'].width > 210 && r['#lang'].width >= 105 && r['#sel'].right < r['#lang'].x, `${state}: selectors should expand after moving settings button`);
+    assert(r['#sel'].width >= 164 && r['#lang'].width >= 150 && (r['#sel'].width + r['#lang'].width) >= 330 && r['#sel'].right < r['#lang'].x, `${state}: selectors should expand cleanly and fit both labels`);
     assert.equal(r['#sel'].y, r['#lang'].y);
     for (const selector of ['#lang','#txt','#btn-go']) assert(r[selector].right < r['.popup'].right);
     if (state === 'success') assert(geometry.translationHeight <= 150 && geometry.translationScroll > geometry.translationHeight);
