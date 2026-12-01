@@ -86,7 +86,9 @@ const CONTENT_SCRIPT_FILES = [
 
 function isRestrictedPageUrl(url) {
   const s = String(url || '').trim();
-  if (!s) return true;
+  // When "tabs" permission is omitted or site access is "On click", Chromium hides Tab.url ("").
+  // Never pre-block missing URLs as restricted pages; let captureVisibleTab / scripting verify via activeTab.
+  if (!s) return false;
   if (/^(chrome|edge|about|devtools|view-source|chrome-extension|moz-extension|safari-extension):/i.test(s)) return true;
   const lower = s.toLowerCase();
   if (lower.startsWith('https://chromewebstore.google.com') ||
@@ -122,17 +124,18 @@ async function resolveTargetTab(msg) {
 }
 
 async function sendTabCommand(tab, payload) {
+  const tabUrl = tab.url || tab.pendingUrl || '';
   try {
     await chrome.tabs.sendMessage(tab.id, payload);
     return { ok: true };
   } catch (err) {
     const detail = String((err && err.message) || err || '');
-    if (isRestrictedPageUrl(tab.url)) {
+    if (isRestrictedPageUrl(tabUrl)) {
       return {
         ok: false,
         reason: 'unsupported-page',
         error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
-        detail
+        detail: detail || tabUrl
       };
     }
     if (isMissingReceiverError(err) && chrome.scripting && chrome.scripting.executeScript) {
@@ -142,7 +145,9 @@ async function sendTabCommand(tab, payload) {
         return { ok: true };
       } catch (injectErr) {
         const injectDetail = String((injectErr && injectErr.message) || injectErr || '');
-        if (/Cannot access|extension manifest/i.test(injectDetail) || /^(chrome|edge):/i.test(tab.url || '')) {
+        if (/Cannot access|extensions gallery|cannot be scripted/i.test(injectDetail) ||
+            injectDetail.includes('chrome://') || injectDetail.includes('edge://') ||
+            /^(chrome|edge|about|devtools):/i.test(tabUrl)) {
           return {
             ok: false,
             reason: 'unsupported-page',
@@ -178,23 +183,27 @@ async function dispatchShotTranslate(tab, { relayCaptureErrorToTab = false } = {
   if (!tab || typeof tab.id !== 'number') {
     return { ok: false, reason: 'no-tab', error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。') };
   }
-  if (!relayCaptureErrorToTab && isRestrictedPageUrl(tab.url)) {
+  const tabUrl = tab.url || tab.pendingUrl || '';
+  if (!relayCaptureErrorToTab && isRestrictedPageUrl(tabUrl)) {
     return {
       ok: false,
       reason: 'unsupported-page',
       error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
-      detail: tab.url || ''
+      detail: tabUrl
     };
   }
   let dataUrl;
   try {
-    dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+    dataUrl = typeof tab.windowId === 'number'
+      ? await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
+      : await chrome.tabs.captureVisibleTab({ format: 'png' });
   } catch (err) {
     const detail = String((err && err.message) || err || '');
     if (relayCaptureErrorToTab) {
       await chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', error: detail }).catch(() => {});
     }
-    if (isRestrictedPageUrl(tab.url) || /Cannot access|extension manifest/i.test(detail)) {
+    if (isRestrictedPageUrl(tabUrl) || /Cannot access|extension manifest/i.test(detail) ||
+        detail.includes('chrome://') || detail.includes('edge://')) {
       return {
         ok: false,
         reason: 'unsupported-page',

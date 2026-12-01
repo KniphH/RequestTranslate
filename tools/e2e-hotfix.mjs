@@ -355,30 +355,23 @@ try {
   }, { timeout: 8000 });
   assert.match(lastOcrSeen, /"img":"data:image\/png;base64,/);
 
-  // 3b. Real HTTPS website (GitHub) with PNG image in clipboard + empty clipboard!
+  // 3b. Real HTTPS website (https://github.com/ayyyyano) with omitted Tab.url (On-click / no "tabs" perm) + shot + clipboard PNG + empty clipboard!
   const gh = await browser.newPage();
   gh.on('pageerror', e => errors.push('gh: ' + e.message));
-  await gh.goto('https://github.com/explore', { waitUntil: 'domcontentloaded', timeout: 20000 });
+  await gh.goto('https://github.com/ayyyyano', { waitUntil: 'domcontentloaded', timeout: 20000 });
   await gh.waitForTimeout(800);
 
-  // Write real canvas-encoded PNG blob to system clipboard from focused web context
-  await web.bringToFront();
-  await web.evaluate(async () => {
-    const c = document.createElement('canvas');
-    c.width = 48;
-    c.height = 24;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#6750A4';
-    ctx.fillRect(0, 0, 48, 24);
-    const blob = await new Promise(resolveBlob => c.toBlob(resolveBlob, 'image/png'));
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  // Simulate Chromium omitting Tab.url (exact Edge "On click" / restricted-tab-url condition):
+  // both shot and clipboard shortcuts must still work via activeTab instead of pre-failing!
+  await worker.evaluate(() => {
+    const origGet = chrome.tabs.get.bind(chrome.tabs);
+    chrome.tabs.get = async (id) => {
+      const t = await origGet(id);
+      return { ...t, url: undefined, pendingUrl: undefined };
+    };
   });
-  await gh.bringToFront();
-  lastOcrSeen = '';
-
   const cdpGh = await browser.newCDPSession(gh);
-  // Reuse helper targeting gh page focus
-  await (async () => {
+  async function runGhPopup(btnSel) {
     await gh.bringToFront();
     const before = new Set((await cdpGh.send('Target.getTargets', { filter: [{}] })).targetInfos.map(t => t.targetId));
     await worker.evaluate(() => chrome.action.openPopup());
@@ -404,16 +397,47 @@ try {
       await cdpGh.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: mid, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true, userGesture: true } }) });
       return (await wait).result.value;
     };
-    while (!(await evalGhPop("Boolean(document.querySelector('#btn-ocr-clipboard'))"))) {
+    while (!(await evalGhPop(`Boolean(document.querySelector(${JSON.stringify(btnSel)}))`))) {
       await new Promise(r => setTimeout(r, 25));
     }
-    await evalGhPop("document.querySelector('#btn-ocr-clipboard').click()");
+    await evalGhPop(`document.querySelector(${JSON.stringify(btnSel)}).click()`);
     const dl = Date.now() + 5000;
     while (Date.now() < dl) {
-      if (!(await cdpGh.send('Target.getTargets', { filter: [{}] })).targetInfos.some(i => i.targetId === t.targetId)) break;
+      if (!(await cdpGh.send('Target.getTargets', { filter: [{}] })).targetInfos.some(i => i.targetId === t.targetId)) return true;
       await new Promise(r => setTimeout(r, 30));
     }
-  })();
+    return false;
+  }
+
+  lastOcrSeen = '';
+  assert.equal(await runGhPopup('#btn-shot-translate'), true, 'GitHub shot translate with omitted Tab.url must hand off and close popup');
+  await gh.locator('[data-rt-shot]').waitFor({ timeout: 5000 });
+  await gh.mouse.move(40, 30);
+  await gh.mouse.down();
+  await gh.mouse.move(260, 160, { steps: 5 });
+  await gh.mouse.up();
+  await gh.locator('[data-rt-shot]').waitFor({ state: 'detached' });
+  await gh.waitForFunction(() => {
+    const sr = document.getElementById('request-translate-host')?.shadowRoot;
+    return Boolean(sr?.querySelector('.rt-panel.show') && sr.textContent.includes('Real OCR Text From Image') && sr.textContent.includes('真实图像翻译结果'));
+  }, { timeout: 8000 });
+  assert.match(lastOcrSeen, /"img":"data:image\/png;base64,/);
+  await gh.evaluate(() => document.getElementById('request-translate-host')?.shadowRoot?.querySelector('[data-act="close"]')?.click());
+
+  // Write real canvas-encoded PNG blob to system clipboard from focused web context
+  await web.bringToFront();
+  await web.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 48;
+    c.height = 24;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#6750A4';
+    ctx.fillRect(0, 0, 48, 24);
+    const blob = await new Promise(resolveBlob => c.toBlob(resolveBlob, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  });
+  lastOcrSeen = '';
+  assert.equal(await runGhPopup('#btn-ocr-clipboard'), true, 'GitHub clipboard OCR with omitted Tab.url must hand off and close popup');
 
   await gh.waitForFunction(() => {
     const sr = document.getElementById('request-translate-host')?.shadowRoot;
