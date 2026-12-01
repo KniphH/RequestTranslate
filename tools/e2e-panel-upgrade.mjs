@@ -323,11 +323,37 @@ try {
   assert.ok(cfgMenuCheck.inViewport);
   await web.keyboard.press('Escape');
 
-  // Hide & restore [data-act="src"]
+  // Hide & restore [data-act="src"] (must genuinely hide image DOM box, not just toggle class)
   await web.locator('#request-translate-host').locator('[data-act="src"]').click();
-  assert.equal(await web.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-src').classList.contains('hidden')), true);
+  const hiddenSrc = await web.evaluate(() => {
+    const sr = document.getElementById('request-translate-host').shadowRoot;
+    const src = sr.querySelector('.rt-src');
+    const img = sr.querySelector('.rt-srcimg');
+    return {
+      hasClass: src.classList.contains('hidden'),
+      display: getComputedStyle(src).display,
+      srcH: src.getBoundingClientRect().height,
+      imgH: img ? img.getBoundingClientRect().height : -1
+    };
+  });
+  assert.equal(hiddenSrc.hasClass, true);
+  assert.equal(hiddenSrc.display, 'none', `hidden image .rt-src should have display:none, got ${hiddenSrc.display}`);
+  assert.equal(hiddenSrc.srcH, 0, 'hidden image .rt-src should collapse to 0px height');
+  assert.equal(hiddenSrc.imgH, 0, 'hidden image .rt-srcimg should collapse to 0px height');
   await web.locator('#request-translate-host').locator('[data-act="src"]').click();
-  assert.equal(await web.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-src').classList.contains('hidden')), false);
+  const shownSrc = await web.evaluate(() => {
+    const sr = document.getElementById('request-translate-host').shadowRoot;
+    const src = sr.querySelector('.rt-src');
+    const img = sr.querySelector('.rt-srcimg');
+    return {
+      hasClass: src.classList.contains('hidden'),
+      display: getComputedStyle(src).display,
+      imgH: img ? img.getBoundingClientRect().height : 0
+    };
+  });
+  assert.equal(shownSrc.hasClass, false);
+  assert.equal(shownSrc.display, 'flex');
+  assert.ok(shownSrc.imgH >= 150, `restored image height too small: ${shownSrc.imgH}`);
 
   // 2. Small (96x48) not upscaled, Ultra-tall (160x960) & Ultra-wide (1200x160) contained
   for (const [label, cw, ch] of [['small', 96, 48], ['tall', 160, 960], ['wide', 1200, 160]]) {
