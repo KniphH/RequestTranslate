@@ -6,6 +6,7 @@ import { loadState, saveState, buildVars, getConfig } from './lib/store.js';
 import { orderedLangCodes, langDisplayName } from './lib/template.js';
 import { maskRequest, runRequest } from './lib/engine.js';
 import { requestFields } from './lib/request-fields.js';
+import { enrichEnPack } from './lib/i18n-msg.js';
 
 import { fillUiIcons } from './lib/ui-icons.js';
 import { setSelectItems, keepSingleValue, syncTooltips, showSnackbar, setCollapseOpen, bindCollapseA11y, bindAdaptiveSelectMenus } from './lib/mdui-helpers.js';
@@ -38,7 +39,7 @@ let packStrings = null;
 async function loadPopupPack() {
   try {
     const got = await chrome.storage.local.get('rt_i18n');
-    const p = got && got.rt_i18n;
+    const p = enrichEnPack(got && got.rt_i18n);
     packStrings = p && p.strings ? p.strings : null;
     document.documentElement.lang = packStrings && p.lang ? p.lang : 'zh-CN';
   } catch {
@@ -303,7 +304,7 @@ langSel.addEventListener('change', () => {
 chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area !== 'local') return;
   if (changes.rt_i18n) {
-    const p = changes.rt_i18n.newValue;
+    const p = enrichEnPack(changes.rt_i18n.newValue);
     packStrings = p && p.strings ? p.strings : null;
     document.documentElement.lang = packStrings && p.lang ? p.lang : 'zh-CN';
     applyPopupI18n();

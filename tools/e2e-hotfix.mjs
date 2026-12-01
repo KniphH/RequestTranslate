@@ -813,6 +813,30 @@ try {
   assert.equal(popEnChrome.goText, 'Translate');
   assert.equal(popEnChrome.srcHeading, 'Source text');
   assert.ok(!/[\u4e00-\u9fff]/.test(popEnChrome.bodyText), 'English Popup body still contains Chinese text: ' + popEnChrome.bodyText);
+
+  // Even when rt_i18n was downloaded from origin/main (missing the 9 new MDUI/Popup keys), English mode must still localize them!
+  await opt3.evaluate(async () => {
+    const { rt_i18n } = await chrome.storage.local.get('rt_i18n');
+    const slim = { ...rt_i18n, strings: { ...rt_i18n.strings } };
+    for (const k of [
+      'opt_ui_rename', 'popup_tab_text', 'popup_clipboard_image', 'popup_region_translate',
+      'popup_page_unsupported', 'popup_page_capture_failed', 'popup_page_refresh',
+      'popup_tab_unavailable', 'popup_shortcut_no_response'
+    ]) {
+      delete slim.strings[k];
+    }
+    await chrome.storage.local.set({ rt_i18n: slim });
+  });
+  await pop3.waitForTimeout(80);
+  const popPreMergeCompat = await pop3.evaluate(() => ({
+    tabText: document.querySelector('#tab-text [data-i18n="popup_tab_text"]')?.textContent?.trim(),
+    clipTip: document.querySelector('#btn-ocr-clipboard')?.closest('mdui-tooltip')?.getAttribute('content'),
+    shotTip: document.querySelector('#btn-shot-translate')?.closest('mdui-tooltip')?.getAttribute('content')
+  }));
+  assert.equal(popPreMergeCompat.tabText, 'Text translation');
+  assert.equal(popPreMergeCompat.clipTip, 'Translate clipboard image');
+  assert.equal(popPreMergeCompat.shotTip, 'Region translation');
+
   await pop3.close();
   await opt3.close();
 
