@@ -121,23 +121,66 @@ function showFailure(message, details = '', onRetry = run) {
   showResult('failure');
 }
 
+function formatDiagBytes(b) {
+  if (!b || b < 0) return '0 B';
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+function appendTechText(el, val) {
+  const s = String(val ?? '');
+  const re = /([/_:\-\]?&=]+|\.(?=[A-Za-z_$[\]]))/g;
+  let last = 0, m;
+  while ((m = re.exec(s))) {
+    const end = m.index + m[0].length;
+    if (end > last) el.append(s.slice(last, end));
+    if (end < s.length) el.append(document.createElement('wbr'));
+    last = end;
+  }
+  if (last < s.length) el.append(s.slice(last));
+}
+
 function showRequestDetails(result, vars) {
   lastDiagRender = result ? { result, vars } : null;
   const details = $('#success-diagnostic');
   const wasOpen = details.value === 'open';
-  const fields = [
-    [uiText('popup_http_status'), result.status],
-    [uiText('popup_request_time'), Number.isFinite(result.ms) ? (result.ms / 1000).toFixed(1) + ' s' : ''],
-    [uiText('popup_response_path'), result.usedPath],
-    [uiText('popup_reasoning'), result.reasoningChars],
-    ...((result.warnings || []).map(warning => [uiText('popup_request_warning'), warning?.code
-      ? uiText(warning.code, warning.params, warning.text || '') + (warning.shape || '') : warning?.text || warning]))
-  ].flatMap(([label, value]) => {
+  const secs = (v) => (typeof v === 'number' ? (v / 1000).toFixed(2) + ' s' : '—');
+  const rows = [];
+  if (result.status) rows.push(['HTTP', String(result.status)]);
+  rows.push([uiText('diag_first', null, '首字'), secs(result.firstDeltaMs)]);
+  rows.push([uiText('diag_total', null, '总耗时'), secs(result.ms)]);
+  if (result.mode) rows.push([uiText('diag_mode', null, '响应格式'), String(result.mode).toUpperCase()]);
+  if (typeof result.chunks === 'number') rows.push([uiText('diag_chunks', null, '分片'), String(result.chunks)]);
+  if (result.bytes) rows.push([uiText('diag_bytes', null, '响应大小'), formatDiagBytes(result.bytes)]);
+  if (result.usedPath) rows.push([uiText('diag_path', null, '命中路径'), result.usedPath]);
+  if (result.model) rows.push([uiText('diag_model', null, '模型'), result.model]);
+  if (result.reasoningChars) {
+    rows.push([
+      uiText('diag_think', null, '模型思考'),
+      result.reasoningChars + uiText('diag_think_on', null, ' 字 —— 思考没关掉，翻译场景把 reasoning_effort 设成 "none" 会快很多'),
+      'warn'
+    ]);
+  } else {
+    rows.push([uiText('diag_think', null, '模型思考'), uiText('diag_think_off', null, '无（直接作答）')]);
+  }
+  if (result.missingVars && result.missingVars.length) {
+    rows.push([uiText('diag_missing', null, '缺失变量'), result.missingVars.join('、'), 'err']);
+  }
+  for (const warning of (result.warnings || [])) {
+    rows.push([
+      uiText('diag_warn', null, '提示'),
+      warning?.code ? uiText(warning.code, warning.params, warning.text || '') + (warning.shape || '') : warning?.text || warning,
+      'warn'
+    ]);
+  }
+  const fields = rows.flatMap(([label, value, tone]) => {
     if (!value) return [];
     const term = document.createElement('dt');
     const data = document.createElement('dd');
+    if (tone) data.className = tone;
     term.textContent = label;
-    data.textContent = maskRequest({body: String(value)}, vars).body;
+    appendTechText(data, maskRequest({body: String(value)}, vars).body);
     return [term, data];
   });
   $('#request-details').replaceChildren(...fields);
