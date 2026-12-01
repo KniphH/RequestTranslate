@@ -734,9 +734,12 @@ try {
         clientW: lbl?.clientWidth || 0
       };
     });
-    // Close via Escape
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await new Promise((r) => setTimeout(r, 150));
+    // Close via Escape and wait for close transition to settle cleanly
+    await new Promise((resolve) => {
+      dropdown.addEventListener('closed', resolve, { once: true });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      setTimeout(resolve, 400);
+    });
 
     return {
       vw: window.innerWidth,
@@ -772,18 +775,24 @@ try {
   // Verify a long language label (> remaining right space) flips placement to bottom-end and expands leftward without clipping
   const leftExpandAudit = await pop3.evaluate(async () => {
     const lang = document.querySelector('#lang');
+    const dropdown = lang.shadowRoot.querySelector('mdui-dropdown');
+    const menu = lang.shadowRoot.querySelector('[part="menu"]');
     const longItem = document.createElement('mdui-menu-item');
     longItem.value = 'CUSTOM_LONG';
     longItem.textContent = 'Portuguese (Brazilian Regional Variant)';
     lang.appendChild(longItem);
     await new Promise((r) => setTimeout(r, 50));
-    lang.shadowRoot.querySelector('mdui-text-field').click();
-    await new Promise((r) => setTimeout(r, 320));
-    const dropdown = lang.shadowRoot.querySelector('mdui-dropdown');
-    const menu = lang.shadowRoot.querySelector('[part="menu"]');
+    await new Promise((resolve) => {
+      dropdown.addEventListener('opened', resolve, { once: true });
+      lang.shadowRoot.querySelector('mdui-text-field').click();
+      setTimeout(resolve, 600);
+    });
     const rect = menu.getBoundingClientRect().toJSON();
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await new Promise((r) => setTimeout(r, 150));
+    await new Promise((resolve) => {
+      dropdown.addEventListener('closed', resolve, { once: true });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      setTimeout(resolve, 400);
+    });
     return {
       placement: dropdown.placement,
       menuRect: rect,
