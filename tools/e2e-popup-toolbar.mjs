@@ -457,6 +457,7 @@ try {
     }, {timeout: 8000});
 
     // 2. Clipboard image translate handoff: popup closes and webpage floating panel handles clipboard workflow.
+    await webPage.bringToFront();
     const clipPop = await openFreshPopup();
     await clipPop.evalPopup("document.querySelector('#btn-ocr-clipboard').click()");
     await waitTargetClosed(clipPop.targetId);
@@ -469,6 +470,7 @@ try {
     assert.deepEqual(webErrors, [], `Webpage runtime exceptions: ${webErrors.join('; ')}`);
 
     // 3. Settings shortcut from top app bar opens Options tab cleanly.
+    await webPage.bringToFront();
     const optPop = await openFreshPopup();
     await optPop.evalPopup("document.querySelector('#link-options').click()");
     await page.waitForFunction(() => document.visibilityState === 'visible', {timeout: 5000});
