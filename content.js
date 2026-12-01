@@ -338,6 +338,26 @@
     return Math.min(1600, Math.max(280, Number(prefs.panelWidth) || 460));
   }
 
+  /** 面板 / 按钮与视口边缘的最小间距（物理像素，网页缩放后观感不变） */
+  const EDGE = 12;
+
+  /** 获取当前可用视口宽高（CSS 像素，常规缩放下剔除横向滚动条占用）。 */
+  function viewportSize() {
+    const vv = window.visualViewport;
+    const useVv = vv && Math.abs((vv.scale || 1) - 1) < 0.01;
+    const rawW = useVv ? Math.min(window.innerWidth || vv.width, vv.width || window.innerWidth) : window.innerWidth;
+    const rawH = useVv ? Math.min(window.innerHeight || vv.height, vv.height || window.innerHeight) : window.innerHeight;
+    return {
+      width: Math.max(120, Number(rawW) || 120),
+      height: Math.max(120, Number(rawH) || 120)
+    };
+  }
+
+  /** 按当前浏览器视口实际高度与页面缩放比，换算面板自身允许的最大布局高度（保留上下 EDGE 留白）。 */
+  function maxPanelViewportHeight() {
+    return Math.max(80, Math.floor(viewportSize().height * zoom - 2 * EDGE));
+  }
+
   /** 自适应时正文区的上限（vh，0 = 不限）。认不出的值退回 46 —— 和改动前那条 CSS 一样 */
   function panelMaxHeight() {
     const v = Number(prefs.panelMaxHeight);
@@ -347,12 +367,14 @@
   function applyPanelSize() {
     panel.style.width = panelWidth() + 'px';
 
+    const vpMax = maxPanelViewportHeight();
     const h = Number(prefs.panelHeight) || 0;
     if (h > 0) {
-      panel.style.maxHeight = Math.min(2400, Math.max(200, h)) + 'px';
+      const wanted = Math.min(2400, Math.max(200, h));
+      panel.style.maxHeight = Math.min(wanted, vpMax) + 'px';
       panel.classList.add('fixed-h');
     } else {
-      panel.style.maxHeight = '';
+      panel.style.maxHeight = vpMax + 'px';
       panel.classList.remove('fixed-h');
     }
 
@@ -467,6 +489,7 @@
        CSS 坐标一动不动（`window.innerWidth` 1170 → 780，而同一个字的 x 还是 104）。
        也**不重新去读选区** —— 鼠标划词时读出来的是鼠标位置，缩放一下面板就跳到鼠标那儿了。 */
     if (panel.classList.contains('show')) placePanel(lastAnchor);
+    else applyPanelSize();
     if (trigger.classList.contains('show')) updateTrigger();
   }
 
@@ -488,9 +511,6 @@
 
   /* ---- 位置 ---- */
 
-  /** 面板 / 按钮与视口边缘的最小间距（物理像素，网页缩放后观感不变） */
-  const EDGE = 12;
-
   /** 按钮贴鼠标时离指针的偏移（物理像素）。必须拉开一点：压着指针的话按钮一出现就
       命中 :hover，于是「鼠标停在按钮上不消失」永远为真，那个计时器再也没机会到点。 */
   const MOUSE_GAP = 14;
@@ -504,12 +524,13 @@
    * 面板比视口还大时没得选，只能贴左上角。
    */
   function clampPanel(x, y) {
+    const vp = viewportSize();
     const k = 1 / zoom;
     const edge = EDGE * k;
     const wVis = panel.offsetWidth * k;
     const hVis = panel.offsetHeight * k;
-    const maxX = window.innerWidth - wVis - edge;
-    const maxY = window.innerHeight - hVis - edge;
+    const maxX = vp.width - wVis - edge;
+    const maxY = vp.height - hVis - edge;
 
     return {
       x: maxX <= edge ? edge : Math.min(Math.max(x, edge), maxX),
@@ -525,14 +546,17 @@
 
     /* 钉住时**一律不重定位**：用户已经把面板放在想放的地方了。
        注意这里只拦 placePanel（位置计算），**不拦 keepPanelInView** ——
-       面板变高/变矮时仍要被拉回视口，否则会卡在屏幕外。 */
-    if (panelPinned) return;
+       面板变高/变矮或视口缩小时仍要被拉回视口，否则会卡在屏幕外。 */
+    if (panelPinned) {
+      keepPanelInView();
+      return;
+    }
     const k = 1 / zoom;
     const w = panelWidth();
     const rw = w * k;          // 反向缩放后面板在页面 CSS 像素里占多宽
     const gap = 14 * k;        // 物理上恒为 14px
     const edge = EDGE * k;
-    const vw = window.innerWidth;
+    const vw = viewportSize().width;
 
     // LTR 贴选区右下、放不下翻左侧；RTL 反过来（从右往左读，贴左下再翻右侧）。
     let x = anchor ? (panelDirection === 'rtl' ? anchor.left - rw - gap : anchor.right + gap) : vw - rw - edge;
@@ -573,6 +597,15 @@
   const panelResizeObs = new ResizeObserver(() => {
     keepPanelInView();
   });
+
+  function syncPanelViewport() {
+    applyPanelSize();
+    keepPanelInView();
+  }
+  window.addEventListener('resize', syncPanelViewport);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncPanelViewport);
+  }
 
   /* ---- 面板开关 ---- */
 

@@ -8,10 +8,11 @@ import { maskRequest, runRequest } from './lib/engine.js';
 import { requestFields } from './lib/request-fields.js';
 
 import { fillUiIcons } from './lib/ui-icons.js';
-import { setSelectItems, keepSingleValue, syncTooltips, showSnackbar, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
+import { setSelectItems, keepSingleValue, syncTooltips, showSnackbar, setCollapseOpen, bindCollapseA11y, bindAdaptiveSelectMenus } from './lib/mdui-helpers.js';
 
 fillUiIcons();
 bindCollapseA11y();
+bindAdaptiveSelectMenus(document);
 // Keep Escape inside an open <mdui-select> from dismissing the native toolbar popup window.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;

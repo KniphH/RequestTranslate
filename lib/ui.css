@@ -115,15 +115,21 @@ mdui-text-field [slot=clear-button] svg.icon, mdui-text-field [slot=toggle-passw
 
 /* Native M3 Outlined Select */
 mdui-select {
-  display: block; width: 100%; min-width: 0; font-family: var(--body);
+  display: block; width: 100%; min-width: 0; font-family: var(--body); cursor: pointer;
   --mdui-typescale-body-large-size: 0.875rem;
   --mdui-typescale-body-large-line-height: 1rem;
 }
-:where(mdui-select)::part(text-field__container) { height: 48px; min-height: 48px; }
+:where(mdui-select)::part(text-field) { cursor: pointer; }
+:where(mdui-select)::part(text-field__container) { height: 48px; min-height: 48px; cursor: pointer; }
 mdui-select::part(text-field__input) {
   padding-block: 11px; font-size: 14px; line-height: 22px; font-family: var(--body);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  caret-color: transparent; cursor: pointer; user-select: none;
 }
+mdui-select[disabled],
+mdui-select[disabled]::part(text-field),
+mdui-select[disabled]::part(text-field__container),
+mdui-select[disabled]::part(text-field__input) { cursor: default; }
 mdui-select [slot=end-icon] { display: inline-flex; align-items: center; color: var(--muted); }
 mdui-select [slot=end-icon] svg.icon { width: 16px; height: 16px; }
 mdui-select::part(menu) {

@@ -38,6 +38,12 @@ const server = createServer((req, res) => {
     });
     return;
   }
+  if (req.url?.startsWith('/translate-long')) {
+    const lines = Array.from({ length: 40 }, (_, i) => `第 ${i + 1} 行长译文内容，用于验证悬浮窗在浏览器视口内的最大高度约束与内部滚动行为。`).join('\n');
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ translation: lines }));
+    return;
+  }
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ translation: '真实图像翻译结果' }));
 });
@@ -529,6 +535,286 @@ try {
   assert.ok(!noRespDiag.errorMsg.includes('浏览器内部页或受限页面'), 'Undefined response must NOT blame restricted page: ' + noRespDiag.errorMsg);
   assert.equal(noRespDiag.diagHidden, false, 'Diagnostic collapse must remain visible when sendMessage returns undefined');
   assert.match(noRespDiag.diagText, /res=undefined/);
+
+  // Floating panel maxHeight must dynamically track actual browser viewport (normal, long + diag, no-max-h, fixed-h, resize)
+  const opt3 = await browser.newPage();
+  opt3.on('pageerror', e => errors.push('opt3: ' + e.message));
+  await opt3.goto(baseUrl + 'options.html');
+  await opt3.locator('#cfg-list .cfg-item').first().waitFor();
+
+  const vpPage = await browser.newPage();
+  vpPage.on('pageerror', e => errors.push('vpPage: ' + e.message));
+  await opt3.evaluate(async (p) => {
+    const { loadState, saveState } = await import(chrome.runtime.getURL('lib/store.js'));
+    const st = await loadState();
+    st.configs = [{
+      id: 'hotfix-cfg',
+      name: 'Hotfix Long',
+      request: `GET http://127.0.0.1:${p}/translate-long`,
+      path: 'translation',
+      responseMode: 'json'
+    }];
+    st.settings.panelMaxHeight = 0; // unlimited result maxHeight + expanded diag must still never overflow viewport!
+    st.settings.panelHeight = 0;
+    st.settings.showOriginal = true;
+    await saveState(st);
+  }, port);
+  const vpCdp = await vpPage.context().newCDPSession(vpPage);
+  await vpPage.goto(`http://127.0.0.1:${port}/page`);
+  await vpPage.bringToFront();
+  await vpPage.locator('#sel-target').waitFor();
+  await vpCdp.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 640, deviceScaleFactor: 1, mobile: false });
+  await vpPage.waitForTimeout(150);
+
+  // Select text via mouse drag to trigger translation + long output + expanded .rt-diag
+  await vpPage.evaluate(() => {
+    const p = document.getElementById('sel-target');
+    const r = document.createRange();
+    r.selectNodeContents(p);
+    const s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  });
+  await vpPage.mouse.up();
+  await vpPage.waitForFunction(() => Boolean(document.getElementById('request-translate-host')?.shadowRoot?.querySelector('.rt-trigger.show')), { timeout: 5000 });
+  await vpPage.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-trigger').click());
+  await vpPage.waitForFunction(() => {
+    const sr = document.getElementById('request-translate-host')?.shadowRoot;
+    const more = sr?.querySelector('.rt-more');
+    return Boolean(sr?.querySelector('.rt-panel.show') && sr.textContent.includes('第 40 行') && more && !more.disabled);
+  }, { timeout: 8000 });
+  await vpPage.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-more').click());
+  await vpPage.waitForTimeout(120);
+
+  const measurePanel = () => vpPage.evaluate(() => {
+    const sr = document.getElementById('request-translate-host').shadowRoot;
+    const p = sr.querySelector('.rt-panel');
+    const head = sr.querySelector('.rt-head');
+    const foot = sr.querySelector('.rt-foot');
+    const out = sr.querySelector('.rt-out');
+    const diag = sr.querySelector('.rt-diag');
+    const pr = p.getBoundingClientRect();
+    return {
+      vh: window.innerHeight,
+      maxHeight: p.style.maxHeight,
+      panelTop: Math.round(pr.top),
+      panelBottom: Math.round(pr.bottom),
+      panelHeight: Math.round(pr.height),
+      headH: Math.round(head.getBoundingClientRect().height),
+      footH: Math.round(foot.getBoundingClientRect().height),
+      outClientH: out.clientHeight,
+      outScrollH: out.scrollHeight,
+      outMaxH: getComputedStyle(out).maxHeight,
+      diagHidden: diag.hidden,
+      diagBottom: Math.round(diag.getBoundingClientRect().bottom)
+    };
+  });
+
+  const m640 = await measurePanel();
+  assert.equal(m640.outMaxH, 'none', 'panelMaxHeight=0 must still keep .rt-out max-height none');
+  assert.ok(m640.panelTop >= 11, `panelTop (${m640.panelTop}) must respect EDGE at 640px height`);
+  assert.ok(m640.panelBottom <= m640.vh - 11, `panelBottom (${m640.panelBottom}) overflowed viewport (${m640.vh}): ${JSON.stringify(m640)}`);
+  assert.ok(m640.diagHidden === false && m640.diagBottom <= m640.panelBottom + 1, 'Expanded .rt-diag must fit inside panel bounds');
+  assert.ok(m640.headH >= 32 && m640.footH >= 30, 'Header and footer must not be squished');
+  assert.ok(m640.outScrollH > m640.outClientH, 'Overflowing translation must scroll inside .rt-out');
+
+  // Shrink viewport height dynamically while panel is open -> panel maxHeight & position adapt immediately!
+  await vpCdp.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 420, deviceScaleFactor: 1, mobile: false });
+  await vpPage.waitForTimeout(150);
+  const m420 = await measurePanel();
+  assert.ok(m420.panelTop >= 11 && m420.panelBottom <= 420 - 11, `At 420px height panel must re-clamp: ${JSON.stringify(m420)}`);
+  assert.ok(m420.panelHeight < m640.panelHeight - 100, `Panel height must shrink dynamically (${m640.panelHeight} -> ${m420.panelHeight})`);
+
+  // Switch to fixed-h = 700 on a 420px tall window -> fixed-h must cap to viewport, then expand to 700 when window grows to 900px!
+  await opt3.evaluate(async () => {
+    const { loadState, saveState } = await import(chrome.runtime.getURL('lib/store.js'));
+    const st = await loadState();
+    st.settings.panelHeight = 700;
+    await saveState(st);
+  });
+  await vpPage.waitForTimeout(200);
+  const mFixed420 = await measurePanel();
+  assert.ok(mFixed420.panelBottom <= 420 - 11, `fixed-h=700 on 420px viewport must stay inside viewport: ${JSON.stringify(mFixed420)}`);
+  await vpCdp.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false });
+  await vpPage.waitForTimeout(150);
+  const mFixed900 = await measurePanel();
+  assert.ok(mFixed900.panelHeight >= 680 && mFixed900.panelHeight <= 702 && mFixed900.panelBottom <= 900 - 11,
+    `fixed-h=700 must restore on 900px viewport: ${JSON.stringify(mFixed900)}`);
+  await vpCdp.send('Emulation.clearDeviceMetricsOverride');
+  await vpPage.close();
+
+  // Select caret/cursor/keyboard semantics (Options + Popup) & English Popup label/menu leftward expansion
+  await opt3.bringToFront();
+  const optSelectAudit = await opt3.evaluate(() => {
+    const selects = [...document.querySelectorAll('mdui-select')];
+    const items = selects.map((s) => {
+      const tf = s.shadowRoot?.querySelector('mdui-text-field');
+      const input = tf?.shadowRoot?.querySelector('input');
+      const cs = input ? getComputedStyle(input) : null;
+      return {
+        id: s.id || s.className || s.dataset.requestField || 'select',
+        caretColor: cs?.caretColor,
+        cursor: cs?.cursor,
+        userSelect: cs?.userSelect,
+        disabled: s.disabled
+      };
+    });
+    const textField = document.querySelector('mdui-text-field:not([readonly])');
+    const tfInput = textField?.shadowRoot?.querySelector('input, textarea');
+    const tfCs = tfInput ? getComputedStyle(tfInput) : null;
+    return {
+      selectCount: items.length,
+      items,
+      tfCaret: tfCs?.caretColor,
+      tfCursor: tfCs?.cursor
+    };
+  });
+  assert.ok(optSelectAudit.selectCount >= 3, 'Options page must have MDUI selects');
+  for (const item of optSelectAudit.items) {
+    assert.equal(item.caretColor, 'rgba(0, 0, 0, 0)', `Options select (${item.id}) caretColor must be transparent`);
+    if (!item.disabled) assert.equal(item.cursor, 'pointer', `Options select (${item.id}) cursor must be pointer`);
+  }
+  assert.notEqual(optSelectAudit.tfCaret, 'rgba(0, 0, 0, 0)', 'Options editable text field must preserve caret');
+
+  // Switch i18n pack to English via real Options UI control (updates both rt_i18n and targetNames)
+  await opt3.evaluate((p) => {
+    window.RTI18n.setBaseUrl(`http://127.0.0.1:${p}/`);
+  }, port);
+  await opt3.locator('#ui-lang-toggle').click();
+  await opt3.locator('#s-ui-lang mdui-menu-item[value="en"]').waitFor({ timeout: 5000 });
+  await opt3.locator('#s-ui-lang mdui-menu-item[value="en"]').click();
+  await opt3.waitForFunction(() => document.getElementById('tab-configs')?.textContent?.includes('Config'), { timeout: 5000 });
+
+  const pop3 = await browser.newPage();
+  pop3.on('pageerror', e => errors.push('pop3: ' + e.message));
+  await pop3.setViewportSize({ width: 400, height: 600 });
+  await pop3.goto(baseUrl + 'popup.html');
+  await pop3.waitForFunction(() => document.querySelector('#lang')?.getAttribute('label') === 'Target language' && document.querySelector('#lang')?.textContent?.includes('Simplified Chinese'), { timeout: 5000 });
+  await pop3.waitForTimeout(100);
+
+  const popSelectAudit = await pop3.evaluate(async () => {
+    const sel = document.querySelector('#sel');
+    const lang = document.querySelector('#lang');
+    const txt = document.querySelector('#txt');
+    const inspectSelect = (s) => {
+      const tf = s.shadowRoot?.querySelector('mdui-text-field');
+      const input = tf?.shadowRoot?.querySelector('input');
+      const label = tf?.shadowRoot?.querySelector('.label');
+      const cs = input ? getComputedStyle(input) : null;
+      return {
+        labelText: label?.textContent?.trim(),
+        labelRectW: Math.round(label?.getBoundingClientRect().width || 0),
+        labelScrollW: label?.scrollWidth || 0,
+        labelClientW: label?.clientWidth || 0,
+        caretColor: cs?.caretColor,
+        cursor: cs?.cursor,
+        userSelect: cs?.userSelect,
+        rect: s.getBoundingClientRect().toJSON()
+      };
+    };
+    const txtArea = txt.shadowRoot?.querySelector('textarea');
+    const txtCs = getComputedStyle(txtArea);
+
+    // Keyboard navigation & focus retention check on #lang
+    lang.focus();
+    await new Promise((r) => setTimeout(r, 40));
+    const focusedTag = document.activeElement?.id;
+
+    // Open #lang menu via click and measure menu bounds & option truncation
+    lang.shadowRoot.querySelector('mdui-text-field').click();
+    await new Promise((r) => setTimeout(r, 320));
+    const dropdown = lang.shadowRoot.querySelector('mdui-dropdown');
+    const menu = lang.shadowRoot.querySelector('[part="menu"]');
+    const menuRect = menu.getBoundingClientRect().toJSON();
+    const itemAudit = [...lang.querySelectorAll('mdui-menu-item')].map((mi) => {
+      const lbl = mi.shadowRoot?.querySelector('.label');
+      return {
+        text: mi.textContent.trim(),
+        scrollW: lbl?.scrollWidth || 0,
+        clientW: lbl?.clientWidth || 0
+      };
+    });
+    // Close via Escape
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 150));
+
+    return {
+      vw: window.innerWidth,
+      sel: inspectSelect(sel),
+      lang: inspectSelect(lang),
+      txtCaret: txtCs.caretColor,
+      txtCursor: txtCs.cursor,
+      focusedTag,
+      dropdownOpen: dropdown.open,
+      dropdownPlacement: dropdown.placement,
+      menuRect,
+      itemAudit
+    };
+  });
+
+  assert.equal(popSelectAudit.sel.caretColor, 'rgba(0, 0, 0, 0)', 'Popup #sel caret must be transparent');
+  assert.equal(popSelectAudit.sel.cursor, 'pointer', 'Popup #sel cursor must be pointer');
+  assert.equal(popSelectAudit.lang.caretColor, 'rgba(0, 0, 0, 0)', 'Popup #lang caret must be transparent');
+  assert.equal(popSelectAudit.lang.cursor, 'pointer', 'Popup #lang cursor must be pointer');
+  assert.notEqual(popSelectAudit.txtCaret, 'rgba(0, 0, 0, 0)', 'Popup #txt textarea must keep normal caret');
+  assert.equal(popSelectAudit.focusedTag, 'lang', 'Popup #lang must stay focusable for keyboard navigation');
+  assert.equal(popSelectAudit.sel.labelText, 'Translation config');
+  assert.ok(popSelectAudit.sel.labelScrollW <= popSelectAudit.sel.labelClientW + 1, `Config label truncated: ${JSON.stringify(popSelectAudit.sel)}`);
+  assert.equal(popSelectAudit.lang.labelText, 'Target language');
+  assert.ok(popSelectAudit.lang.labelScrollW <= popSelectAudit.lang.labelClientW + 1, `Target language label truncated: ${JSON.stringify(popSelectAudit.lang)}`);
+  assert.ok(popSelectAudit.menuRect.width > popSelectAudit.lang.rect.width, `Language menu width (${popSelectAudit.menuRect.width}) should expand past narrow trigger (${popSelectAudit.lang.rect.width})`);
+  assert.ok(popSelectAudit.menuRect.left >= 8 && popSelectAudit.menuRect.right <= popSelectAudit.vw - 8,
+    `Language menu must stay inside Popup (${popSelectAudit.vw}px): ${JSON.stringify(popSelectAudit.menuRect)}`);
+  for (const opt of popSelectAudit.itemAudit) {
+    assert.ok(opt.scrollW <= opt.clientW + 1, `Language option truncated: ${JSON.stringify(opt)}`);
+  }
+
+  // Verify a long language label (> remaining right space) flips placement to bottom-end and expands leftward without clipping
+  const leftExpandAudit = await pop3.evaluate(async () => {
+    const lang = document.querySelector('#lang');
+    const longItem = document.createElement('mdui-menu-item');
+    longItem.value = 'CUSTOM_LONG';
+    longItem.textContent = 'Portuguese (Brazilian Regional Variant)';
+    lang.appendChild(longItem);
+    await new Promise((r) => setTimeout(r, 50));
+    lang.shadowRoot.querySelector('mdui-text-field').click();
+    await new Promise((r) => setTimeout(r, 320));
+    const dropdown = lang.shadowRoot.querySelector('mdui-dropdown');
+    const menu = lang.shadowRoot.querySelector('[part="menu"]');
+    const rect = menu.getBoundingClientRect().toJSON();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 150));
+    return {
+      placement: dropdown.placement,
+      menuRect: rect,
+      triggerRect: lang.getBoundingClientRect().toJSON(),
+      vw: window.innerWidth
+    };
+  });
+  assert.equal(leftExpandAudit.placement, 'bottom-end', `Wide right-column menu must flip to bottom-end: ${JSON.stringify(leftExpandAudit)}`);
+  assert.ok(leftExpandAudit.menuRect.left < leftExpandAudit.triggerRect.left, `Menu must expand leftward: ${JSON.stringify(leftExpandAudit)}`);
+  assert.ok(leftExpandAudit.menuRect.left >= 8 && leftExpandAudit.menuRect.right <= leftExpandAudit.vw - 8,
+    `Leftward-expanded menu must stay inside Popup (${leftExpandAudit.vw}px): ${JSON.stringify(leftExpandAudit.menuRect)}`);
+
+  // Verify ALL static UI chrome in English Popup (top tab, action tooltips, card headings, button, placeholder) has zero leftover CJK
+  const popEnChrome = await pop3.evaluate(() => ({
+    tabText: document.querySelector('#tab-text [data-i18n="popup_tab_text"]')?.textContent?.trim(),
+    clipTip: document.querySelector('#btn-ocr-clipboard')?.closest('mdui-tooltip')?.getAttribute('content'),
+    shotTip: document.querySelector('#btn-shot-translate')?.closest('mdui-tooltip')?.getAttribute('content'),
+    optTip: document.querySelector('#link-options')?.closest('mdui-tooltip')?.getAttribute('content'),
+    goText: document.querySelector('#go-label')?.textContent?.trim(),
+    srcHeading: document.querySelector('#source-heading')?.textContent?.trim(),
+    bodyText: document.body.innerText
+  }));
+  assert.equal(popEnChrome.tabText, 'Text translation');
+  assert.equal(popEnChrome.clipTip, 'Translate clipboard image');
+  assert.equal(popEnChrome.shotTip, 'Region translation');
+  assert.equal(popEnChrome.optTip, 'Open full settings');
+  assert.equal(popEnChrome.goText, 'Translate');
+  assert.equal(popEnChrome.srcHeading, 'Source text');
+  assert.ok(!/[\u4e00-\u9fff]/.test(popEnChrome.bodyText), 'English Popup body still contains Chinese text: ' + popEnChrome.bodyText);
+  await pop3.close();
+  await opt3.close();
 
   assert.deepEqual(errors, [], `Unexpected page errors: ${errors.join('; ')}`);
   console.log('Hotfix E2E passed: Options tooltips, live zh<->en sync across 4 surfaces, pre-reload injection, GitHub real PNG clipboard OCR+translate, empty clipboard diagnostic.');

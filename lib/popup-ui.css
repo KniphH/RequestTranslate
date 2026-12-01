@@ -74,7 +74,7 @@ mdui-card.popup-card {
 }
 .popup .selects {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(112px, .52fr);
+  grid-template-columns: minmax(0, 1fr) minmax(168px, 1fr);
   align-items: center;
   gap: 8px;
 }
@@ -90,7 +90,12 @@ mdui-card.popup-card {
   font-size: 13.5px;
   line-height: 22px;
 }
-.popup .selects mdui-select::part(menu) { max-height: 196px; }
+.popup .selects mdui-select::part(menu) {
+  width: max-content !important;
+  min-width: max(154px, var(--rt-select-w, 0px));
+  max-width: calc(100vw - 24px);
+  max-height: 196px;
+}
 
 .popup-source mdui-text-field { width: 100%; }
 .popup-source mdui-text-field::part(container) {
