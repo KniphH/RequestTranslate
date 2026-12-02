@@ -3432,6 +3432,7 @@ async function showActionDialog(title, description, action = '') {
       result = ok;
       confirmBtn.removeEventListener('click', onConfirm);
       cancelBtn.removeEventListener('click', onCancel);
+      dialog.removeEventListener('opened', onOpened);
       dialog.removeEventListener('close', onClose);
       if (dialog.open) dialog.open = false;
       resolve(result);
@@ -3439,11 +3440,13 @@ async function showActionDialog(title, description, action = '') {
     const onConfirm = () => finish(true);
     const onCancel = () => finish(false);
     const onClose = () => finish(false);
+    const onOpened = () => focusWhenReady(cancelBtn);
     confirmBtn.addEventListener('click', onConfirm);
     cancelBtn.addEventListener('click', onCancel);
+    dialog.addEventListener('opened', onOpened, { once: true });
     dialog.addEventListener('close', onClose, { once: true });
     dialog.open = true;
-    requestAnimationFrame(() => (action ? cancelBtn : cancelBtn).focus?.());
+    Promise.resolve(dialog.updateComplete).then(() => focusWhenReady(cancelBtn));
   });
 }
 

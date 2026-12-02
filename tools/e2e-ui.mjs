@@ -5341,6 +5341,7 @@ try {
   await opt2.click('#btn-export-share');
   check('导出分享版前提示请求模板中的密钥仍会导出',
     (await opt2.locator('#confirm-action[open] #confirm-description').innerText()).includes('请求模板'));
+  await opt2.waitForFunction(() => document.activeElement?.closest?.('#confirm-action') !== null, null, { timeout: 5000 });
   await opt2.keyboard.press('Escape');
   await opt2.locator('#confirm-action').waitFor({state: 'hidden'});
 
