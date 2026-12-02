@@ -1416,6 +1416,11 @@ function renderBlocksInto(host, owner, opts) {
     paintRequestView(node);
     const open = foldOpen(node.dataset.id, node === host.firstElementChild);
     setCollapseOpen(node.querySelector('.rb-collapse'), open);
+    const tplCol = node.querySelector('.tpl-collapse');
+    tplCol?.addEventListener('click', (e) => {
+      // Prevent nested image-template collapse clicks from bubbling into outer .rb-collapse accordion.
+      if (e.target.closest?.('[slot="header"]')) e.stopPropagation();
+    });
     node.classList.toggle('rb-off', !node.querySelector('.rb-enable').checked);
   });
   // 动态建出来的模板框也要有「Tab 缩进 + 记住焦点」

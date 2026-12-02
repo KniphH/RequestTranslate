@@ -1625,14 +1625,18 @@ try {
   const badSvg = await opt.evaluate(() => {
     const root = document.querySelector('[data-preview-style=globe]').shadowRoot;
     const msg = document.getElementById('s-trigsvg-msg');
+    const path = root.querySelector('.rt-trigger .rt-ico svg path');
     return {
       hidden: msg.hidden,
       text: msg.textContent.trim(),
-      hasCircle: !!root.querySelector('.rt-trigger .rt-ico svg circle')
+      hasCircle: !!root.querySelector('.rt-trigger .rt-ico svg circle'),
+      pathD: path ? path.getAttribute('d') || '' : ''
     };
   });
   check('不合法时会给出提示', !badSvg.hidden && badSvg.text.includes('没用上'), badSvg.text);
-  check('不合法时回落到预设（地球有 circle，箭头没有）', badSvg.hasCircle === true);
+  check('不合法时回落到预设（恢复内置地球图标，不再保留自定义 SVG）',
+    badSvg.hasCircle === true || (badSvg.pathD.startsWith('M8.125') && badSvg.pathD !== 'M4 12h16'),
+    JSON.stringify(badSvg));
 
   await setTriggerSvg(CUSTOM_SVG);
 
@@ -1963,23 +1967,58 @@ try {
     await new Promise((r) => setTimeout(r, 500));
     // 记一下**默认**状态（还没手动摊开之前）：块应当全是收起的，主请求也一样
     const b0 = document.querySelector('#req-blocks .req-block:first-child');
+    const col = b0.querySelector('.rb-collapse');
+    const rbItem = b0.querySelector('.rb-item');
+    const fold = b0.querySelector('.rb-fold');
     const defaultOpen = {
-      open: b0.classList.contains('open'),
+      open: col?.value === 'open' && !!rbItem?.classList.contains('is-open') && fold?.getAttribute('aria-expanded') === 'true',
       bodyVisible: !!b0.querySelector('.rb-basic').offsetParent
     };
     b0.querySelector('.request-modes mdui-segmented-button[value=advanced]').click();
     const { state } = await chrome.storage.local.get('state');
+    const tplCol = b0.querySelector('.tpl-collapse');
+    const tplItem = b0.querySelector('.img-tpl');
     return {
       defaultOpen,
       active: state.activeConfigId,
-      hasBox: !!document.querySelector('#req-blocks .req-block:first-child .rb-image-request'),
-      imgVal: (document.querySelector('#req-blocks .req-block:first-child .rb-image-request') || {}).value,
+      hasBox: !!b0.querySelector('.rb-image-request'),
+      imgVal: (b0.querySelector('.rb-image-request') || {}).value,
       // 「自定义请求」型：请求模板那一块要看得见（适配器型才藏起来）
-      requestVisible: !!(document.querySelector('#req-blocks .req-block:first-child .rb-request') || {}).offsetParent,
-      // 「图片请求模板」默认是收起的 <details>：不填的人不用天天看着那一大块
-      imgTplOpen: document.querySelector('#req-blocks .req-block:first-child .img-tpl').open
+      requestVisible: !!(b0.querySelector('.rb-request') || {}).offsetParent,
+      // 「图片请求模板」默认是收起的 mdui-collapse：不填的人不用天天看着那一大块
+      imgTplOpen: Boolean((tplCol?.value === 'open') || tplItem?.classList.contains('is-open'))
     };
   });
+  const waitCollapse = async (selector, wantOpen) => {
+    await opt.waitForFunction(({ sel, want }) => {
+      const col = document.querySelector(sel);
+      if (!col) return false;
+      const item = col.querySelector('mdui-collapse-item');
+      if (!item) return false;
+      const body = item.shadowRoot?.querySelector('[part="body"]');
+      const h = body ? Math.round(body.getBoundingClientRect().height) : -1;
+      const aria = item.querySelector('[aria-expanded]')?.getAttribute('aria-expanded');
+      if (want) {
+        return col.value === 'open' && item.classList.contains('is-open') &&
+          item.state === 'opened' && h > 0 && aria === 'true';
+      }
+      return col.value !== 'open' && !item.classList.contains('is-open') &&
+        item.state === 'closed' && h === 0 && aria === 'false';
+    }, { sel: selector, want: wantOpen }, { timeout: 5000 });
+  };
+  const readCollapse = (selector) => opt.evaluate((sel) => {
+    const col = document.querySelector(sel);
+    const item = col?.querySelector('mdui-collapse-item');
+    const body = item?.shadowRoot?.querySelector('[part="body"]');
+    const trigger = item?.querySelector('[aria-expanded]');
+    return {
+      open: col?.value === 'open' && !!item?.classList.contains('is-open'),
+      state: item?.state || '',
+      aria: trigger?.getAttribute('aria-expanded') || '',
+      bodyH: body ? Math.round(body.getBoundingClientRect().height) : -1,
+      bodyOverflow: body ? getComputedStyle(body).overflow : ''
+    };
+  }, selector);
   check('主请求默认展开，模板可编辑',
     tplSwitched.defaultOpen.open && tplSwitched.defaultOpen.bodyVisible,
     JSON.stringify(tplSwitched.defaultOpen));
@@ -2006,33 +2045,42 @@ try {
   check('模板在前，响应格式和提取路径在后', fields.join() === 'rb-request,rb-image-request,rb-mode,rb-path');
 
   /* ---- 折叠手势统一：**点块头**（整条标题栏）收起 / 展开，角落那个 ▾ 只是指示器 ---- */
+  const firstCollapse = '#req-blocks .req-block:first-child .rb-collapse';
+  if ((await readCollapse(firstCollapse)).open) {
+    await opt.locator('#req-blocks .req-block:first-child .rb-fold').click();
+    await waitCollapse(firstCollapse, false);
+  }
   const foldGesture = await opt.evaluate(() => {
     const b = document.querySelector('#req-blocks .req-block:first-child');
-    b.classList.remove('open');
-    const t = b.querySelector('.rb-tag').getBoundingClientRect();
-    return { x: Math.round(t.x + t.width / 2), y: Math.round(t.y + t.height / 2) };
+    const t = b.querySelector('.rb-tag');
+    t.scrollIntoView({ block: 'center' });
+    const rect = t.getBoundingClientRect();
+    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
   });
   await opt.mouse.click(foldGesture.x, foldGesture.y);
-  await opt.waitForTimeout(150);
-  const afterHead = await opt.evaluate(() =>
-    document.querySelector('#req-blocks .req-block:first-child').classList.contains('open'));
+  await waitCollapse(firstCollapse, true);
+  const afterHead = (await readCollapse(firstCollapse)).open;
   check('点块头（点的是「主请求」那几个字，不是角落的按钮）就摊开', afterHead === true, String(afterHead));
 
   await opt.locator('#req-blocks .req-block:first-child .rb-fold').click();
-  await opt.waitForTimeout(150);
-  const afterFoldBtn = await opt.evaluate(() =>
-    document.querySelector('#req-blocks .req-block:first-child').classList.contains('open'));
+  await waitCollapse(firstCollapse, false);
+  const afterFoldBtn = (await readCollapse(firstCollapse)).open;
   check('再点那枚 ▾ 就收起 —— 只折一次，不会来回折（它和块头走同一条路）',
     afterFoldBtn === false, String(afterFoldBtn));
 
   // 块头里的控件（勾选框）不该连带折叠
   await opt.mouse.click(foldGesture.x, foldGesture.y);
-  await opt.waitForTimeout(150);
+  await waitCollapse(firstCollapse, true);
   await opt.locator('#req-blocks .req-block:first-child .rb-enable').click();
   await opt.waitForTimeout(300);
   const afterCheck = await opt.evaluate(() => {
     const b = document.querySelector('#req-blocks .req-block:first-child');
-    return { open: b.classList.contains('open'), checked: b.querySelector('.rb-enable').checked };
+    const col = b.querySelector('.rb-collapse');
+    const item = b.querySelector('.rb-item');
+    return {
+      open: col?.value === 'open' && !!item?.classList.contains('is-open'),
+      checked: b.querySelector('.rb-enable').checked
+    };
   });
   check('点勾选框只改「参与轮换」，不会顺手把块折了',
     afterCheck.open === true && afterCheck.checked === false, JSON.stringify(afterCheck));
@@ -2041,15 +2089,21 @@ try {
     const box = document.querySelector('#req-blocks .req-block:first-child .rb-enable');
     box.checked = true;
     box.dispatchEvent(new Event('change', { bubbles: true }));
-    document.querySelectorAll('#req-blocks .req-block').forEach((x) => x.classList.add('open'));
+    for (const block of document.querySelectorAll('#req-blocks .req-block')) {
+      const col = block.querySelector('.rb-collapse');
+      if (col && col.value !== 'open') block.querySelector('.rb-fold')?.click();
+    }
     await new Promise((r) => setTimeout(r, 1200));
   });
+  await waitCollapse(firstCollapse, true);
 
   // 写一段进去：它和普通模板要各存各的
+  const firstImgTplCollapse = '#req-blocks .req-block:first-child .tpl-collapse';
+  if (!(await readCollapse(firstImgTplCollapse)).open) {
+    await opt.locator('#req-blocks .req-block:first-child .img-tpl .collapse-trigger').click();
+    await waitCollapse(firstImgTplCollapse, true);
+  }
   const wroteImg = await opt.evaluate(async () => {
-    // 先摊开请求块、再展开那个折叠的 <details> —— display:none 里 focus() 是空操作
-    document.querySelectorAll('#req-blocks .req-block').forEach((x) => x.classList.add('open'));
-    document.querySelector('#req-blocks .req-block:first-child .img-tpl').open = true;
     const box = document.querySelector('#req-blocks .req-block:first-child .rb-image-request');
     box.focus();
     box.value = '{"mode":"e2e-image","text":"{{image}}"}';
@@ -2066,9 +2120,11 @@ try {
   // 块里那排标签应该插进「当前光标所在的框」—— 这里光标在图片模板里（标签在**同一个块**的
   // 文字模板上，这正是 2026-10-14 统一之后的行为：标签长在块里面，插哪段看光标在谁身上）。
   // 挑 {{date}}：Ollama 那条内置模板里没有它，才不会把「本来就有」看成「刚插进去」。
+  if (!(await readCollapse(firstImgTplCollapse)).open) {
+    await opt.locator('#req-blocks .req-block:first-child .img-tpl .collapse-trigger').click();
+    await waitCollapse(firstImgTplCollapse, true);
+  }
   const chipInto = await opt.evaluate(async () => {
-    document.querySelectorAll('#req-blocks .req-block').forEach((x) => x.classList.add('open'));
-    document.querySelector('#req-blocks .req-block:first-child .img-tpl').open = true;
     const box = document.querySelector('#req-blocks .req-block:first-child .rb-image-request');
     box.focus();
     box.selectionStart = box.selectionEnd = box.value.length;
@@ -2085,35 +2141,36 @@ try {
     chipInto.grew > 0 && String(chipInto.img).includes('{{date}}'), JSON.stringify(chipInto));
   check('标签没跑进普通模板里', !String(chipInto.text).includes('{{date}}'), String(chipInto.text).slice(0, 40));
 
-  /* 主请求也是「默认收起、点 ▾ 才摊开」—— 真鼠标点一次，两向都验（kniph 2026-10-13 的要求）。 */
+  /* 主请求也是「默认展开、点 ▾ 可收起再点摊开」—— 真鼠标点一次，两向都验（kniph 2026-10-13 的要求）。 */
   const mainFoldStart = await opt.evaluate(() => {
     const b = document.querySelector('#req-blocks .req-block:first-child');
-    b.querySelector('.rb-fold').scrollIntoView({ block: 'center' });
-    const q = b.querySelector('.rb-fold').getBoundingClientRect();
-    return { open: b.classList.contains('open'), x: q.x + q.width / 2, y: q.y + q.height / 2 };
+    const fold = b.querySelector('.rb-fold');
+    fold.scrollIntoView({ block: 'center' });
+    const q = fold.getBoundingClientRect();
+    const col = b.querySelector('.rb-collapse');
+    const item = b.querySelector('.rb-item');
+    return { open: col?.value === 'open' && !!item?.classList.contains('is-open'), x: q.x + q.width / 2, y: q.y + q.height / 2 };
   });
   await opt.mouse.click(mainFoldStart.x, mainFoldStart.y);
-  await opt.waitForTimeout(320);
-  const mainFolded = await opt.evaluate(() => {
-    const b = document.querySelector('#req-blocks .req-block:first-child');
-    return { open: b.classList.contains('open'), body: getComputedStyle(b.querySelector('.rb-body')).display };
-  });
+  await waitCollapse(firstCollapse, false);
+  const mainFolded = await readCollapse(firstCollapse);
   check('真鼠标点 ▾ 能把主请求收起',
-    mainFoldStart.open && !mainFolded.open && mainFolded.body === 'none', JSON.stringify(mainFolded));
+    mainFoldStart.open && !mainFolded.open && mainFolded.state === 'closed' && mainFolded.bodyH === 0 && mainFolded.aria === 'false',
+    JSON.stringify(mainFolded));
 
   const mainFoldBack = await opt.evaluate(() => {
     const b = document.querySelector('#req-blocks .req-block:first-child');
-    const q = b.querySelector('.rb-fold').getBoundingClientRect();
+    const fold = b.querySelector('.rb-fold');
+    fold.scrollIntoView({ block: 'center' });
+    const q = fold.getBoundingClientRect();
     return { x: q.x + q.width / 2, y: q.y + q.height / 2 };
   });
   await opt.mouse.click(mainFoldBack.x, mainFoldBack.y);
-  await opt.waitForTimeout(320);
-  const mainOpened = await opt.evaluate(() => {
-    const b = document.querySelector('#req-blocks .req-block:first-child');
-    return { open: b.classList.contains('open'), body: getComputedStyle(b.querySelector('.rb-body')).display };
-  });
+  await waitCollapse(firstCollapse, true);
+  const mainOpened = await readCollapse(firstCollapse);
   check('再点 ▾ 能摊开主请求',
-    mainOpened.open && mainOpened.body !== 'none', JSON.stringify(mainOpened));
+    mainOpened.open && mainOpened.state === 'opened' && mainOpened.bodyH > 0 && mainOpened.aria === 'true',
+    JSON.stringify(mainOpened));
 
   /* 后备块的块头：**只读标签 + 真鼠标点得到 ▾ / ×**（kniph 实测「收不起、删不掉」的回归）。
      根因是块头里那条改名用的 `<input class="rb-name">` 被全局 `input[type="text"] { width:100% }`
@@ -2123,7 +2180,7 @@ try {
     document.getElementById('btn-add-fallback').click();
     await new Promise((r) => setTimeout(r, 450));
     const b = [...document.querySelectorAll('#req-blocks .req-block')].pop();
-    b.scrollIntoView({ block: 'nearest' });
+    b.scrollIntoView({ block: 'center' });
     const head = b.querySelector('.rb-head');
     const box = (el) => {
       const q = el.getBoundingClientRect();
@@ -2158,27 +2215,27 @@ try {
     `${fbProbe.foldHit} / ${fbProbe.delHit}`);
 
   // 真鼠标点 ▾ → 收起；再点一次 → 展开
+  const lastCollapse = '#req-blocks .req-block:last-child .rb-collapse';
   const clickBox = async (q) => {
     await opt.mouse.click(q.x + q.w / 2, q.y + q.h / 2);
-    await opt.waitForTimeout(350);
   };
   await clickBox(fbProbe.fold);
-  const foldedNow = await opt.evaluate(() => {
-    const b = [...document.querySelectorAll('#req-blocks .req-block')].pop();
-    return { open: b.classList.contains('open'), body: getComputedStyle(b.querySelector('.rb-body')).display };
-  });
-  check('真鼠标点 ▾ 能把后备收起来', !foldedNow.open && foldedNow.body === 'none', JSON.stringify(foldedNow));
+  await waitCollapse(lastCollapse, false);
+  const foldedNow = await readCollapse(lastCollapse);
+  check('真鼠标点 ▾ 能把后备收起来',
+    !foldedNow.open && foldedNow.state === 'closed' && foldedNow.bodyH === 0 && foldedNow.aria === 'false',
+    JSON.stringify(foldedNow));
 
   const fold2 = await opt.evaluate(() => {
     const q = [...document.querySelectorAll('#req-blocks .req-block')].pop().querySelector('.rb-fold').getBoundingClientRect();
     return { x: q.x, y: q.y, w: q.width, h: q.height };
   });
   await clickBox(fold2);
-  const unfoldedNow = await opt.evaluate(() => {
-    const b = [...document.querySelectorAll('#req-blocks .req-block')].pop();
-    return { open: b.classList.contains('open'), body: getComputedStyle(b.querySelector('.rb-body')).display };
-  });
-  check('再点 ▾ 能展开', unfoldedNow.open && unfoldedNow.body !== 'none', JSON.stringify(unfoldedNow));
+  await waitCollapse(lastCollapse, true);
+  const unfoldedNow = await readCollapse(lastCollapse);
+  check('再点 ▾ 能展开',
+    unfoldedNow.open && unfoldedNow.state === 'opened' && unfoldedNow.bodyH > 0 && unfoldedNow.aria === 'true',
+    JSON.stringify(unfoldedNow));
 
   // 真鼠标点 × → 删掉。那句 confirm 里报的名字是**现算的位置名**（不许再是 undefined）
   const del2 = await opt.evaluate(() => {
@@ -2523,9 +2580,19 @@ try {
     await opt.locator('#ocr-blocks .req-block:first-child .code-box .rb-request').isVisible());
   const ocrEditorFold = opt.locator('#ocr-blocks .req-block:first-child .rb-fold');
   await ocrEditorFold.click();
-  check('OCR 请求可以收起', await opt.locator('#ocr-blocks .req-block:first-child .rb-request').isHidden());
+  await waitCollapse('#ocr-blocks .req-block:first-child .rb-collapse', false);
+  const ocrClosedState = await readCollapse('#ocr-blocks .req-block:first-child .rb-collapse');
+  check('OCR 请求可以收起',
+    !ocrClosedState.open && ocrClosedState.state === 'closed' &&
+    ocrClosedState.bodyH === 0 && ocrClosedState.bodyOverflow === 'hidden' && ocrClosedState.aria === 'false',
+    JSON.stringify(ocrClosedState));
   await ocrEditorFold.click();
-  check('OCR 请求可以重新展开', await opt.locator('#ocr-blocks .req-block:first-child .rb-request').isVisible());
+  await waitCollapse('#ocr-blocks .req-block:first-child .rb-collapse', true);
+  const ocrOpenState = await readCollapse('#ocr-blocks .req-block:first-child .rb-collapse');
+  check('OCR 请求可以重新展开',
+    ocrOpenState.open && ocrOpenState.state === 'opened' && ocrOpenState.bodyH > 0 &&
+    await opt.locator('#ocr-blocks .req-block:first-child .rb-request').isVisible(),
+    JSON.stringify(ocrOpenState));
 
   /* OCR 栏也要贯彻那条理念：**整条请求摊开给用户看**，别让他猜扩展发了什么。 */
   check(
@@ -2552,13 +2619,17 @@ try {
      再被 .preview 的 overflow:hidden 剪掉大半 —— 屏幕上只剩「方法 / 地址」两行，
      看着像没渲染出来。量一下框高必须装得下 summary + pre。
      （预览现在默认收起，量之前先展开。） */
+  if (!(await readCollapse('#panel-ocr .preview-collapse')).open) {
+    await opt.locator('#panel-ocr .preview-collapse .collapse-trigger').click();
+    await waitCollapse('#panel-ocr .preview-collapse', true);
+  }
   const pvBox = await opt.evaluate(() => {
     const pre = document.querySelector('#o-preview');
-    const d = pre.closest('details');
-    d.open = true;
-    const sum = d.querySelector('summary');
+    const col = pre.closest('.preview-collapse');
+    const item = col.querySelector('mdui-collapse-item');
+    const sum = item.querySelector('.collapse-trigger');
     return {
-      box: Math.round(d.getBoundingClientRect().height),
+      box: Math.round(item.getBoundingClientRect().height),
       need: Math.round(pre.getBoundingClientRect().height + sum.getBoundingClientRect().height)
     };
   });
@@ -2677,7 +2748,7 @@ try {
 
   const ocrTestOut = await opt.evaluate(() => {
     const el = document.querySelector('#ocr-test-result');
-    return { text: el.textContent, html: el.innerHTML, folded: !!el.querySelector('details.test-fold') };
+    return { text: el.textContent, html: el.innerHTML, folded: !!el.querySelector('mdui-collapse-item.test-fold, details.test-fold') };
   });
   check('设置页点「测试」真的发了一次 OCR 请求', ocrHits === hitsBeforeOcrTest + 1,
     `假接口被打 ${ocrHits - hitsBeforeOcrTest} 次`);
@@ -3796,13 +3867,14 @@ try {
       check('真剪切板里的截图被认出来了（文字进了原文区）',
         ocrOut.src.includes("Pixeldrain's"), ocrOut.src.slice(0, 60));
       check('接着按正常配置翻译出了结果', ocrOut.out.includes('本地假译文'), `${ocrOut.msg}｜${ocrOut.out}`);
-      check('请求详情标明截图 OCR 来源', ocrOut.diag.includes('截图 OCR'), ocrOut.diag);
+      check('请求详情标明截图 OCR 来源',
+        ocrOut.diag.includes('处理方式') && ocrOut.diag.includes('外置 OCR'), ocrOut.diag);
       check('翻译成功后顶栏那盏灯是绿的（不是灭灯）',
         /(^|\s)ok(\s|$)/.test(ocrOut.dot), ocrOut.dot);
       check('绿灯悬停时给一句「翻译成功」',
         ocrOut.dotTitle === '翻译成功', String(ocrOut.dotTitle));
       check('诊断里记了这次 OCR（哪条供应商 / 多大图）',
-        ocrOut.diag.includes('截图 OCR'), ocrOut.diag.slice(0, 90));
+        ocrOut.diag.includes('SiliconFlow') && /图 \d/.test(ocrOut.diag), ocrOut.diag.slice(0, 90));
       check('「…」里也交代了这次调的是哪个模型',
         ocrOut.diag.includes('e2e-local-model'), ocrOut.diag.slice(0, 120));
       check('面板没抱怨请求体不是合法 JSON',
@@ -3964,7 +4036,8 @@ try {
           (needle) => {
             const root = document.getElementById('request-translate-host')?.shadowRoot;
             const out = root?.querySelector('.rt-out');
-            return !!out && out.textContent.includes(needle);
+            const diag = root?.querySelector('.rt-diag');
+            return !!out && out.textContent.includes(needle) && !!diag && diag.textContent.includes('图片直传');
           },
           '本地假译文',
           { timeout: 30000 }
@@ -3973,17 +4046,21 @@ try {
 
       const directOut = await cpage.evaluate(() => {
         const root = document.getElementById('request-translate-host').shadowRoot;
+        const srcBox = root.querySelector('.rt-src');
         return {
           out: root.querySelector('.rt-out').textContent,
-          src: root.querySelector('.rt-src').textContent,
+          src: srcBox.textContent,
+          hasImg: srcBox.classList.contains('has-img') && !!srcBox.querySelector('img.rt-srcimg'),
           msg: root.querySelector('.rt-msg').textContent,
           diag: root.querySelector('.rt-diag').textContent
         };
       });
       check('直传模式下也照样翻出了结果', directOut.out.includes('本地假译文'), `${directOut.msg}｜${directOut.out}`);
-      check('原文区写明「没有先做外置 OCR」（不然用户以为坏了）',
-        directOut.src.includes('没有先做外置 OCR'), directOut.src.slice(0, 60));
-      check('请求详情标明截图直传', directOut.diag.includes('截图直传'), directOut.diag);
+      check('直传模式明确区分直接识图原文与诊断方式',
+        directOut.hasImg && directOut.diag.includes('图片直传'), JSON.stringify(directOut).slice(0, 120));
+      check('请求详情标明截图直传',
+        directOut.diag.includes('处理方式') && directOut.diag.includes('图片直传') && /图 \d/.test(directOut.diag),
+        directOut.diag);
 
       check('有图那一次走的是「图片请求模板」（不是文字那段）', sawImageReq, lastTextRequest.slice(0, 90));
 
@@ -4016,17 +4093,20 @@ try {
          被 CSS 压在高度上限里（长截图不该把面板撑破）。 */
       const srcShot = await cpage.evaluate(() => {
         const root = document.getElementById('request-translate-host').shadowRoot;
+        const panel = root.querySelector('#rt-panel');
         const box = root.querySelector('.rt-src');
         const img = box.querySelector('img.rt-srcimg');
         const r = img ? img.getBoundingClientRect() : null;
+        const pr = panel.getBoundingClientRect();
         return {
           has: !!img,
           src: img ? img.getAttribute('src') || '' : '',
           w: r ? Math.round(r.width) : 0,
           h: r ? Math.round(r.height) : 0,
-          // 上限是 11em，em 取 .rt-src 自己的字号（跟着设置里的字号走，别写死 px）
-          limit: Math.ceil(parseFloat(getComputedStyle(box).fontSize) * 11),
-          text: box.textContent
+          limit: Math.ceil(parseFloat(getComputedStyle(panel).getPropertyValue('--rt-img-max-h')) || 240),
+          panelBottom: Math.round(pr.bottom),
+          vh: window.innerHeight,
+          diag: root.querySelector('.rt-diag').textContent
         };
       });
       check('原文区贴了一张图', srcShot.has, JSON.stringify(srcShot).slice(0, 80));
@@ -4035,10 +4115,11 @@ try {
         `${srcShot.src.slice(0, 40)}…`);
       check('图真的渲染出来了（不是 0×0 空壳）', srcShot.w > 0 && srcShot.h > 0,
         `${srcShot.w}×${srcShot.h}`);
-      check('图被压在高度上限内（长截图不该把面板撑破）', srcShot.h <= srcShot.limit,
-        `${srcShot.h} ≤ ${srcShot.limit}`);
-      check('图下面那句说明还在（原文区为什么是张图，得有交代）',
-        srcShot.text.includes('没有先做外置 OCR'), srcShot.text.slice(0, 60));
+      check('图被压在动态高度上限内且面板未超出视口',
+        srcShot.h <= srcShot.limit + 1 && srcShot.panelBottom <= srcShot.vh,
+        `${srcShot.h} ≤ ${srcShot.limit} ｜ bottom ${srcShot.panelBottom} ≤ ${srcShot.vh}`);
+      check('请求详情中保留图片直传来源说明（图区不再混排长说明文字）',
+        srcShot.diag.includes('图片直传'), srcShot.diag.slice(0, 80));
 
       /* ---- ② 没图：应该回到「文字那段模板」 ---- */
       lastTextRequest = '';
@@ -4715,7 +4796,9 @@ try {
       check('识别结果进了原文区并照常翻了出来',
         shotOut.src.includes("Pixeldrain's") && shotOut.out.includes('本地假译文'),
         `${shotOut.msg}｜${shotOut.src.slice(0, 40)}`);
-      check('请求详情标明框选截图 OCR 来源', shotOut.diag.includes('截图 OCR'), shotOut.diag);
+      check('请求详情标明框选截图 OCR 来源',
+        shotOut.diag.includes('处理方式') && shotOut.diag.includes('外置 OCR') && shotOut.diag.includes('SiliconFlow'),
+        shotOut.diag);
 
       /* Esc 取消：遮罩收掉、不发请求 */
       await shotMsg(shotDataUrl);
@@ -5716,13 +5799,16 @@ try {
       const out = root.querySelector('.rt-out');
       const panel = root.querySelector('.rt-panel');
       const max = getComputedStyle(out).maxHeight;
+      const zoom = parseFloat(getComputedStyle(panel).getPropertyValue('--rt-zoom')) || 1;
       return {
         max,
         px: parseFloat(max),
         clientH: out.clientHeight,
         scrollH: out.scrollHeight,
+        panelH: Math.round(panel.getBoundingClientRect().height),
+        vpMax: Math.max(80, Math.floor(window.innerHeight * zoom - 24)),
         vh: window.innerHeight,
-        zoom: parseFloat(getComputedStyle(panel).getPropertyValue('--rt-zoom')) || 1
+        zoom
       };
     });
 
@@ -5762,8 +5848,9 @@ try {
   await page.waitForTimeout(400);
   const mhNone = await outShape();
   check('填 0 = 不限，max-height 变成 none', mhNone.max === 'none', mhNone.max);
-  check('不限之后内容整个铺开，滚动条也没了',
-    mhNone.clientH >= mhNone.scrollH - 2, `视口 ${mhNone.clientH} ｜ 内容 ${mhNone.scrollH}`);
+  check('不限之后正文上限解除，且整面板仍约束在浏览器视口内',
+    mhNone.clientH > mhDefault.clientH + 100 && mhNone.panelH <= mhNone.vpMax + 2,
+    `视口内正文 ${mhNone.clientH}（默认 ${mhDefault.clientH}）｜面板 ${mhNone.panelH} ≤ ${mhNone.vpMax}`);
 
   // 拨回默认，别让后面收到一个「不限」的面板
   await setMaxH(46);
@@ -6852,8 +6939,9 @@ try {
       await localeOptions.locator('.history-item [data-act="redo"]').first().textContent() === 'Translate again');
 
     await localePopup.goto(`chrome-extension://${extId}/popup.html`);
-    await localePopup.waitForFunction(() => document.querySelector('#txt')?.getAttribute('label') === 'Source text');
+    await localePopup.waitForFunction(() => document.querySelector('#source-heading')?.textContent?.trim() === 'Source text');
     check('Popup 读取同一缓存，原文和翻译配置标签同步切换',
+      await localePopup.locator('#source-heading').textContent() === 'Source text' &&
       await localePopup.locator('#sel').getAttribute('label') === 'Translation config' &&
       await localePopup.locator('html').getAttribute('lang') === 'en');
   } finally {
