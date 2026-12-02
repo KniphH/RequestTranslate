@@ -734,15 +734,17 @@ try {
       };
     });
 
-  /** 请求跑完，面板进入稳定状态（底部状态栏不再是「…」） */
+  /** 请求跑完，面板进入稳定状态（状态灯不再亮紫 on，已落为 ok 或 err） */
   const settle = () =>
     page
       .waitForFunction(
         () => {
           const root = document.getElementById('request-translate-host')?.shadowRoot;
-          const msg = root && root.querySelector('.rt-msg');
-          const t = msg ? msg.textContent.trim() : '';
-          return t && t !== '…' && t !== '请求中…';
+          const panel = root?.querySelector('#rt-panel');
+          const dot = root?.querySelector('.rt-dot');
+          return !!panel && panel.classList.contains('show') && !!dot &&
+            !dot.classList.contains('on') &&
+            (dot.classList.contains('ok') || dot.classList.contains('err'));
         },
         null,
         { timeout: 20000 }
