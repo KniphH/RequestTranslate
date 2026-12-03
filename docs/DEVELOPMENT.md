@@ -44,9 +44,9 @@ lib/
   ui-icons.js          Options / Popup / Panel 静态 SVG 图标渲染入口
   ui-icons.generated.js 由 @iconify-json/* 构建期生成的 39 个离线 SVG 图标清单
   ua-rules.json        Chromium Declarative Net Request 静态请求头改写规则
-  vendor/mdui/         MDUI 2.1.5 完整本地 JS/CSS 资源
+  vendor/              MDUI 2.1.5 本地 JS/CSS（mdui.global.js / mdui.css）
 tools/
-  sync-mdui.mjs        同步 node_modules/mdui 到 lib/vendor/mdui 并校验完整性
+  sync-mdui.mjs        同步 node_modules/mdui 到 lib/vendor 并校验完整性
   generate-icons.mjs   Iconify 本地数据集静态 SVG 图标构建与校验脚本
   generate-m3-palettes.mjs 基于 Material Color Utilities 生成 6 套 M3 色板
   make-icons.py        纯标准库生成扩展图标
@@ -393,14 +393,14 @@ npm run icons         # 重新生成扩展图标
 npm run icons:ui      # 从本地 @iconify-json/* 重新生成 lib/ui-icons.generated.js
 npm run icons:check   # 校验 Iconify 图标命名有效性及生成产物一致性
 npm run mdui          # 从 node_modules/mdui 同步本地完整资源并校验
-npm run mdui:check    # 校验 lib/vendor/mdui 与 package.json 版本一致且离线完整
+npm run mdui:check    # 校验 lib/vendor 与 package.json 版本一致且离线完整
 npm run colors        # 生成 6 套 M3 主题色板（lib/m3-palettes.js / .json）
 npm run pack          # 跑 npm test → 剥注释出包 → 验包（语法 / 行号 / 剥得干净）
 ```
 
 ### UI 设计体系与运行时边界
 
-- **MDUI 2 与静态 Iconify**：Options 与 Popup 使用本地完整引入的 `MDUI 2.1.5`（`lib/vendor/mdui/`），依赖变动后需运行 `npm run mdui` 并用 `npm run mdui:check` 校验。第三方开源许可声明见根目录 `THIRD_PARTY_LICENSES.md`。
+- **MDUI 2 与静态 Iconify**：Options 与 Popup 使用本地完整引入的 `MDUI 2.1.5`（`lib/vendor/`），依赖变动后需运行 `npm run mdui` 并用 `npm run mdui:check` 校验。第三方开源许可声明见根目录 `THIRD_PARTY_LICENSES.md`。
 - **6 套 M3 主题色板**：通过 `@material/material-color-utilities` 构建时生成（`npm run colors`），Options、Popup 与网页悬浮窗共用同一套 M3 Token（`purple` / `blue` / `green` / `warm` / `rose` / `gray`）。
 - **Content Script 原生隔离边界**：网页翻译悬浮窗运行在 Shadow DOM（`#request-translate-host`）内，刻意不注入 MDUI 运行时、Custom Elements Polyfill 或 MAIN world 脚本，通过 `lib/panel-core.js` 复用 M3 色板与静态 Iconify SVG，保持零空闲开销与对页面样式的完全隔离。
 - **未打包调试与兼容性边界**：直接用 Chrome / Edge「加载解压缩的扩展」指向仓库根目录即可离线运行（无需打包步骤）；Firefox MV3 使用 `webRequest` blocking 改写 B 站接口请求头（Chromium 端使用静态 DNR 规则 `lib/ua-rules.json`）；浏览器内置页与扩展商店页等受限页面无法挂载内容脚本，工具栏快捷操作会返回明确的错误提示。
@@ -484,7 +484,7 @@ export PYTHONIOENCODING=utf-8
   `check-globals.mjs` 里也有一个词法器，但那个把**字符串内容也抹了**（它只想看代码结构），打包不能用。
 - esbuild 压缩后**行号不再守恒**（包内 content.js 34 行、background.js 1 行）——线上排查请按函数名/字符串定位，或对照仓库源码。只剥注释那一步仍保留换行，行号守恒。
 - **剥完当场验语法**：每个 `.js` 都过一遍 `node --check`，剥坏了直接退出非零 —— 装上才发现面板打不开就晚了。
-- **`tools/verify-pack.py` 验三件事**：① 包内所有 `.js`（含 `lib/vendor/mdui`）全过 `node --check`；② 未压缩文件行数与仓库一致；③ **幂等** 且不含 `node_modules` / `@iconify` / `.map` / `.d.ts` / 在线字体与图标外链。
+- **`tools/verify-pack.py` 验三件事**：① 包内所有 `.js`（含 `lib/vendor`）全过 `node --check`；② 未压缩文件行数与仓库一致；③ **幂等** 且不含 `node_modules` / `@iconify` / `.map` / `.d.ts` / 在线字体与图标外链。
   第三条是唯一站得住的「剥干净了」判据。**别用「仓库里有的字样包里也得有」**：注释里举的例子（`{{变量}}`、`https://x`）本来就该消失，这么判会误报一串（真踩过）。
 - 想看带注释的包：`npm run pack -- --no-strip`。
 

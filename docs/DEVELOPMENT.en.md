@@ -44,9 +44,9 @@ lib/
   ui-icons.js          Static SVG icon loader for Options / Popup / Panel
   ui-icons.generated.js Build-time offline SVG registry for 39 semantic Iconify icons
   ua-rules.json        Chromium Declarative Net Request static header rules
-  vendor/mdui/         Bundled MDUI 2.1.5 JS/CSS assets
+  vendor/              Bundled MDUI 2.1.5 assets (mdui.global.js / mdui.css)
 tools/
-  sync-mdui.mjs        Sync node_modules/mdui into lib/vendor/mdui and verify integrity
+  sync-mdui.mjs        Sync node_modules/mdui into lib/vendor and verify integrity
   generate-icons.mjs   Build & validate offline Iconify SVGs from local @iconify-json/*
   generate-m3-palettes.mjs Generate 6 M3 palettes via Material Color Utilities
   make-icons.py        Icons from the standard library only
@@ -385,14 +385,14 @@ npm run icons         # regenerate extension icons
 npm run icons:ui      # regenerate lib/ui-icons.generated.js from local @iconify-json/*
 npm run icons:check   # validate Iconify names and generated bundle freshness
 npm run mdui          # sync bundled MDUI 2.1.5 files from node_modules/mdui
-npm run mdui:check    # verify lib/vendor/mdui matches package.json and has no missing assets
+npm run mdui:check    # verify lib/vendor matches package.json and has no missing assets
 npm run colors        # generate 6 M3 color palettes (lib/m3-palettes.js / .json)
 npm run pack          # npm test → strip comments → build → verify (syntax / line numbers / clean strip)
 ```
 
 ### UI Architecture & Runtime Boundaries
 
-- **MDUI 2 & Build-time Iconify**: Options and Popup use the locally bundled `MDUI 2.1.5` (`lib/vendor/mdui/`). After any MDUI version update, run `npm run mdui` and verify with `npm run mdui:check`. Third-party open-source attributions live in `THIRD_PARTY_LICENSES.md`.
+- **MDUI 2 & Build-time Iconify**: Options and Popup use the locally bundled `MDUI 2.1.5` (`lib/vendor/`). After any MDUI version update, run `npm run mdui` and verify with `npm run mdui:check`. Third-party open-source attributions live in `THIRD_PARTY_LICENSES.md`.
 - **Six M3 Color Palettes**: Pre-generated via `@material/material-color-utilities` (`npm run colors`) and shared across Options, Popup, and the webpage panel (`purple`, `blue`, `green`, `warm`, `rose`, `gray`).
 - **Content Script Isolation Boundary**: The webpage floating panel renders in Shadow DOM (`#request-translate-host`) with native HTML/CSS/JS — intentionally without loading MDUI, Custom Elements polyfills, or MAIN world scripts. It consumes shared M3 tokens and static Iconify SVGs via `lib/panel-core.js`, preserving zero idle overhead and full isolation from host page styles.
 - **Unpacked Loading & Compatibility**: The repository root works directly via "Load unpacked" in Chrome/Edge with zero runtime network dependencies. Firefox MV3 uses `webRequest` blocking fallback for bilibili headers whereas Chromium uses static DNR (`lib/ua-rules.json`); restricted browser internal pages / Web Store origins disallow content-script injection and surface friendly guidance in Popup shortcuts.
@@ -464,7 +464,7 @@ Reloading the extension alone isn't enough: an already-open page keeps running *
   `check-globals.mjs` has a lexer too, but it **also erases string contents** (it only cares about structure), so it can't be used for packing.
 - After esbuild minification **line numbers are no longer preserved** (packaged `content.js` is 34 lines, `background.js` 1 line) — debug in production by function name / string, or cross-reference the repo source. The comment-stripping pass alone keeps newlines, so line numbers survive it.
 - **Syntax is verified on the spot**: every `.js` goes through `node --check`, and breaking one exits non-zero immediately — finding out the panel won't open after installing is too late.
-- **`tools/verify-pack.py` checks three things**: ① all `.js` files inside the package (including `lib/vendor/mdui`) pass `node --check`; ② unminified file line counts match the repo; ③ **idempotence** with zero `node_modules` / `@iconify` / `.map` / `.d.ts` or remote font/icon URLs.
+- **`tools/verify-pack.py` checks three things**: ① all `.js` files inside the package (including `lib/vendor`) pass `node --check`; ② unminified file line counts match the repo; ③ **idempotence** with zero `node_modules` / `@iconify` / `.map` / `.d.ts` or remote font/icon URLs.
   The third is the only defensible criterion for "stripped cleanly". **Don't use "anything in the repo must appear in the package"**: examples in comments (`{{var}}`, `https://x`) are supposed to disappear, and that check produces a pile of false positives (tried it).
 - Want a package with comments: `npm run pack -- --no-strip`.
 
