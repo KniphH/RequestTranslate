@@ -80,9 +80,10 @@ MUTS = [
      "        safePost({ type: 'done', configId: wantId,",
      "        safePost({ type: 'done', configId: config.id,", ["node", "tools/test-lib.mjs"]),
 
-    ("后台：localizeResult 不再翻译 warnings", "background.js",
-     "    r.warnings = await Promise.all((r.warnings || []).map((w) =>",
-     "    r.warnings = (r.warnings || []).map((w) => (w", ["node", "tools/test-lib.mjs"]),
+    ("后台：localizeResult 不再翻译 warnings", "lib/localize.js",
+     "  result.warnings = await Promise.all((result.warnings || []).map((w) =>\n"
+     "    (w && typeof w === 'object' && w.code) ? t(w.code, w.text, w.params || []) : w));",
+     "  result.warnings = (result.warnings || []);", ["node", "tools/test-lib.mjs"]),
 
     ("内容脚本：诊断行的 key 拼错", "lib/content-panel.js",
      "T('diag_err', '错误')",
@@ -98,7 +99,7 @@ MUTS = [
 
     ("验包：.json/.md 不再参与同源比对", "tools/verify-pack.py",
      '        raw_names = [n for n in names if n.endswith((".json", ".md")) and n != "manifest.json"]',
-     "        raw_names = []", ["node", "tools/test-pack-fixture.mjs"]),
+     "        raw_names = []", ["node", "tools/test-lib.mjs"]),
 ]
 
 
