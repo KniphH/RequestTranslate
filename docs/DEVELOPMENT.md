@@ -23,9 +23,12 @@ lib/
   extract.js           响应路径提取与自动探测
   engine.js            发请求 + 读响应（SSE / NDJSON / JSON / 纯文本），读响应只有 readResponseBody 一处
   adapters.js          内置适配器（Bing 两步流程），返回结构和 engine 一致
-  trigger-styles.js    翻译按钮的样式表与三个预设（content.js 手抄一份，测试会比对）
+  trigger-styles.js    翻译按钮预设与 SVG 守卫（面板侧保留同形镜像，测试会比对）
   clipboard.js         剪切板图片：认 MIME（含按魔数猜）、转 data URL
   ocr.js               OCR 供应商状态、内置三条、请求体、取文字、报错文案
+  requests.js          主请求 + 后备链、请求模板选择、候选 model 规划
+  localize.js          引擎结果 error / warnings 的本地化（后台与设置页共用）
+  panel-core.js        面板 CSS / 骨架 / 插槽渲染 / formatBytes（普通脚本挂 window）
   store.js             配置存储、内置示例、导入导出、版本迁移
 tools/
   make-icons.py        纯标准库生成图标
@@ -120,8 +123,8 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 - **翻过的**切回来原样放回（连灯、诊断），**一个请求都不发**
 - **没翻过的**当场就翻一次，不能只清空等用户点 ↻
 - 「↻」= **重发同一条请求**
-- 作废是**数据驱动的**：`translate` 里拿 `cacheKey`（文字原文；截图直传用「长度 + 尾部 64 字符」）比上次，一变就 `resultCache.clear()`
-- 归档用 `pendingConfigId`（发请求时那一个）；`pendingConfigId !== currentConfigId` 时 `start` / `delta` 必须直接丢
+- 作废是**数据驱动的**：`translate` 里拿 `cacheKey`（文字原文；截图直传用多段采样指纹）比上次，一变就 `resultCache.clear()`；配置内容或变量值变化也会在 `applyState` 里清缓存
+- 归档按消息里的 `configId` 定位槽位；`pendingConfigId` 只是没有 `configId` 时的兜底。`start` / `delta` / `done` / `fatal` 都属于当前显示槽时才更新界面，否则只归档、不改 UI
 
 渲染收口在 `renderResult(r, ocr, action, fatal)` 一处。
 
@@ -144,6 +147,26 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 
 ---
 
+## 端口协议与请求生命周期
+
+端口名固定为 `rt-translate`。消息不引入常量层，字段语义以本节为唯一说明。
+
+| 方向 | 类型 | 关键字段 | 语义 |
+|---|---|---|---|
+| page → bg | `hello` | — | 建立连接后拉取配置、设置和目标语言候选 |
+| page → bg | `translate` | `text`、`configIds`、`configId`、`context`、`partial` | `configIds` 是本轮要跑的槽；`partial=true` 表示单条重试/临时新增，只替换这些配置，其它在途请求继续 |
+| page → bg | `abort` | 可选 `configId` | 不带 id = 整批中止并作废 OCR；带 id = 只中止该配置，不影响其它槽和 OCR |
+| page → bg | `ocr` | `dataUrl?`、`reuse?` | 截图识别或图片直传；`reuse` 表示重发上一次截图 |
+| bg → page | `ready` | `configs`、`activeConfigId`、`imageConfigId`、`settings`、`targetLangs` | 连接存活，刷新面板候选 |
+| bg → page | `start` / `delta` / `done` / `fatal` | `configId`、`result?`、`text?` | 按 `configId` 落槽；旧批次、已替换配置或已删除槽的回包不能改当前 UI |
+| bg → page | `ocr-status` / `ocr-text` / `ocr-image` / `ocr-error` | `text?`、`dataUrl?`、`message?` | OCR 阶段状态与结果 |
+
+**生命周期判据**：整批请求看 `runBatch`，单条请求还看 `runVersions`、controller identity 和 `signal.aborted`。任何一项过期都不再发回包，避免 abort 边界上的旧结果覆盖新状态。
+
+**storage 已知风险**：设置页与 popup 仍会整份写回 `state`，`adoptPanelOwned` 只保护 `showOriginal` / `targetLang` / `ocr.imageConfigId`。多页面同时写入时，翻译记录仍有被旧快照覆盖的风险；本轮只记录，不在可维护性重构中改变存储语义。
+
+---
+
 ## 翻译按钮（`lib/trigger-styles.js`）
 
 - 预设全压成 `.rt-trigger:where(.s-xxx)`（`:where()` 优先级贡献 0），所以以后想叠加样式直接写 `.rt-trigger { … }` 就压得住，不用 `!important`。
@@ -153,7 +176,7 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 
 **为什么 SVG 是「整段拒绝」而不是「剔除危险标签」**：content script 能碰到 `chrome.*`，放进来一段能执行的东西代价太大；而「剔除」太容易漏 —— 大小写、`xlink:` 命名空间、`<use>` 引用外部符号…… 漏一个就等于没防。判据在 `SVG_GUARDS`（形状要求 + 命中即拒绝，靠 `negate` 区分语义）。
 
-**content script 不能 `import`** → CSS / 预设 SVG / `SVG_GUARDS` 在 `content.js` 里手抄一份，必须配逐字比对测试（`test-lib.mjs` 第 17 节用 `fs` 读 `content.js` 比）。**坑**：比对拿的是**文件原文**，带换行的 SVG 要写成**模板字符串**（`'\n'` 在原文里是「反斜杠 + n」，squash 空白也对不上）。
+**content script 不能 `import`** → CSS / 面板骨架由 `lib/panel-core.js` 通过普通脚本挂到 `window.RTPanelCore`，`content.js` 直接复用；预设 SVG 与 `SVG_GUARDS` 的唯一来源在 `lib/trigger-styles.js`，面板侧保留同形镜像并配断言。**坑**：源码断言拿的是**文件原文**，带换行的 SVG 要写成**模板字符串**（`'\n'` 在原文里是「反斜杠 + n」，squash 空白也对不上）。
 
 ---
 
@@ -198,7 +221,7 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
   - **整块必须在 `renderTemplate` 里被吃掉、不进输出** —— 原始 HTTP 报文风格把「空行之后的全部」当 body（`request-parser.js` 的 `parseRawHttp`），尾巴上的声明块不剥就会被**吞进请求体**（只有 JSON 解析失败时才靠 `repairJsonBody` 剥 `#` 行抢救，不能依赖）。剥掉之后位置就自由了，所以放末尾当附录是安全的。渲染时剥还有个副作用是好的：设置页预览里看到的就是真发出去的那份。
   - **`TARGET_LANG_CODES` 删不掉**，它的身份是「**Bing 适配器专用 + 兜底**」：Bing 配置的 `request` 是空串、`runRequest` 里有 adapter 就忽略 `requestText`（`engine.js`），适配器只拿到 `vars`（只有语言名）—— 那条路上**根本没有请求文本可以写 `#@lang`**。另外「没写表的配置」也靠它兜底，否则 `{{targetCode}}` 会变空串（`missing` 只在「key 不在表里」时记，塞个空串进去就是静默失败）。README「配置怎么写」里有完整表可抄。
 - 一条配置带两段模板：`config.request` 翻文字、`config.imageRequest` 翻图。挑哪段只认 `requestTemplateFor(item, context)`，别在别处再判一次。`{{imagePart}}` 是「一段模板两用」的备选，必须裸写、只能放最后。**参数是「请求条目」不是 config** —— 主请求和后备同形（见下面那条）。
-- 挑**哪条配置**只认 `pickRequestConfig(state, configId, hasImage)`（紧跟 `requestTemplateFor` 之后）：文字走传进来的 / 存档里 `activeConfigId` 那条；图片在勾了「禁用外置 OCR」时优先看 `state.ocr.imageConfigId`，**那条能翻图（`canTranslateImage`）才改道**，否则回退。`background.js` 就这一个入口（它 import 里已经没有 `getConfig` 了）。单测在 `test-lib` 第 15d 节。
+- 挑**哪条配置**只认 `pickRequestConfig(state, configId, hasImage, multiSlot)`（紧跟 `requestTemplateFor` 之后）：文字走传进来的 / 存档里 `activeConfigId` 那条；图片在勾了「禁用外置 OCR」时优先看 `state.ocr.imageConfigId`，**那条能翻图（`canTranslateImage`）才改道**，否则回退；`multiSlot` 决定图片模式是每条槽各用自己的配置，还是统一走 `imageConfigId`。`background.js` 就这一个入口（它 import 里已经没有 `getConfig` 了）。单测在 `test-lib` 第 15d 节。
 - **后备请求**（一个配置里挂几条请求，主请求挂了按顺序往下试）：主请求那几个字段仍躺在配置**顶层**（`adapter` / `request` / `imageRequest` / `path` / `responseMode`），后备躺在 `config.fallbacks[]`，每条都是**完整的一条请求**（自己的 `id` / `enabled` + 同名字段，**没有 `name`**），另加 `config.mainEnabled`（默认 true）。**老存档没这两个字段 = 行为一个字节都不变。**
   - 三个出口在 `lib/store.js`：`mainRequest(config)` 把顶层字段包成和后备**同形**的条目（`main: true`）、`allRequests(config)` 返回「主 + 全部后备（不管勾没勾）」（设置页按它画块）、`requestChain(config)` 只返回**勾上的**；**一条都没勾时退回主请求** —— 一条配置存在却什么都不发是个没人看得懂的死状态。
   - **后备没有名字这个字段**：它叫什么由**它在链里的位置**决定，`allRequests` 里现算 `name: \`后备 ${i + 1}\``（所以调序后名字跟着变）。让用户改名就得处理重名 / 空名，而这个名字只出现在状态行和块头上，改它没有任何价值（kniph 2026-10-13 定的）。
@@ -469,7 +492,7 @@ export PYTHONIOENCODING=utf-8
 
 - **`postMessage` 本身会抛**：端口「存在但已断开」时抛 `Attempting to use a disconnected port object`。`content.js` 的 `postOrFail` 原来是这个文件里唯一漏了 try/catch 的发送点（另两处裸 abort 和后台的 `safePost` 都包了）。
 
-- **跨文件手抄的那一份要配逐字/逐值断言**：`formatBytes` 两份实现的小数位规则原来不同，同一张图在设置页是「49 KB」、面板是「48.8 KB」。两份面板 CSS 同理（`content.js` 内联 vs `lib/panel-styles.js`）。
+- **跨文件纯逻辑优先收成单一来源**：`formatBytes` 现在只在 `lib/panel-core.js` 定义一份，面板与设置页都从 `window.RTPanelCore` 取；`localizeResult` 收在 `lib/localize.js`，后台与设置页按同步/异步翻译函数复用。测试直接调用真实现锁行为，不再锁两份源码形状。
 
 - **加了用户设置就别在别处写死默认值**：`frame-bridge.js` 原来写死 `slice(0, 8000)`，于是「单次最多发送字数」调到 8000 以上的用户，iframe 里的选区被静默砍到 8000。执行点只留一处（`content.js` 的 `translate()`）。
 

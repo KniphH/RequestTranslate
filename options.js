@@ -25,7 +25,7 @@ import {
 /* 两个样式表都由 lib/panel-core.js 提供（普通脚本、挂在 window.RTPanelCore 上，
    options.html 里它在 options.js 之前加载）。以前是 import 两个 module，现在一处。
    原因见 lib/panel-core.js 头注：content script 不能 import，样式表必须能两边共用。 */
-const { TRIGGER_CSS, PANEL_CSS } = window.RTPanelCore;
+const { TRIGGER_CSS, PANEL_CSS, formatBytes } = window.RTPanelCore;
 
 /* 文案查表。lib/i18n.js 是普通脚本、在 options.html 里排在 options.js 之前；
    万一没加载，回落成中文原文 —— 设置页不能因为少一个文件就显示成 key。 */
@@ -62,8 +62,9 @@ function inline(html) {
 }
 /* 「主请求 + 后备」那套链函数住在 lib/requests.js —— 配置和 OCR 供应商共用
    （store.js 和 ocr.js 都 import 它，谁也不用反过来依赖谁）。 */
-import { uid, allRequests, requestChain, requestTemplateFor } from './lib/requests.js';
+import { uid, allRequests, requestChain, requestTemplateFor, planRequestAttempts } from './lib/requests.js';
 import { runRequest, previewRequest } from './lib/engine.js';
+import { localizeResult } from './lib/localize.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
 import { ADAPTERS } from './lib/adapters.js';
 import { BUILTIN_VAR_HINTS, VAR_HINT_KEYS, TARGET_PRESETS, orderedLangCodes, defaultTargetNames, langDisplayName, isSecretVar, modelCandidates, modelVarFor } from './lib/template.js';
@@ -175,19 +176,6 @@ function warnText(w) {
     return text + (w.shape || '');
   }
   return String(w == null ? '' : w);
-}
-
-/** result 里的 error / warnings 按当前语言渲染一次（background 走同一套逻辑）。 */
-function localizeResult(r) {
-  if (!r) return r;
-  if (Array.isArray(r.problems) && r.problems.length) {
-    r.error = r.problems.map((p) => T(p.code, p.text, p.params || [])).join('；');
-  } else if (r.errorCode) {
-    r.error = T(r.errorCode, r.error, r.errorParams || []);
-  }
-  r.warnings = (r.warnings || []).map((w) =>
-    (w && typeof w === 'object' && w.code) ? T(w.code, w.text, w.params || []) : w);
-  return r;
 }
 
 function escapeHtml(s) {  return String(s ?? '')
@@ -392,17 +380,6 @@ const EYE_SVG =
   'stroke-width="1.3" stroke-linecap="round" aria-hidden="true">' +
   '<path d="M1.6 8s2.5-4.3 6.4-4.3S14.4 8 14.4 8s-2.5 4.3-6.4 4.3S1.6 8 1.6 8Z"/>' +
   '<circle cx="8" cy="8" r="1.8"/></svg>';
-/**
- * 预览的缩放比与假想视口高度。
- *
- * 真面板宽度可以到 1600px，塞不进设置页 —— 整体乘一个统一的比例缩下来，
- * **所有量共用同一个比例**，这样预览里「宽 460 : 字号 20」的比值和真面板一致。
- * 以前三个量各乘各的（0.45 / 0.75 / …），所以看着对不上（kniph 2026-10-17）。
- */
-const PV_SCALE = 0.42;
-/** 换算 vh 用的假想视口高度（真面板按浏览器窗口算，预览没窗口可用） */
-const PV_VIEWPORT_H = 800;
-
 /** 「面板显示条数」的取值范围（1~4）。**只在这里写一次** ——
  *  原来这个夹取散在 6 处（store 归一化 / 设置页读 / 写 / 两处业务判断 / 预览），
  *  改上限时漏一处就会打架（kniph 2026-10-17 通读时指出）。 */
@@ -1584,12 +1561,7 @@ async function runTest() {
 
   /* 先把整条链要发什么排出来：每条请求自己的模板 / 管模型的变量 / 候选列表。
      **在循环外一次算好**，这样徽章里的「一共几次」和实际发出去的次数是同一份数。 */
-  const plan = chain.map((item) => {
-    const requestText = requestTemplateFor(item, {});
-    const mkey = modelVarFor(requestText, vars);
-    const models = modelCandidates(requestText, vars);
-    return { item, requestText, mkey, attempts: models.length ? models : [null] };
-  });
+  const plan = chain.map((item) => ({ item, ...planRequestAttempts(item, vars, {}) }));
   const total = plan.reduce((n, p) => n + p.attempts.length, 0);
   const rotating = total > plan.length;
 
@@ -1624,7 +1596,7 @@ async function runTest() {
       } catch (err) {
         result = { ok: false, status: 0, ms: 0, text: '', error: String(err && err.message), warnings: [], raw: '' };
       }
-      result = localizeResult(result);
+      result = await localizeResult(result, T);
       sent += 1;
       els.testResult.insertAdjacentHTML(
         'beforeend',
@@ -2225,9 +2197,6 @@ function renderOcrDisabled() {
   els.oTestLabel.textContent = off ? T('ocr_test_label_img', '测试图片配置') : T('opt_set_012', '测试');
   els.ocrTestHint.hidden = off;
   els.imgcfgTestHint.hidden = !off;
-  /* 图是从哪一条发出去的 —— 图片模板挂在后备上时摊的是后备那一段，
-     不说一句会让人以为预览摊错了（「我主请求里没写这个啊」）。 */
-  const imgOn = imgForTest ? imageItem(imgForTest) : null;
   els.oPreviewSummary.textContent = off
     ? T('ocr_preview_summary_img', '这次会发出去的请求（示例图 · Key 已打码）')
     : T('opt_set_011', '这次会发出去的请求（Key 已打码）');
@@ -2484,22 +2453,6 @@ function bindOcr() {
 /* 和配置栏那个「测试」同构：发一次真请求，把结果摊开看。
    区别只在输入 —— 那边是一段文本，这边是一张图片：默认拿**剪切板里的第一张图**
    （就是你平时右键要翻的那张），也可以先挑一张本地图片再点。 */
-
-/**
- * 字节数 → 人能读的大小。
- *
- * ⚠️ **这个函数有两份**：这份是设置页的，`content.js` 里那份是面板的
- * （content script 不能 import，只能手抄 —— 和 TRIGGER_CSS / PANEL_CSS 同一个处境）。
- * 两份**必须逐字一致**：它们显示的是同一个量（截图 / 响应的大小），
- * 各写各的就会出现「设置页说 49 KB、面板说 48.8 KB」（kniph 2026-10-18 通读发现，
- * 原来两份的小数位规则就不一样）。test-lib 有一条断言逐值比对两边的输出。
- */
-function formatBytes(n) {
-  const b = Math.max(0, Number(n) || 0);
-  if (b < 1024) return b + ' B';
-  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
-  return (b / 1024 / 1024).toFixed(1) + ' MB';
-}
 
 function truncateText(s, n) {
   const t = String(s ?? '');
@@ -3223,13 +3176,13 @@ async function onHistoryAction(e) {
   btn.textContent = T('opt_translating', '翻译中…');
     try {
       const vars = buildVars(state, String(h.src || ''), {});
-      const r = localizeResult(await runRequest({
+      const r = await localizeResult(await runRequest({
         requestText: requestTemplateFor(cfg, {}),
         adapter: cfg.adapter,
         vars,
         path: cfg.path,
         responseMode: cfg.responseMode,
-      }));
+      }), T);
       if (r && r.text) {
         /* 把新结果写回这条记录，并记下这次用的是哪条配置 */
         h.dst = String(r.text).slice(0, 5000);

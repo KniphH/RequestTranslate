@@ -3,6 +3,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { contentParts, readContentSrc } from './content-src.mjs';
 
 // store.js 依赖 chrome.storage，先给个最小 mock
 globalThis.chrome = {
@@ -21,16 +22,17 @@ const {
   renderTemplate, escapeJsonString, imageContentPart, targetCodeOf, TARGET_PRESETS,
   splitVarValues, modelCandidates, modelVarFor, firstModelVars, isSecretVar
 } = await import('../lib/template.js');
-const { parsePath, getByPath, extractContent, describeShape } = await import('../lib/extract.js');
+const { parsePath, extractContent, describeShape } = await import('../lib/extract.js');
 const {
   DEFAULT_CONFIGS, DEFAULT_SETTINGS, moveItem, moveVisibleItem, dropIndex, buildVars,
   pickRequestConfig, canTranslateImage, mergeConfigs, freshConfigs, loadState, exportState, importState
 } = await import('../lib/store.js');
 // 「主请求 + 后备」那套链函数住在 lib/requests.js —— 配置和 OCR 供应商共用（见该文件头注）
-const { uid, normalizeRequestItem, mainRequest, allRequests, requestChain, requestTemplateFor } = await import('../lib/requests.js');
+const { normalizeRequestItem, mainRequest, allRequests, requestChain, requestTemplateFor, planRequestAttempts } = await import('../lib/requests.js');
 // 导出文件口令加密（node 22 自带 webcrypto，和扩展里的 Web Crypto 同源同 API）
 const { encryptExport, decryptExport, isEncryptedExport } = await import('../lib/crypto.js');
 const { previewRequest, maskRequest, readResponseBody, fixJsonBody } = await import('../lib/engine.js');
+const { localizeResult } = await import('../lib/localize.js');
 const { adoptPanelOwned, PANEL_OWNED_SETTING_KEYS } = await import('../lib/store.js');
 const { toBingLang, hasAdapter } = await import('../lib/adapters.js');
 const {
@@ -930,7 +932,7 @@ section('13. 按钮样式：content.js 里的副本必须和 lib 一致');
   // content script 不能 import，所以 content.js 里手抄了一份 CSS、两个预设 SVG
   // 和那一组安全检查正则。抄漏一个字就会「设置页预览和实际按钮长得不一样」，
   // 或者「设置页说合格、页面上却不显示」，这里逐字比对兜住。
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
   const squash = (s) => s.replace(/\s+/g, '');
 
   check('content.js 不再手抄按钮样式表（整份走 RTPanelCore.PANEL_CSS）',
@@ -1856,7 +1858,7 @@ section('15d. 谁去翻译这一条：文字用顶栏那条，图片可另指一
   /* content script 不能 import，content.js 里那份 imageCapable() 必须是同一句 ——
      这条钉的是「别只改一边」。**不比对源码字面量**（改个空格就误报），
      而是把 content.js 那个函数抠出来真跑一遍，和 canTranslateImage 逐例对答案。 */
-  const contentSrc = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const contentSrc = readContentSrc();
   const capSrc = /function imageCapable\(c\) \{[\s\S]*?\n  \}/.exec(contentSrc);
   const imageCapable = capSrc ? new Function('return (' + capSrc[0] + ')')() : null;
   check('能从 content.js 里抠出 imageCapable()', typeof imageCapable === 'function');
@@ -1979,7 +1981,10 @@ section('15e. 后备请求：一个配置里挂几条请求，主请求挂了往
   check('外层循环写在 model 循环外面',
     bgSrc.indexOf('for (let r = 0; r < runnable.length') < bgSrc.indexOf('for (let i = 0; i < attempts.length'));
   check('每换一条请求都重挑模板（图片那次才用得上图片模板）',
-    /const requestText = requestTemplateFor\(item, msg\.context \|\| \{\}\)/.test(bgSrc));
+    /const \{ requestText, mkey, attempts \} = planRequestAttempts\(item, vars, msg\.context \|\| \{\}\)/.test(bgSrc) &&
+      /* 规划必须落在外层循环里、内层 model 循环之前 —— 挪出去就退化成「整批只挑一次模板」。 */
+      bgSrc.indexOf('planRequestAttempts(item, vars') > bgSrc.indexOf('for (let r = 0; r < runnable.length') &&
+      bgSrc.indexOf('planRequestAttempts(item, vars') < bgSrc.indexOf('for (let i = 0; i < attempts.length'));
   check('每条请求跑自己的适配器 / 路径 / 响应格式',
     bgSrc.includes('adapter: item.adapter') && bgSrc.includes('path: item.path') &&
     bgSrc.includes('responseMode: item.responseMode'));
@@ -2382,7 +2387,7 @@ section('18. 目标语言：下拉挑语言，接口要的代码自动转');
   /* 顺序**只能有一处规则**：设置页调 template 的 orderedLangCodes，
      面板调 panel-core 的同名函数（content 不能 import），两份必须同规则。 */
   check('两边都调 orderedLangCodes（不是各写一遍排序）',
-    js.includes('orderedLangCodes') && readFileSync(new URL('../content.js', import.meta.url), 'utf8').includes('RTPanelCore.orderedLangCodes'));
+    js.includes('orderedLangCodes') && readContentSrc().includes('RTPanelCore.orderedLangCodes'));
   check('两份 orderedLangCodes 行为一致（同样输入 → 同样输出）',
     (() => {
       const tplSrc = readFileSync(new URL('../lib/template.js', import.meta.url), 'utf8');
@@ -2417,7 +2422,7 @@ section('18. 目标语言：下拉挑语言，接口要的代码自动转');
      content script import 不了模块，候选只能由后台随 ready 捎过去 ——
      这两件事缺哪一件，那个下拉都是空的或者错的。 */
   const bgJs = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
-  const panelJs = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const panelJs = readContentSrc();
   /* 面板骨架 2026-11-01 搬去 lib/panel-core.js（网页与设置页预览共用同一份），
      所以「下拉存在」要在那份里找、「谁在用它」仍看 content.js。 */
   const coreJs = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
@@ -2614,7 +2619,7 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     !(manifest.permissions || []).includes('proxy'), (manifest.permissions || []).join(','));
 
   const srcFiles = [
-    'background.js', 'content.js', 'options.js', 'popup.js', 'offscreen.js',
+    'background.js', ...contentParts(), 'options.js', 'popup.js', 'offscreen.js',
     'lib/engine.js', 'lib/store.js', 'lib/adapters.js', 'lib/ocr.js'
   ];
   const allSrc = srcFiles.map((f) => read('../' + f)).join('\n');
@@ -2641,7 +2646,7 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
 {
   const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
   const manifest = JSON.parse(read('../manifest.json'));
-  const content = read('../content.js');
+  const content = readContentSrc();
   const background = read('../background.js');
   const options = read('../options.js');
   const html = read('../options.html');
@@ -2663,7 +2668,7 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
      ①「不能多选配置」= 槽位一进来就装满，选谁都只是挪位置；
      ②「实际直传把所有配置全发出去」= targets = slots.map(...)。 */
   {
-    const csrcSeed = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const csrcSeed = readContentSrc();
     check('图片模式不再「按 N 条把图片配置全铺开」',
       !/\[primary, \.\.\.rest\]/.test(csrcSeed));
     const hasListPath = csrcSeed.includes("seeded = ordered.slice(0, slotLimit());");
@@ -2681,7 +2686,7 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
      同优先级靠「后出现」胜出，形成「默认 < 预设 < 自定义」三层，不用 !important。
      同时要暴露稳定钩子（#rt-panel / [data-rt-theme]），否则用户写不出选择器。 */
   {
-    const csrcCss = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const csrcCss = readContentSrc();
     const osrcCss = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
     const ssrcCss = readFileSync(new URL('../lib/store.js', import.meta.url), 'utf8');
     check('真面板把用户 CSS 追加到 shadow root 末尾',
@@ -2760,15 +2765,17 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
       !/export const TRIGGER_CSS/.test(read('../lib/trigger-styles.js')),
     'panel-core 该有一份、两个旧 lib 该没有');
   check('content.js 与 options.js 都从 window.RTPanelCore 取样式（不是手抄）',
-    /window\.RTPanelCore\.PANEL_CSS/.test(read('../content.js')) &&
+    /window\.RTPanelCore\.PANEL_CSS/.test(readContentSrc()) &&
       /* content.js 只取 PANEL_CSS 就够 —— TRIGGER_CSS 已被它内部插值拼好，
          单独再取一份就是死代码（第六版 §2 ⑦ 指出并已删）。 */
-      /* options.js 用的是解构写法 const { TRIGGER_CSS, PANEL_CSS } = window.RTPanelCore;
-         所以这里不能找 `.PANEL_CSS` 字面 —— 找解构里同时出现两个名字。 */
-      /\{\s*TRIGGER_CSS\s*,\s*PANEL_CSS\s*\}\s*=\s*window\.RTPanelCore/.test(read('../options.js')),
+      /* options.js 用的是解构写法 const { TRIGGER_CSS, PANEL_CSS, … } = window.RTPanelCore;
+         所以这里不能找 `.PANEL_CSS` 字面 —— 找解构里同时出现这两个名字。
+         解构里还可能有别的共用函数（formatBytes），所以不锁名字顺序与个数；
+         「formatBytes 只有一份」由下面「formatBytes 只在 panel-core 定义一份」那几条管。 */
+      /\{[^}]*\bTRIGGER_CSS\b[^}]*\bPANEL_CSS\b[^}]*\}\s*=\s*window\.RTPanelCore/.test(read('../options.js')),
     '两边都应走全局对象');
   check('content.js 里不再有内联的面板 CSS 大块（合并后只剩一行引用）',
-    !/style\.textContent = `/.test(read('../content.js')),
+    !/style\.textContent = `/.test(readContentSrc()),
     '没有就地贴样式表了');
 
 
@@ -2846,7 +2853,7 @@ section('21. 结果区最大高度：默认值 = 原来写死的那个数，而�
   eq('默认值就是原来写死的 46（升级看不出变化）', DEFAULT_SETTINGS.panelMaxHeight, 46);
 
   // content.js 手抄了一份 prefs 初值（content script 不能 import），两边都得有
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
   check('content.js 那份 prefs 初值里也有它（且同是 46）', /\bpanelMaxHeight:\s*46\b/.test(src));
   /* CSS 部分改读唯一真相源 PANEL_CSS（2026-11-09 合并后 content.js 里没有样式表了）；
      行为部分（classList.toggle）仍在 content.js。 */
@@ -2860,7 +2867,7 @@ section('22. 按钮：贴鼠标 + 自动消失');
 {
   /* 鼠标划词时按钮改成**无条件贴鼠标**，不再从选区里挑「离鼠标近的那一头」。
      老逻辑在「拖一大段 / 那一行特别长 / 双击选段」时挑出来的角离鼠标很远。 */
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
 
   check('挑「离鼠标近的那一头」那段老逻辑已经删掉', !src.includes('dist2(head.left'));
   check('鼠标这一路走 atMouse', /atMouse:\s*true/.test(src) && src.includes('found.atMouse'));
@@ -2931,7 +2938,7 @@ section('23. 框选截图：覆盖层不铺位图，滚动条只在裁的那一�
   /* A 方案（kniph 2026-10-11 定）：覆盖层**不铺底图**，只铺一层压暗的挖洞，页面原样可见
      —— 用户看到的是「直接对着页面框」。位图只在**松手那一刻**用来裁框里那块，
      所以「那台机器有没有滚动条」这件事只在 cropShot 里处理一次，预览那头根本不存在。 */
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
 
   check('老那套「覆盖层先铺一张底图再裁」已经删掉',
     !src.includes('paintShot') && !src.includes('shotSrcW') && !src.includes('painted') &&
@@ -2954,8 +2961,8 @@ section('23. 框选截图：覆盖层不铺位图，滚动条只在裁的那一�
     src.includes('hostEl.setPointerCapture(e.pointerId)'));
   check('拖框期间还能滚页面：提示语里写了，且覆盖层不吃 wheel',
     src.includes('可滚动页面') && !src.includes("addEventListener('wheel'"));
-  check('松手后先拆覆盖层，再去裁图（裁图期间用户能继续翻页）',
-    /finish\(\);\s*\n\s*cropShot\(dataUrl, rect\)\.then/.test(src));
+  check('松手后先拆覆盖层，再按松手那一刻的位图去裁图（裁图期间用户能继续翻页）',
+    /finish\(\);\s*\n\s*shotBitmapAtRelease\(dataUrl, scrolled\)\s*\n\s*\.then\(\(bitmap\) => cropShot\(bitmap, rect\)\)/.test(src));
 
   // 裁剪那头的两个不变量
   check('切掉的判据 = 视口宽/高 − 内容宽/高（乘 dpr）',
@@ -2984,7 +2991,7 @@ section('24. content.js 的两种「铺界面」骨架收口（别再散回各�
        —— 两个函数必须存在；
        —— 那 5 个位置不许再手写那串样板（busy= / retryBtn.disabled / dataset.placeholder…）；
        —— 入口函数必须真的调它们。 */
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
 
   check('有 enterBusy 与 showFailure 两个公共骨架',
     src.includes('function enterBusy(placeholder, statusText, opts = {})') &&
@@ -3119,14 +3126,27 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
   );
   check('buildVars 不带 model（留给用户自定义变量，别撞名）', !('model' in builtins));
 
+  /* ---- 候选规划纯函数：后台与设置页共用，行为不随调用方漂移 ---- */
+  {
+    const item = { request: 'curl https://x/{{GEMINI_MODEL}}', imageRequest: 'POST https://x/img\n{{image}}' };
+    const vars = { GEMINI_MODEL: 'a\nb' };
+    const textPlan = planRequestAttempts(item, vars, {});
+    eq('规划：认出管模型的变量键', textPlan.mkey, 'GEMINI_MODEL');
+    eq('规划：候选按行拆开', JSON.stringify(textPlan.attempts), JSON.stringify(['a', 'b']));
+    const imgPlan = planRequestAttempts(item, vars, { image: 'data:image/png;base64,x' });
+    eq('规划：有图时用图片模板', imgPlan.requestText.includes('/img'), true);
+    eq('规划：没有候选时保留 [null]', JSON.stringify(planRequestAttempts({ request: 'curl https://x' }, {}).attempts), '[null]');
+  }
+
   /* ---- 后台那个回退循环，把性质钉住（背景层循环，绝不进 runRequest） ---- */
   const bg = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
   const engine = readFileSync(new URL('../lib/engine.js', import.meta.url), 'utf8');
 
   check('回退循环在 background.js 里（不在 engine.runRequest）',
-    bg.includes('modelVarFor(requestText, vars)') && bg.includes('for (let i = 0; i < attempts.length'));
+    bg.includes('planRequestAttempts(item, vars, msg.context || {})')
+      && bg.includes('for (let i = 0; i < attempts.length'));
   check('候选在链循环里算（每条后备的模板可能不一样，管模型的变量可能不是同一个）',
-    /for \(let r = 0; r < runnable\.length[\s\S]{0,700}modelCandidates\(requestText, vars\)/.test(bg));
+    /for \(let r = 0; r < runnable\.length[\s\S]{0,700}planRequestAttempts\(item, vars/.test(bg));
   check('runRequest 保持「一次调用 = 一次请求」，没被改成内部循环',
     /export async function runRequest/.test(engine) &&
     !/for \(let i = 0; i < attempts\.length/.test(engine));
@@ -3140,14 +3160,14 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
     bg.includes('statusText') && bg.includes('type: \'start\''));
   check('面板接住 statusText 并拼进状态行（走 i18n）',
     /T\('panel_requesting_with'[^)]*\[msg\.statusText\]/.test(
-      readFileSync(new URL('../content.js', import.meta.url), 'utf8')));
+      readContentSrc()));
 
   /* ---- 设置页那个「测试」也得逐个试 model（kniph 2026-10-14 报的）----
      原来只发第一个：第一个恰好挂了就报一片红，用户得出「这条配置坏了」——
      而面板上（会轮换）明明是好的。 */
   const optSrc = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
   check('设置页「测试」先排好整条链的计划，每条请求自己算「谁管模型」',
-    /const plan = chain\.map\(\(item\) => \{[\s\S]{0,300}modelVarFor\(requestText, vars\)/.test(optSrc));
+    /const plan = chain\.map\(\(item\) => \(\{ item, \.\.\.planRequestAttempts\(item, vars, \{\}\) \}\)\)/.test(optSrc));
   check('测试里覆盖的也是**命中的键名**（和后台同一处规矩）',
     optSrc.includes('{ ...vars, [mkey]: model }'));
   check('不轮换时徽章文案走 i18n（第 i 条拿到译文，后面 N 条没跑）',
@@ -3333,49 +3353,30 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
      一张完全不相关的图（kniph 报的 bug）。
      图在哪儿：直传那张 content 自己存着（lastOcr.image）；OCR 那两条路（剪切板 /
      框选）图在后台手里，发 reuse 让它接着用上一次那张。 */
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
   const bg = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
 
-  /* formatBytes 有**两份**（设置页 options.js + 面板 content.js，后者不能 import）。
-     它们显示的是同一个量（截图 / 响应的大小），必须逐字一致 —— 原来小数位规则不同，
-     同一张图会出现「设置页 49 KB / 面板 48.8 KB」（kniph 2026-10-18 通读发现）。
-     这里把两边函数体抽出来逐值比对，不是只看「有没有这个函数」。 */
-  /* 按**花括号配对**取函数体（不能直接找 '\n}' —— content.js 那份是缩进过的，
-     结尾是 '\n  }'，朴素查找会切错）。 */
-  const grabFn = (src, name) => {
-    const i = src.indexOf('function ' + name + '(');
-    if (i < 0) return '';
-    let depth = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k += 1) {
-      if (src[k] === '{') depth += 1;
-      else if (src[k] === '}') {
-        depth -= 1;
-        if (depth === 0) return src.slice(i, k + 1);
-      }
-    }
-    return '';
-  };
-  const fbOpt = grabFn(readFileSync(new URL('../options.js', import.meta.url), 'utf8'), 'formatBytes');
-  const fbCon = grabFn(readFileSync(new URL('../content.js', import.meta.url), 'utf8'), 'formatBytes');
-  const norm = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
-  check('两份 formatBytes 逐字一致（设置页 vs 面板）',
-    !!fbOpt && !!fbCon && norm(fbOpt) === norm(fbCon));
-  // 真的跑一遍：两份对同一批字节数必须给同一个字符串
-  const mk = (body) => new Function('n', body.replace(/^function formatBytes\(n\)\s*\{/, '').replace(/\}\s*$/, ''));
-  const f1 = mk(fbOpt);
-  const f2 = mk(fbCon);
+  /* formatBytes 只在 panel-core 定义一份，content / options 都从 RTPanelCore 取。
+     这里直接调用真实现，锁行为而不锁源码形状。 */
+  const formatBytes = window.RTPanelCore.formatBytes;
+  const optSrcForFmt = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+  check('formatBytes 只有 panel-core 一份（设置页与面板都不再手抄）',
+    typeof formatBytes === 'function'
+      && !/function formatBytes/.test(src)
+      && !/function formatBytes/.test(optSrcForFmt));
   const samples = [0, 1, 512, 1023, 1024, 2048, 9999, 10240, 27700, 50000, 1048575, 1048576, 2097152];
-  const diff = samples.filter((n) => f1(n) !== f2(n));
-  check('两份 formatBytes 对同一批值输出相同（0 到 2MB）', diff.length === 0,
-    diff.length ? diff.map((n) => n + ':' + f1(n) + '≠' + f2(n)).join(' ') : f1(50000));
+  const expected = ['0 B', '1 B', '512 B', '1023 B', '1.0 KB', '2.0 KB', '9.8 KB', '10.0 KB', '27.1 KB', '48.8 KB', '1024.0 KB', '1.0 MB', '2.0 MB'];
+  check('formatBytes 对同一批值输出不变（0 到 2MB）',
+    samples.every((n, i) => formatBytes(n) === expected[i]),
+    samples.map((n) => n + ':' + formatBytes(n)).join(' | '));
   check('formatBytes 边界：<1KB 是整数 B、1MB 起走 MB',
-    f1(512) === '512 B' && f1(1024) === '1.0 KB' && f1(1048576) === '1.0 MB',
-    [f1(512), f1(1024), f1(1048576)].join(' | '));
-  check('formatBytes 不给负数 / 非数字出怪值', f1(-5) === '0 B' && f1('abc') === '0 B', f1(-5) + ' | ' + f1('abc'));
+    formatBytes(512) === '512 B' && formatBytes(1024) === '1.0 KB' && formatBytes(1048576) === '1.0 MB');
+  check('formatBytes 不给负数 / 非数字出怪值',
+    formatBytes(-5) === '0 B' && formatBytes('abc') === '0 B');
   /* postOrFail 必须接住 postMessage 抛出的异常（kniph 2026-10-18 第 8 轮通读）。
      端口「存在但已断开」时 Chrome 会抛 "Attempting to use a disconnected port object"。
      **抠 content.js 的真代码跑**（不比对源码字面量）—— 造一个会抛的假端口。 */
-  const csrcForPof = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const csrcForPof = readContentSrc();
   const pofSrc = (() => {
     const i = csrcForPof.indexOf('function postOrFail(');
     if (i < 0) return '';
@@ -3429,10 +3430,12 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
   }).providers.find((x) => x.id === 'builtin-siliconflow');
   check('新形状存档仍然逐字段覆盖内置',
     newShape.request === 'curl https://mine' && newShape.name === '改过的');
-  check('abort 时 runBatch 递增（不只是 abort controller）',
-    /if \(msg\.type === 'abort'\)[\s\S]{0,400}runBatch \+= 1/.test(bgSrc));
-  check('abort 时 ocrSeq 递增（OCR 那条同样要判废）',
-    /if \(msg\.type === 'abort'\)[\s\S]{0,400}ocrSeq \+= 1/.test(bgSrc));
+  check('整批 abort 递增 runBatch；单条 abort 只中止指定 configId',
+    /if \(msg\.type === 'abort'\)[\s\S]*?const onlyId = msg\.configId/.test(bgSrc)
+      && /runVersions\.set\(onlyId/.test(bgSrc)
+      && /runBatch \+= 1;[\s\S]*?ocrSeq \+= 1/.test(bgSrc));
+  check('单条 abort 不碰 OCR（只有整批 abort 才递增 ocrSeq）',
+    /if \(onlyId\) \{[\s\S]*?return;[\s\S]*?ocrSeq \+= 1/.test(bgSrc));
   /* runCtrls 是「每条配置一个 controller」的 Map：早退（没模板 / 抛错）和正常结束
      都要把自己摘掉，否则一轮轮翻译下来这个 Map 只增不减。 */
   check('runCtrls 在每个出口都会 delete（早退 + 正常结束）',
@@ -3575,7 +3578,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
      frame-bridge.js 原来写死 slice(0, 8000)，于是把上限调到 8000 以上的用户，
      普通页面能发 5 万字、iframe 里的选区却被静默砍到 8000（kniph 2026-10-18 通读）。 */
   const bridgeSrc = readFileSync(new URL('../frame-bridge.js', import.meta.url), 'utf8');
-  const csrcForCap = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const csrcForCap = readContentSrc();
   const capInTranslate = /const limit = Math\.max\(1, Number\(prefs\.maxChars\) \|\| 8000\)/.test(csrcForCap);
   check('content.js 仍然按 maxChars 截（唯一执行点还在）', capInTranslate);
   /* 比对前先**剥掉注释** —— 上面那段说明文字里就写着 `slice(0, 8000)`，
@@ -3628,7 +3631,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
      异常会炸给 ensurePort() 的每个调用点。抠真代码 + 假端口验一遍：
      connectPort 要么返回可用端口，要么返回 null，**绝不抛**。 */
   {
-    const csrcHello = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const csrcHello = readContentSrc();
     const grabFn2 = (name) => {
       const i = csrcHello.indexOf('function ' + name + '(');
       if (i < 0) return '';
@@ -3709,7 +3712,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
      原来 queueDelta 还带个 text 参数、收下就往 slots[0] 里写 —— 实际没人传过（死代码），
      但签名像「支持传文本」，真传了多配置时就会写进第一条（错的块）（kniph 2026-10-18 通读）。 */
   {
-    const csrcQ = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const csrcQ = readContentSrc();
     const qFn = (() => {
       const i = csrcQ.indexOf('function queueDelta(');
       if (i < 0) return '';
@@ -3984,7 +3987,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
    改动那两个函数时，这里要一起改（否则断言会失去意义，注释里写清楚）。 */
 {
   // 抠 content.js 的真实现执行；不再维护第二份算法。
-  const cRealSrc = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const cRealSrc = readContentSrc();
   const cutFn = (name) => {
     const at = cRealSrc.indexOf('function ' + name + '(');
     if (at < 0) return '';
@@ -4038,7 +4041,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
      的每个语言名都要挑得出标签 —— 加语言时漏改会当场红。 */
   const { TARGET_LANG_CODES } = await import('../lib/template.js');
   const speechFnSrc = (() => {
-    const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const src = readContentSrc();
     const start = src.indexOf('function speechTagsFor(lang) {');
     if (start < 0) return '';
     // 大括号配平找函数体结束（比正则稳：函数体里有 / 和引号，正则容易踩坑）
@@ -4075,7 +4078,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
   }
 
   /* 源码侧：确认 content.js 里确实用了「排除方言」这套，别被改回去 */
-  const speechSrc = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const speechSrc = readContentSrc();
   check('content.js 里保留了方言排除表（防改回 startsWith 的老写法）',
     /SPEECH_DIALECT_TAGS/.test(speechSrc) && /zh-hk/.test(speechSrc) &&
       !/startsWith\(want\)/.test(speechSrc));
@@ -4302,7 +4305,7 @@ await (async () => {
   const i18nSrc = readFileSync(new URL('../lib/i18n.js', import.meta.url), 'utf8');
   const zh = JSON.parse(readFileSync(new URL('../_locales/zh_CN/messages.json', import.meta.url), 'utf8'));
   const panelSrc = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
-  const contentSrc = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const contentSrc = readContentSrc();
   const man = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
 
   check('i18n.js 是普通脚本（挂 window.RTI18n），不是 ES module',
@@ -4565,7 +4568,7 @@ await (async () => {
   /* ---- 第六版 P1 修完后的防回归断言 ---- */
 
   /* 占位文案：CSS 是 `.rt-out.empty::before`，所以写 placeholder 时必须同时有 empty */
-  const contentSrc2 = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const contentSrc2 = readContentSrc();
   const pcSrc3 = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
   check('占位文案的 CSS 依赖 .empty（改时序就会失效）',
     /\.rt-out\.empty::before/.test(pcSrc3) && /content:\s*attr\(data-placeholder\)/.test(pcSrc3));
@@ -4678,7 +4681,7 @@ await (async () => {
   /* 2) 端口断开不能直接报「扩展已更新」——
         火狐的后台是事件页，空闲约 30 秒就被回收，端口随之断开。
         必须先尝试重连，连不上才算真错。 */
-  const contentSrcFirefox = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const contentSrcFirefox = readContentSrc();
   check('端口断开时交给 handleDisconnect（不是直接 portGone）',
     /p\.onDisconnect\.addListener\(\(\) => \{[\s\S]{0,600}handleDisconnect\(\)/.test(contentSrcFirefox) &&
       /function handleDisconnect\(\) \{/.test(contentSrcFirefox));
@@ -4713,7 +4716,7 @@ await (async () => {
      漂移的后果：老页面里的 content script 用旧初值渲染，和新装用户观感不一致。 */
   {
     const storeSrc = readFileSync(new URL('../lib/store.js', import.meta.url), 'utf8');
-    const contentSrcDefaults = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const contentSrcDefaults = readContentSrc();
     const numKeys = ['triggerSize', 'triggerIdleSec', 'triggerLeaveSec', 'panelWidth', 'panelMaxHeight', 'fontSize', 'maxChars'];
     for (const k of numKeys) {
       const a = (storeSrc.match(new RegExp(k + ':\\s*([\\d.]+)')) || [])[1];
@@ -5011,7 +5014,7 @@ await (async () => {
 
 section('批次 A 闭环：用户可见修复的行为断言');
 {
-  const cSrc = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const cSrc = readContentSrc();
   const pcSrc = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
   const cut = (s, name) => {
     /* 必须锚定「行首两空格 + function」，否则会命中注释里提到的 `function T()`。 */
@@ -5286,7 +5289,16 @@ section('变异测试补盲（2026-11-16，注入 bug 实测的 9 个漏网）')
   check('pack.py 白名单只有 lib/_locales/icons（docs 不许进包）',
     /DIRS\s*=\s*\["lib",\s*"_locales",\s*"icons"\]/.test(packPy2));
   check('done 回包必须用 wantId', /type: 'done',\s*configId: wantId/.test(bgSrc2));
-  check('localizeResult 会翻译 warnings', /r\.warnings = await Promise\.all\(/.test(bgSrc2));
+  {
+    const r = await localizeResult({
+      error: 'old', errorCode: 'fallback', errorParams: [],
+      problems: [{ code: 'p', text: 'problem', params: [] }],
+      warnings: [{ code: 'w', text: 'warning', params: [] }, 'plain']
+    }, async (key, text) => key + ':' + text);
+    check('localizeResult 会翻译 warnings，非对象 warning 原样保留',
+      r.warnings[0] === 'w:warning' && r.warnings[1] === 'plain');
+    check('localizeResult 的 problems 优先于 errorCode', r.error === 'p:problem');
+  }
   check('GET 带 body 会被拦',
     validateParsedRequest({ url: 'https://x', method: 'GET', body: 'a' }).length === 1);
 
@@ -5358,7 +5370,7 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
 {
   const optD = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
   const bgD = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
-  const ctD = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const ctD = readContentSrc();
   const pkgD = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const devDoc = readFileSync(new URL('../docs/DEVELOPMENT.md', import.meta.url), 'utf8');
   const verifyD = readFileSync(new URL('../tools/verify-pack.py', import.meta.url), 'utf8');
@@ -5369,10 +5381,67 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
   check('收起态眼睛按钮有读屏名', /eye\.setAttribute\('aria-label', eye\.title\)/.test(optD));
   check('RTL 选区会设置面板 dir，并反转贴边方向', /getComputedStyle\(node\)\.direction/.test(ctD) && /panelDirection === 'rtl'/.test(ctD) && /panel\.dir = panelDirection/.test(ctD));
   check('配置下拉回滚时显式重绘并同步 value', /renderConfigOptions\(\);\s*cfgSelect\.value = cfgMode === 'image'/.test(ctD));
+  check('多槽对比时换目标语言：所有槽一起重翻（configId 传空，不再只发当前那一条）',
+    /langSelect.addEventListener\('change'[\s\S]*?translate\(currentText, '', lastOcr \|| undefined\)/.test(ctD)
+      && !ctD.includes('translate(currentText, shownConfigId(), lastOcr || undefined)'));
+  check('框选期间滚过页面：松手时现截一张再裁（scroll 监听随覆盖层一起拆掉，后台有 rt-capture）',
+    ctD.includes("window.addEventListener('scroll', onShotScroll, true)")
+      && ctD.includes("window.removeEventListener('scroll', onShotScroll, true)")
+      && ctD.includes('shotBitmapAtRelease(dataUrl, scrolled)')
+      && /msg.type === 'rt-capture'/.test(bgD)
+      && /captureVisibleTab\(windowId/.test(bgD), String(bgD.includes('rt-capture')));
+  check('删槽后仍有在途配置：保留 busy，不读旧缓存、不清成空闲',
+    /const stillBusy = slots\.filter\([\s\S]*?if \(stillBusy\.length\)/.test(ctD)
+      && ctD.includes('resultCache.delete(configId)')
+      && ctD.includes("port.postMessage({ type: 'abort', configId })"));
+  check('单条重试 / 新增配置走 partial，后台按 configId 中止而不整批作废',
+    ctD.includes('partial: !!(opts && opts.partial)')
+      && ctD.includes('{ keepTop: keepScrollRef, partial: true }')
+      && ctD.includes('{ only: [v], partial: true }')
+      && bgD.includes('const partial = msg.partial === true')
+      && bgD.includes('runVersions.get(wantId) === versions.get(wantId)'));
+  check('配置内容变化会清空旧译文缓存（只比 configs，不被历史写入误伤）',
+    ctD.includes('nextSnapshot !== configsSnapshot')
+      && ctD.includes('JSON.stringify([state.configs, state.vars])'));
+  check('缓存命中时 busy 槽不铺旧结果',
+    /if \(sl && sl\.state === 'busy'\)[\s\S]*?renderSlots\(\)/.test(ctD));
   check('package 只把 esbuild 放在 devDependencies（运行时仍零依赖）', !!pkgD.devDependencies && !!pkgD.devDependencies.esbuild && !pkgD.dependencies);
   check('开发文档不再声称 devDependencies 为空', !/devDependencies[^\n]{0,20}都是空的/.test(devDoc));
   check('AMO 清单承认可能用 esbuild，且不再声称双语语言包', /esbuild/.test(amoD) && !/双语/.test(amoD));
   check('无参验包只选当前版本的运行包，排除 SOURCE', /request-translate-\{version\}\.zip/.test(verifyD) && !/sorted\(\(ROOT \/ "dist"\)\.glob/.test(verifyD));
+}
+
+/* ---- content 侧源码的读取口（2026-12-05 加，为拆 content.js 铺路）----
+   拆文件之前先让工具链能「把 content 侧那几份当**一份**看」：同一 content_scripts 数组里的
+   经典脚本共享全局词法作用域，逐文件读会静默漏掉跨文件的调用与计数。
+   下面几条钉住这个口子的不变量 —— 每条都能被反例打红（改了分隔符 / 忘了排除共享库 /
+   行号换算错了，都会让后面 350 条源码断言悄悄变味）。 */
+section('工具链：content 侧源码的读取口（tools/content-src.mjs）');
+{
+  const cs = await import('./content-src.mjs');
+  const parts = cs.contentParts();
+  const readAll = () => cs.readContentSrc();
+  const offsets = () => cs.contentOffsets();
+  const locate = (n) => cs.locateContentLine(n);
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  const injected = manifest.content_scripts[0].js;
+
+  check('content 侧清单来自 manifest 的第一条注入（不是写死的文件名）',
+    parts.length > 0 && parts.every((p) => injected.includes(p)), parts.join(','));
+  check('共享库（i18n / panel-core）不进拼接 —— 它们是自足 IIFE，content 侧拿不到顶层声明',
+    injected.includes('lib/i18n.js') && injected.includes('lib/panel-core.js') &&
+      !parts.includes('lib/i18n.js') && !parts.includes('lib/panel-core.js'), parts.join(','));
+  check('拼接结果 = 各文件按 manifest 顺序用 \\n 连接（分隔符换了会打断 cut() 的行首锚点）',
+    readAll() === parts.map((p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8')).join('\n'));
+  check('拼接结果里没有 panel-core 的内联 CSS（共享库被正确排除）',
+    !readAll().includes('const PANEL_CSS = `'));
+  const offs = offsets();
+  check('拼接后的行号能换算回「文件 + 行」（多文件时不串号）',
+    offs.every((o) => { const at = locate(o.startLine); return at.file === o.rel && at.line === 1; }),
+    JSON.stringify(offs));
+  check('下一个文件的起始行 = 本文件起始行 + 本文件行数（拼接只多一个换行）',
+    offs.every((o, i) => (i === 0 ? o.startLine === 1 : o.startLine === offs[i - 1].startLine + offs[i - 1].lines)),
+    JSON.stringify(offs));
 }
 
 console.log('\n' + '='.repeat(46));

@@ -32,6 +32,8 @@
     maxChars: 8000
   };
   let configs = [];
+  // 配置内容一变，旧译文缓存就全部作废（改接口 / 模型 / 提示词后不能端出上一版结果）。
+  let configsSnapshot = '';
   let activeConfigId = '';
   let currentText = '';
   let currentConfigId = '';
@@ -851,21 +853,8 @@
 
   let diagOpen = false;
 
-  /**
-   * 字节数 → 人能读的大小。
-   *
-   * ⚠️ **这个函数有两份**：这份是设置页的，`content.js` 里那份是面板的
-   * （content script 不能 import，只能手抄 —— 和 TRIGGER_CSS / PANEL_CSS 同一个处境）。
-   * 两份**必须逐字一致**：它们显示的是同一个量（截图 / 响应的大小），
-   * 各写各的就会出现「设置页说 49 KB、面板说 48.8 KB」（kniph 2026-10-18 通读发现，
-   * 原来两份的小数位规则就不一样）。test-lib 有一条断言逐值比对两边的输出。
-   */
-  function formatBytes(n) {
-    const b = Math.max(0, Number(n) || 0);
-    if (b < 1024) return b + ' B';
-    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
-    return (b / 1024 / 1024).toFixed(1) + ' MB';
-  }
+  // 与设置页共用同一份格式化规则（普通脚本通过 RTPanelCore 暴露）。
+  const formatBytes = (n) => window.RTPanelCore.formatBytes(n);
 
   function buildDiag(r) {
     const rows = [];
@@ -1542,6 +1531,15 @@
   /** 从本次显示里去掉一条（至少留一条 —— 一条都没有的话面板没东西可显示） */
   function removeSlot(configId) {
     if (slots.length <= 1) return;
+    const removed = slotBy(configId);
+    /* 删的是正在飞的那条：只中止它，别动其它槽。后台的 abort 支持按 configId 取消，
+       单条重试 / 新增配置也走 partial，不能再用「新批次」把整批一起停掉。 */
+    if (removed && removed.state === 'busy') {
+      resultCache.delete(configId);
+      if (port) {
+        try { port.postMessage({ type: 'abort', configId }); } catch { /* 端口已断 */ }
+      }
+    }
     slots = slots.filter((s) => s.configId !== configId);
     /* 删掉的正好是顶栏当前那条 → 把 currentConfigId 让给还留着的一条。
        不然下拉还停在那条**已经不在屏上**的配置上：再想把它选回来时，
@@ -1707,47 +1705,6 @@
     }
   }
 
-  /** 改动槽位之后统一收口：立即按新的槽位重来一遍（和「换配置当场重翻」一个规矩）。
-      **切配置才用缓存**（老规矩）：已经翻过的那几条直接铺回结果、不发请求，
-      只把没翻过的发出去 —— 请求在飞的时候切走、飞完结果照旧归档，切回来立刻有。 */
-  function afterSlotChange() {
-    renderConfigOptions();
-    if (!panel.classList.contains('show')) return;
-    lastOcr = null;
-    lastAction = 'translate';
-    if (!currentText) {
-      showNoCachedResult(slots[0] ? slots[0].configId : shownConfigId());
-      return;
-    }
-    const toRun = [];
-    for (const sl of slots) {
-      const hit = resultCache.get(sl.configId);
-      if (hit) {
-        sl.state = hit.fatal ? 'fail' : 'done';
-        sl.text = (hit.r && hit.r.text) || '';
-        sl.error = (hit.r && hit.r.error) || '';
-      } else {
-        toRun.push(sl.configId);
-      }
-    }
-    if (!toRun.length) {
-      // 全部有缓存：不用惊动后台（单条 = 老 renderResult 那条路）
-      cancelPendingDelta();
-      if (slots.length <= 1) {
-        const hit = resultCache.get(slots[0].configId);
-        if (hit) renderResult(hit.r, hit.ocr, hit.action, hit.fatal);
-      } else {
-        renderSlots();
-        leaveBusy();
-        setDot('ok');
-    setStatus(settledSummary(), settledAllFailed() ? 'err' : '');
-      }
-      keepPanelInView();
-      return;
-    }
-    translate(currentText, '', undefined, { only: toRun });
-  }
-
   /* 顶栏那个「目标语言」下拉的候选，由后台随 ready 一起发过来
      （content script 不能 import，别在这儿手抄一份 —— 加了语言就对不上了）。 */
   let targetLangs = [];
@@ -1875,7 +1832,7 @@
     /* 这次要跑哪些：opts.only（切配置时只跑「没缓存的那几条」，有缓存的直接铺）
        > 对比模式（槽位里的全部）> 单条路径（picked）。
        **缓存判断不在这里** —— 「重新翻译」和「新划词」都要无条件重发，
-       只有「切配置」那条路才该用缓存（老规矩，见 afterSlotChange）。 */
+       只有「切配置」那条路才该用缓存（老规矩，见 cfgSelect 的 change）。 */
     const targets = (opts && Array.isArray(opts.only) && opts.only.length)
       ? opts.only
       : ((!configId && slots.length > 1)
@@ -1908,6 +1865,8 @@
       text: payload,
       configIds: targets,
       configId: targets[0],
+      // 单条重试 / 临时加一条：只替换这几条，后台别把其它在飞槽一起中止。
+      partial: !!(opts && opts.partial),
       context: {
         url: location.href,
         title: document.title,
@@ -2014,6 +1973,17 @@
     }
   }
 
+  /** 松手那一刻屏幕上的位图：没滚过就是开框前那张；滚过要现截一张。 */
+  function shotBitmapAtRelease(dataUrl, stale) {
+    if (!stale) return Promise.resolve(dataUrl);
+    return chrome.runtime.sendMessage({ type: 'rt-capture' }).then((r) => {
+      if (!r || typeof r.dataUrl !== 'string' || !r.dataUrl.startsWith('data:image/')) {
+        throw new Error((r && r.error) || T('panel_shot_failed_short', '截图失败'));
+      }
+      return r.dataUrl;
+    });
+  }
+
   function startShot(dataUrl, error) {
     closeShot();
 
@@ -2072,6 +2042,7 @@
     const finish = () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('contextmenu', onCtx, true);
+      window.removeEventListener('scroll', onShotScroll, true);
       hostEl.remove();
       if (shotHost === hostEl) shotHost = null;
     };
@@ -2091,6 +2062,12 @@
     };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('contextmenu', onCtx, true);
+    /* 框选期间页面滚过没有。开框前那张位图只对应**当时**那一屏；滚过之后，
+       松手时下面的页面已经不是它了 —— 得现截一张再来裁，否则裁到的是滚动前的内容。
+       （捕获阶段挂在 window 上：scroll 不冒泡，但页面里任何滚动容器都会经过这里。） */
+    let scrolled = false;
+    const onShotScroll = () => { scrolled = true; };
+    window.addEventListener('scroll', onShotScroll, true);
 
     const normRect = (a, b) => ({
       left: Math.min(a.x, b.x),
@@ -2148,7 +2125,9 @@
       };
       finish();
 
-      cropShot(dataUrl, rect).then((cropped) => {
+      shotBitmapAtRelease(dataUrl, scrolled)
+        .then((bitmap) => cropShot(bitmap, rect))
+        .then((cropped) => {
         if (!cropped) {
           /* 直接在面板上报失败（beginOcrPanel 已让它进忙碌态，showFailure 负责退出去）。
              曾经这里是给后台发 { type: 'ocr-error' } —— 后台根本没有那个 handler，
@@ -2160,7 +2139,13 @@
           return;
         }
     postOrFail(beginOcrPanel(anchorRect, T('panel_recognizing', '正在识别截图…')), { type: 'ocr', dataUrl: cropped });
-      });
+        })
+        .catch((err) => {
+          /* 现截那张没截到：按「截图失败」报，别拿滚动前的旧图硬裁出一块错的内容。 */
+          const p = beginOcrPanel(anchorRect, T('panel_shot_failed_short', '截图失败'));
+          if (p) showFailure(T('panel_shot_failed', '截图失败：') + ((err && err.message) || String(err)));
+          else portGone();
+        });
     });
 
     (document.documentElement || document.body).appendChild(hostEl);
@@ -2570,16 +2555,31 @@
     const goneName = (slotBy(cidDel) || {}).name || T('panel_this_config', '这条配置');
       removeSlot(cidDel);
       renderConfigOptions();
-      /* 重画结果区。**两条路径都要照顾**：
-         · 还剩 >=2 条 → renderSlots 按块画；
-         · 只剩 1 条   → 退回单条渲染（renderResult），否则块结构消不掉。 */
+      cancelPendingDelta();
+      renderSlots();
+
+      /* **只剩一条不等于已经翻完**：它可能只是「另一条被删了，这条还在飞」。
+         只要还有 busy 槽，就保留当前状态和流式分片，绝不能去翻旧缓存 ——
+         缓存里可能是上一轮结果，showNoCachedResult 更会把在途请求清成空闲。 */
+      const stillBusy = slots.filter((s) => s.state === 'busy');
+      if (stillBusy.length) {
+        busy = true;
+        setStatus(T('panel_translating_n', '翻译中…（$1$ 条）', [String(stillBusy.length)]));
+        setDot('on');
+        return;
+      }
+
+      /* 没有在途请求时才走「最终结果」那套。单条仍用 renderResult 收口状态栏 / 诊断；
+         多条保持块结构，全部落定就汇总。 */
       if (slots.length > 1) {
-        renderSlots();
+        if (allSettled()) {
+          leaveBusy();
+          setDot(slots.some((s) => s.state === 'done') ? 'ok' : 'err');
+          setStatus(settledSummary(), settledAllFailed() ? 'err' : '');
+        }
       } else {
-        /* 只剩一条：退回单条渲染。**槽位里就有译文**（s.text），不一定在
-           resultCache 里 —— 所以优先用槽位的内容，别去查缓存。 */
         const only = slots[0];
-        const hit = resultCache.get(only.configId);
+        const hit = only && resultCache.get(only.configId);
         if (hit) {
           renderResult(hit.r, hit.ocr, hit.action, hit.fatal);
         } else if (only && only.text) {
@@ -2654,7 +2654,7 @@
     }
     // 单条模式（没有槽位）时仍要挡住「整批在跑」的连点
     if (!sl && busy) return;
-    translate(currentText, id, lastOcr || undefined, { keepTop: keepScrollRef });
+    translate(currentText, id, lastOcr || undefined, { keepTop: keepScrollRef, partial: true });
   }
 
   /**
@@ -2907,6 +2907,13 @@
     // 翻过的 → 放回上次的结果，一个请求都不发；没翻过的 → 当场用这个配置翻一次
     const hit = resultCache.get(v);
     if (hit) {
+      /* 这条还在重试 / 首字还没来时，缓存是上一轮的旧结果：不能把它铺回去冒充完成。
+         保持当前槽的 busy / 流式分片，等真正的 done 再更新。 */
+      const sl = slotBy(v);
+      if (sl && sl.state === 'busy') {
+        renderSlots();
+        return;
+      }
       /* **必须走统一入口**：多条时直接 renderResult 会把块结构冲掉（缩成一个）。 */
       renderSlotResult(v, hit.r, hit.ocr, hit.action, hit.fatal);
       /* **不要再无条件 leaveBusy**（第九版 §2 P1）：renderSlotResult 内部已经是
@@ -2917,8 +2924,9 @@
     if (currentText || (lastOcr && lastOcr.image)) {
       /* **只跑这一条**（opts.only）：顶栏拨一条时，别的槽里已经翻好的结果必须原样留着。
          不传的话 enterBusy 会当成「整批都要跑」，把其余槽一并清成「翻译中…」，
-         而那些槽根本不在本批里 —— 于是永远停在翻译中（kniph 2026-11-26 报的）。 */
-      translate(currentText, v, lastOcr || undefined, { only: [v] });
+         而那些槽根本不在本批里 —— 于是永远停在翻译中（kniph 2026-11-26 报的）。
+         后台也按 partial 处理：只中止这条，不碰其它正在飞的槽。 */
+      translate(currentText, v, lastOcr || undefined, { only: [v], partial: true });
       return;
     }
     showNoCachedResult(v);
@@ -2954,7 +2962,9 @@
       return;
     }
     if (currentText || (lastOcr && lastOcr.image)) {
-      translate(currentText, shownConfigId(), lastOcr || undefined);
+      /* **configId 传空**：多槽对比时要把所有槽都按新语言重翻。传了具体 id 就只有那一条
+         会重发，其余槽还挂着上一门语言的译文，底部却报「N 条都拿到了译文」。 */
+      translate(currentText, '', lastOcr || undefined);
       return;
     }
       setStatus(T('panel_target_lang', '目标语言：$1$', [v]));
@@ -3042,6 +3052,11 @@
   function applyState(state) {
     if (!state) return;
     if (Array.isArray(state.configs)) {
+      /* 配置内容（接口 / 模型 / 提示词 / 后备链）或变量值变了，旧译文就全部作废。
+         只比 configs + vars，不比整份 state：后台写翻译记录时不能顺手清空缓存。 */
+      const nextSnapshot = JSON.stringify([state.configs, state.vars]);
+      if (configsSnapshot && nextSnapshot !== configsSnapshot) resultCache.clear();
+      configsSnapshot = nextSnapshot;
       // img 得在这儿现算：设置页里刚填/刚清掉「图片请求模板」时，面板要跟着变
       // （ready 只在连端口那一刻发一次，靠它就会停在旧的一版）
       applyConfigList(state.configs.map((c) => ({ ...c, img: imageCapable(c) })));

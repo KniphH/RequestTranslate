@@ -15,8 +15,7 @@
  */
 
 import { loadState, pickRequestConfig, canTranslateImage, normalizeHistoryMax, buildVars } from './lib/store.js';
-import { requestTemplateFor, requestChain } from './lib/requests.js';
-import { modelCandidates, modelVarFor } from './lib/template.js';
+import { requestChain, planRequestAttempts } from './lib/requests.js';
 import { runRequest } from './lib/engine.js';
 import {
   OCR_MENU_ID,
@@ -28,6 +27,7 @@ import {
 } from './lib/ocr.js';
 import { readClipboardImage as readClipboardInPage, errText as clipErrText } from './lib/clipboard-read.js';
 import { msg as tMsg, invalidateI18nCache } from './lib/i18n-msg.js';
+import { localizeResult } from './lib/localize.js';
 // 顶栏那个「目标语言」下拉的候选。页面那边 import 不了模块，只能这样捎过去，
 // 免得在 content.js 里手抄一份 —— 加了语言两处就对不上了。
 import { TARGET_PRESETS } from './lib/template.js';
@@ -158,6 +158,20 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
    zoom 相关的 tabs 方法不需要额外的权限声明。 */
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === 'rt-capture') {
+    /* 框选截图期间页面滚过：松手那一刻让页面来要一张新的（content.js 的 shotBitmapAtRelease）。 */
+    const windowId = sender && sender.tab ? sender.tab.windowId : null;
+    if (typeof windowId !== 'number') {
+      sendResponse({ error: 'no window' });
+      return false;
+    }
+
+    chrome.tabs.captureVisibleTab(windowId, { format: 'png' })
+      .then((dataUrl) => sendResponse({ dataUrl }))
+      .catch((err) => sendResponse({ error: String((err && err.message) || err) }));
+    return true; // 异步回复，保持通道打开
+  }
+
   if (!msg || msg.type !== 'rt-get-zoom') return false;
 
   const tabId = sender && sender.tab ? sender.tab.id : null;
@@ -322,6 +336,8 @@ chrome.runtime.onConnect.addListener((port) => {
   let runBatch = 0;
   /** @type {Map<string, AbortController>} */
   const runCtrls = new Map();
+  /* 每条配置自己的代号：partial 请求不换批次，靠它判断「同一条的旧请求已作废」。 */
+  const runVersions = new Map();
   // OCR 识别用的是自己那个 —— 翻译和识别是前后脚两件事，抢同一个会让「先到的那个 abort
   // 把后到的那个一起杀掉」（面板关掉时两条都得停，所以 abort 消息两个都发）
   let ocrController = null;
@@ -341,18 +357,6 @@ chrome.runtime.onConnect.addListener((port) => {
     if (!err) return '';
     const raw = err.message ? err.message : String(err);
     return err.code ? tMsg(err.code, raw, err.extra != null ? [err.extra] : []) : raw;
-  }
-
-  async function localizeResult(r) {
-    if (!r) return r;
-    if (Array.isArray(r.problems) && r.problems.length) {
-      r.error = (await Promise.all(r.problems.map((p) => tMsg(p.code, p.text, p.params || [])))).join('；');
-    } else if (r.errorCode) {
-      r.error = await tMsg(r.errorCode, r.error, r.errorParams || []);
-    }
-    r.warnings = await Promise.all((r.warnings || []).map((w) =>
-      (w && typeof w === 'object' && w.code) ? tMsg(w.code, w.text, w.params || []) : w));
-    return r;
   }
 
   const safePost = (msg) => {
@@ -380,13 +384,22 @@ chrome.runtime.onConnect.addListener((port) => {
     if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'abort') {
-      /* **两道都要**（和 translate 那边 ++runBatch 同一个道理）：
-         abort() 只是让请求早点停，它有个窄窗口 —— 请求刚好在 abort 之前收完，
-         runRequest / runOcr 会正常返回成功。光靠 signal 拦不住那一帧，
-         必须让「批次号 / 序号」也过期，回包才会被判废。 */
-      runBatch += 1;
-      for (const c of runCtrls.values()) c.abort();
-      runCtrls.clear();
+      /* 指定 configId = 只中止这一条（面板删掉某个在飞槽）。
+         其它槽还在同一批里，不能 ++runBatch —— 那会把它们的回包一起判废。
+         identity 检查负责堵住「请求刚好在 abort 前收完」的窄窗口。 */
+      const onlyId = msg.configId ? String(msg.configId) : '';
+      if (onlyId) {
+        runVersions.set(onlyId, (runVersions.get(onlyId) || 0) + 1);
+        const c = runCtrls.get(onlyId);
+        if (c) c.abort();
+        if (runCtrls.get(onlyId) === c) runCtrls.delete(onlyId);
+        return;
+      } else {
+        /* 整批中止（关面板 / 新一次翻译）：批次号和 signal 两道一起。 */
+        runBatch += 1;
+        for (const c of runCtrls.values()) c.abort();
+        runCtrls.clear();
+      }
       ocrSeq += 1;
       if (ocrController) ocrController.abort();
       ocrController = null;
@@ -503,13 +516,31 @@ chrome.runtime.onConnect.addListener((port) => {
         ? msg.configIds
         : [msg.configId]).map((x) => String(x || '')))].filter(Boolean);
 
-      // 新批次开跑：旧批次连它正在飞的请求一起作废（abort + 批次号判废，两道都要 ——
-      // abort 是让请求早点停，批次号是保证极窄窗口里漏回来的包也进不来）
-      const myBatch = ++runBatch;
-      for (const c of runCtrls.values()) c.abort();
-      runCtrls.clear();
+      /* full = 新原文 / 换语言 / 整组重翻：旧批次全部作废。
+         partial = 单条重试 / 临时加一条：只中止被替换的那几条，其它槽继续飞。
+         两条路都靠「批次号 + 每条自己的代号 + controller identity」判废，堵住 abort 窄窗口。 */
+      const partial = msg.partial === true;
+      const myBatch = partial ? runBatch : ++runBatch;
+      const versions = new Map();
+      for (const id of ids) {
+        const v = (runVersions.get(id) || 0) + 1;
+        runVersions.set(id, v);
+        versions.set(id, v);
+      }
+      if (partial) {
+        for (const id of ids) {
+          const c = runCtrls.get(id);
+          if (c) c.abort();
+          if (runCtrls.get(id) === c) runCtrls.delete(id);
+        }
+      } else {
+        for (const c of runCtrls.values()) c.abort();
+        runCtrls.clear();
+      }
 
       const state = await loadState();
+      /* 等存档期间又来了一次 full：这一条已经过期，别再白发请求。 */
+      if (myBatch !== runBatch) return;
       // Math.max 兜负数 —— 手改存档/导入文件塞进 -5 的话，slice(0,-5) 会从尾部倒砍
       const text = String(msg.text || '').slice(0, Math.max(1, Number(state.settings.maxChars) || 8000));
       const vars = buildVars(state, text, msg.context || {});
@@ -518,6 +549,7 @@ chrome.runtime.onConnect.addListener((port) => {
          回包统统带 configId —— 面板按它把结果放进对应的槽位；
          没有 configId 的老回包按「第一条」处理（面板端兼容）。 */
       const runOne = async (wantId) => {
+        if (myBatch !== runBatch || runVersions.get(wantId) !== versions.get(wantId)) return;
         // 图片直传（勾了「禁用外置 OCR」）时用的是 OCR 栏里选定的那条**图片配置**，
         // 和顶栏那条（翻文字用的）互不干扰 —— 规则和兜底都在 pickRequestConfig 里
         /* 第 4 个参数 = 这次是不是多槽对比（ids.length > 1）。图片模式下它决定
@@ -534,8 +566,11 @@ chrome.runtime.onConnect.addListener((port) => {
            回包也因 configId 不是槽 id 而认不到槽。 */
         const ctrl = new AbortController();
         runCtrls.set(wantId, ctrl);
-        // 本次作废的判据：批次过期（用户又触发了一次）或这条被 abort
-        const alive = () => myBatch === runBatch && !ctrl.signal.aborted;
+        // 本次作废的判据：整批过期、同一条被新请求替换、或这条被 abort
+        const alive = () => myBatch === runBatch
+          && runVersions.get(wantId) === versions.get(wantId)
+          && runCtrls.get(wantId) === ctrl
+          && !ctrl.signal.aborted;
 
         /* ---- 两层「换一个再试」 ----
            外层：一条配置里可以挂几条**后备请求**，主请求挂了就按顺序试下一条
@@ -554,25 +589,18 @@ chrome.runtime.onConnect.addListener((port) => {
           : requestChain(config);
         if (hasImage && !runnable.length) {
         safePost({ type: 'fatal', configId: wantId, message: await tMsg('bg_no_image_template', '这条配置没填「图片请求模板」，没法带图翻译') });
-          runCtrls.delete(wantId);
+          if (runCtrls.get(wantId) === ctrl) runCtrls.delete(wantId);
           return;
         }
 
         let result = null;
         for (let r = 0; r < runnable.length; r += 1) {
           const item = runnable[r];
-          // 这次带图就用「图片请求模板」，否则用普通那段（图片模板留空时也回退到它）
-          const requestText = requestTemplateFor(item, msg.context || {});
+          // 这条本轮怎么试（模板 / 管模型的变量 / 候选）由纯函数统一规划。
+          const { requestText, mkey, attempts } = planRequestAttempts(item, vars, msg.context || {});
           // 状态行：主请求只报 model（老样子）；切到后备才带上它的名字，
           // 不然用户不知道「现在跑的是别人」。拼不出东西就是空串。
           const label = item.main ? '' : (item.name || '');
-
-          /* 候选**在链循环里**算：每条后备有自己的模板，管模型的变量可能不是同一个。
-             覆盖时用的是**命中的那个键名**（`mkey`），不是写死的 `model` ——
-             覆盖错了键，模板里的 {{GEMINI_MODEL}} 根本没被换掉，看起来就是「轮换没生效」。 */
-          const mkey = modelVarFor(requestText, vars);
-          const models = modelCandidates(requestText, vars);
-          const attempts = models.length ? models : [null];
 
           for (let i = 0; i < attempts.length; i += 1) {
             const model = attempts[i];
@@ -608,7 +636,7 @@ chrome.runtime.onConnect.addListener((port) => {
             } catch (err) {
               if (!alive()) return;
               safePost({ type: 'fatal', configId: wantId, message: await localizeErr(err) });
-              runCtrls.delete(wantId);
+              if (runCtrls.get(wantId) === ctrl) runCtrls.delete(wantId);
               return;
             }
 
@@ -656,7 +684,7 @@ chrome.runtime.onConnect.addListener((port) => {
         /* **只摘自己那个 controller**：同 wantId 可能已被新批次重建，
            无条件 delete 会把新批次刚建的摘掉，之后 abort 不到它。 */
         if (runCtrls.get(wantId) === ctrl) runCtrls.delete(wantId);
-        safePost({ type: 'done', configId: wantId, result: await localizeResult({ ...result, raw: undefined }) });
+        safePost({ type: 'done', configId: wantId, result: await localizeResult({ ...result, raw: undefined }, tMsg) });
       };
 
       // 并发跑（不串行）：总耗时取决于最慢的那条，不是加起来

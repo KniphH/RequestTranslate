@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readContentSrc } from './content-src.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -128,9 +129,10 @@ for (const { js, html } of PAIRS) {
   }
 }
 
-// content.js 的类选择器要在「面板 DOM 的产出处」里能找到
+// content 侧的类选择器要在「面板 DOM 的产出处」里能找到
 {
-  const src = read('content.js');
+  /* content 侧可能拆成好几份经典脚本（共享全局词法作用域），所以读拼接后的全文。 */
+  const src = readContentSrc();
   /* 面板骨架与槽位 HTML 由 lib/panel-core.js 生成（网页和设置页预览共用同一份，
      2026-11-01 抽出去的）—— 类名定义在那里，所以两份一起算作「有定义」。 */
   const defined = collectJsClasses(src);
@@ -144,10 +146,10 @@ for (const { js, html } of PAIRS) {
   }
 
   if (issues.length === 0) {
-    console.log(`  ok   content.js：面板里的类选择器都能找到对应定义`);
+    console.log(`  ok   content 侧：面板里的类选择器都能找到对应定义`);
   } else {
     problems += issues.length;
-    console.log(`  FAIL content.js：这些类没有定义 -> ${issues.join(', ')}`);
+    console.log(`  FAIL content 侧：这些类没有定义 -> ${issues.join(', ')}`);
   }
 }
 
