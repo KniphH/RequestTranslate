@@ -13,7 +13,7 @@ Zero dependencies, zero build step, MV3, loaded directly via "Load unpacked".
 ```
 manifest.json          MV3 manifest
 background.js          Request forwarding, streaming push, context menus, clipboard read + OCR calls
-content.js             Selection dot + Shadow DOM result panel
+content.js             Content-side entry point (read settings → applyState → mount); the rest lives in lib/content-*.js
 offscreen.html/js      Temporary offscreen document: clipboard reading only (closed right after)
 popup.html/js          Toolbar popup: quick config switch + manual translate
 options.html/js/css    Settings: configs, variables, OCR providers, tests
@@ -27,6 +27,12 @@ lib/
   clipboard.js         Clipboard images: MIME sniffing (incl. magic bytes) and data-URL conversion
   ocr.js               OCR provider state, the three built-ins, request bodies, text extraction, error wording
   store.js             Config storage, built-in samples, import/export, version migration
+  content-state.js     Content side: module-level state, T() lookups, SVG guards and button presets
+  content-dom.js       Content side: host node + Shadow DOM, appearance, zoom compensation, positioning, panel toggle
+  content-panel.js     Content side: busy/failure skeleton, source toggle, diagnostics, port messaging, stream throttling
+  content-slots.js     Content side: result rendering and archiving, OCR messages, comparison slots, translate entry
+  content-shot.js      Content side: region screenshot, selection listener, iframe-selection bridge receiver
+  content-actions.js   Content side: panel interactions, per-result action bar, context-menu commands
 tools/
   make-icons.py        Icons from the standard library only
   pack.py              Build dist/*.zip (runs the full test suite first; --skip-test for emergencies, --no-strip keeps comments)
@@ -156,6 +162,12 @@ The header language dropdown follows the same rules, plus it hangs off `applySta
 **Why SVG is rejected wholesale rather than sanitised**: a content script can touch `chrome.*`, so letting executable markup in is too expensive; and "strip the dangerous parts" leaks — case variations, the `xlink:` namespace, `<use>` referencing external symbols… one miss and the guard is worthless. The rules live in `SVG_GUARDS` (shape requirements + reject-on-match, with `negate` carrying the meaning).
 
 **Content scripts can't `import`** → CSS / preset SVGs / `SVG_GUARDS` are mirrored in `content.js` and must be covered by byte-for-byte comparisons (`test-lib.mjs` section 17 reads `content.js` with `fs`). **Trap**: the comparison uses the **raw file text**, so SVGs containing newlines must be written as **template literals** (`'\n'` in raw text means "backslash + n", and whitespace squashing won't match either).
+
+**The content side itself is split into 7 files** (2026-12-05): `content_scripts[0].js` in `manifest.json` is an **ordered classic-script array** (`lib/i18n.js` → `lib/panel-core.js` → `lib/content-state.js` → `lib/content-dom.js` → `lib/content-panel.js` → `lib/content-slots.js` → `lib/content-shot.js` → `lib/content-actions.js` → `content.js`). Scripts in the same array run in order inside one isolated world and **share the global lexical scope**, so these 7 files use **no IIFE and no import**: top-level `let` / `const` / `function` are visible to each other. Three hard constraints follow:
+
+- **Top-level declarations keep their two-space indent** (not a typo): `cut()` in `tools/test-lib.mjs` extracts real source via `'\n  function NAME('`; changing the indent breaks those 13 assertions on the spot.
+- **Keep `let` / `const`; never switch to `var`**: a top-level `let` / `const` makes a second injection a whole-file SyntaxError that executes nothing — harder protection than the old early-return guard.
+- **Static checks and source assertions must treat the 7 files as one**: reading a single file silently misses cross-file calls and counts. Always go through `tools/content-src.mjs` (joins in manifest order with `'\n'` and maps concatenated line numbers back to "file:line").
 
 ---
 
@@ -340,7 +352,7 @@ Approaches tried and **measured as ineffective**: reducing two forced layouts to
 | --- | --- |
 | `lib/*.js` | `npm run test:lib` (add `npm run test:engine` if `engine.js` / `adapters.js` changed) |
 | `options.js` / `options.html` / `options.css` | `npm run test:ui` (+ `npm run check`; it reports mismatched selectors/classes first) |
-| `content.js` / `popup.js` | `npm run test:ui` + `npm run check` |
+| `content.js` / `lib/content-*.js` / `popup.js` | `npm run test:ui` + `npm run check` |
 | About to pack / release | **`npm test` full run** (all four layers) |
 
 ```bash
@@ -419,7 +431,7 @@ Reloading the extension alone isn't enough: an already-open page keeps running *
 
 - **Stripping must be lexical, not regex**: `//` inside `"https://a.com"`, regex literals `/a\/b/`, and template strings with `${x} // text` all get mangled by regex. `tools/strip-comments.mjs` is a character-by-character lexer (distinguishing code / line comment / block comment / string / regex / template), and `tools/test-strip.mjs` is its self-test (19 cases, focused on "everything that should stay, stayed").
   `check-globals.mjs` has a lexer too, but it **also erases string contents** (it only cares about structure), so it can't be used for packing.
-- After esbuild minification **line numbers are no longer preserved** (packaged `content.js` is 34 lines, `background.js` 1 line) — debug in production by function name / string, or cross-reference the repo source. The comment-stripping pass alone keeps newlines, so line numbers survive it.
+- After esbuild minification **line numbers are no longer preserved** (each packaged content-side file shrinks to a few dozen lines, `background.js` to 1 line) — debug in production by function name / string, or cross-reference the repo source. The comment-stripping pass alone keeps newlines, so line numbers survive it.
 - **Syntax is verified on the spot**: every `.js` goes through `node --check`, and breaking one exits non-zero immediately — finding out the panel won't open after installing is too late.
 - **`tools/verify-pack.py` checks three things**: ① all 15 JS files pass `node --check`; ② every file's line count matches the repo; ③ **idempotence** — stripping the packaged copy again must produce byte-identical output.
   The third is the only defensible criterion for "stripped cleanly". **Don't use "anything in the repo must appear in the package"**: examples in comments (`{{var}}`, `https://x`) are supposed to disappear, and that check produces a pile of false positives (tried it).

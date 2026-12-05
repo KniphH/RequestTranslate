@@ -83,6 +83,12 @@
       "js": [
         "lib/i18n.js",
         "lib/panel-core.js",
+        "lib/content-state.js",
+        "lib/content-dom.js",
+        "lib/content-panel.js",
+        "lib/content-slots.js",
+        "lib/content-shot.js",
+        "lib/content-actions.js",
         "content.js"
       ],
       "run_at": "document_idle",

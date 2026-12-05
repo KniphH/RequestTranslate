@@ -84,7 +84,7 @@ MUTS = [
      "    r.warnings = await Promise.all((r.warnings || []).map((w) =>",
      "    r.warnings = (r.warnings || []).map((w) => (w", ["node", "tools/test-lib.mjs"]),
 
-    ("内容脚本：诊断行的 key 拼错", "content.js",
+    ("内容脚本：诊断行的 key 拼错", "lib/content-panel.js",
      "T('diag_err', '错误')",
      "T('diag_error_xx', '错误')", ["node", "tools/test-lib.mjs"]),
 

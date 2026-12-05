@@ -13,7 +13,7 @@
 ```
 manifest.json          MV3 清单
 background.js          请求转发、流式推送、右键菜单、读剪切板 + 调 OCR
-content.js             划词小圆点 + Shadow DOM 结果面板
+content.js             content 侧启动入口（读设置 → applyState → 挂载）；其余逻辑在 lib/content-*.js
 offscreen.html/js      临时的 offscreen 文档：只为读剪切板（读完即关）
 popup.html/js          工具栏弹窗：快切配置 + 手动翻译
 options.html/js/css    设置页：多配置管理、变量、OCR 供应商、测试
@@ -30,6 +30,12 @@ lib/
   localize.js          引擎结果 error / warnings 的本地化（后台与设置页共用）
   panel-core.js        面板 CSS / 骨架 / 插槽渲染 / formatBytes（普通脚本挂 window）
   store.js             配置存储、内置示例、导入导出、版本迁移
+  content-state.js     content 侧：模块级状态、T() 查表、SVG 守卫与按钮预设
+  content-dom.js       content 侧：宿主节点 + Shadow DOM、外观、缩放补偿、定位、面板开关
+  content-panel.js     content 侧：busy / 失败骨架、原文开关、诊断、端口通信、流式节流
+  content-slots.js     content 侧：结果渲染与归档、OCR 消息、对比槽位、翻译入口
+  content-shot.js      content 侧：框选截图、划词监听、iframe 选区桥接的接收端
+  content-actions.js   content 侧：面板交互、译文尾部操作条、右键菜单指令
 tools/
   make-icons.py        纯标准库生成图标
   pack.py              打包 dist/*.zip（跑完全量测试才打，`--skip-test` 应急、`--no-strip` 不剥注释）
@@ -176,7 +182,13 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 
 **为什么 SVG 是「整段拒绝」而不是「剔除危险标签」**：content script 能碰到 `chrome.*`，放进来一段能执行的东西代价太大；而「剔除」太容易漏 —— 大小写、`xlink:` 命名空间、`<use>` 引用外部符号…… 漏一个就等于没防。判据在 `SVG_GUARDS`（形状要求 + 命中即拒绝，靠 `negate` 区分语义）。
 
-**content script 不能 `import`** → CSS / 面板骨架由 `lib/panel-core.js` 通过普通脚本挂到 `window.RTPanelCore`，`content.js` 直接复用；预设 SVG 与 `SVG_GUARDS` 的唯一来源在 `lib/trigger-styles.js`，面板侧保留同形镜像并配断言。**坑**：源码断言拿的是**文件原文**，带换行的 SVG 要写成**模板字符串**（`'\n'` 在原文里是「反斜杠 + n」，squash 空白也对不上）。
+**content script 不能 `import`** → CSS / 面板骨架由 `lib/panel-core.js` 通过普通脚本挂到 `window.RTPanelCore`，content 侧直接复用；预设 SVG 与 `SVG_GUARDS` 的唯一来源在 `lib/trigger-styles.js`，面板侧保留同形镜像并配断言。**坑**：源码断言拿的是**文件原文**，带换行的 SVG 要写成**模板字符串**（`'\n'` 在原文里是「反斜杠 + n」，squash 空白也对不上）。
+
+**content 侧自己也拆成了 7 份**（2026-12-05）：`manifest.json` 的 `content_scripts[0].js` 是一个**有序经典脚本数组**（`lib/i18n.js` → `lib/panel-core.js` → `lib/content-state.js` → `lib/content-dom.js` → `lib/content-panel.js` → `lib/content-slots.js` → `lib/content-shot.js` → `lib/content-actions.js` → `content.js`）。同一数组里的脚本在同一个 isolated world 里依次执行、**共享全局词法作用域**，所以这 7 份**不包 IIFE、不 import**，顶层 `let` / `const` / `function` 互相可见。由此带来三条硬约束：
+
+- **顶层声明保持两空格缩进**（不是笔误）：`tools/test-lib.mjs` 的 `cut()` 靠 `'\n  function NAME('` 抠源码真跑，缩进一改那 13 处断言当场失效。
+- **保持 `let` / `const`，别改成 `var`**：顶层 `let` / `const` 在第二次注入时整个文件 SyntaxError、一行都不执行 —— 比以前的 early-return 守卫更硬。
+- **静态检查与源码断言要把这 7 份当一份看**：只读其中一份会静默漏掉跨文件的调用与计数。统一走 `tools/content-src.mjs`（按 manifest 顺序 `join('\n')`，并能把拼接后的行号换算回「文件:行」）。
 
 ---
 
@@ -371,7 +383,7 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 | --- | --- |
 | `lib/*.js` | `npm run test:lib`（改了 `engine.js` / `adapters.js` 再加 `npm run test:engine`） |
 | `options.js` / `options.html` / `options.css` | `npm run test:ui`（+ `npm run check`，选择器和类名对不上它先报） |
-| `content.js` / `popup.js` | `npm run test:ui` + `npm run check` |
+| `content.js` / `lib/content-*.js` / `popup.js` | `npm run test:ui` + `npm run check` |
 | 准备打包 / 发版 | **`npm test` 全量**（四项都跑） |
 
 ```bash
@@ -462,7 +474,7 @@ export PYTHONIOENCODING=utf-8
 
 - **必须词法地剥，不能用正则**：`"https://a.com"` 里的 `//`、正则字面量 `/a\/b/`、模板串 `${x} // 文本` 都会被正则误伤。`tools/strip-comments.mjs` 是一个逐字符的词法器（区分代码/行注释/块注释/字符串/正则/模板串），`tools/test-strip.mjs` 是它的自测（19 项，重点全在「该留的留住了」）。
   `check-globals.mjs` 里也有一个词法器，但那个把**字符串内容也抹了**（它只想看代码结构），打包不能用。
-- esbuild 压缩后**行号不再守恒**（包内 content.js 34 行、background.js 1 行）——线上排查请按函数名/字符串定位，或对照仓库源码。只剥注释那一步仍保留换行，行号守恒。
+- esbuild 压缩后**行号不再守恒**（包内 content 侧那几份各只剩几十行、background.js 1 行）——线上排查请按函数名/字符串定位，或对照仓库源码。只剥注释那一步仍保留换行，行号守恒。
 - **剥完当场验语法**：每个 `.js` 都过一遍 `node --check`，剥坏了直接退出非零 —— 装上才发现面板打不开就晚了。
 - **`tools/verify-pack.py` 验三件事**：① 15 个 js 全过 `node --check`；② 每个文件行数和仓库一致；③ **幂等** —— 把包里那份再剥一遍结果必须逐字相同。
   第三条是唯一站得住的「剥干净了」判据。**别用「仓库里有的字样包里也得有」**：注释里举的例子（`{{变量}}`、`https://x`）本来就该消失，这么判会误报一串（真踩过）。
