@@ -49,7 +49,7 @@
       <mdui-collapse id="success-diagnostic" accordion hidden><mdui-collapse-item value="open"><button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="popup_request_details">请求详情</span></button><dl id="request-details" class="popup-diagnostic-fields"></dl></mdui-collapse-item></mdui-collapse>
     </mdui-card>
     <mdui-card variant="filled" class="popup-card popup-result error" id="failure" hidden>
-      <div class="popup-error-heading"><strong data-i18n="popup_failed">翻译失败</strong><mdui-button variant="text" class="inline-retry" id="btn-retry" data-i18n="popup_retry">重试</mdui-button></div>
+      <div class="popup-error-heading"><strong data-i18n="popup_failed">翻译失败</strong><mdui-button variant="text" class="inline-retry" id="btn-retry"><span slot="icon" data-ui-icon="retry"></span><span data-i18n="popup_retry">重试</span></mdui-button></div>
       <p class="subtle" id="error-message" role="alert"></p>
       <mdui-collapse id="diagnostic" accordion hidden><mdui-collapse-item value="open"><button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="popup_request_details">请求详情</span></button><pre class="preview" id="diagnostic-text"></pre></mdui-collapse-item></mdui-collapse>
     </mdui-card>

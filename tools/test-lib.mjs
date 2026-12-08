@@ -2174,15 +2174,14 @@ section('15f. 设置页的「图片配置」那条线也认后备');
      （kniph 2026-10-14：「『供应商』也改成『配置』」）。判据：HTML 里再没有这个词。 */
   check('OCR 列表和图片配置使用明确定义的标题',
     opt.includes("T('opt_ui_ocr_list'") && opt.includes("T('opt_img_configs'") && optHtml.includes('id="btn-ocr-new"'));
-  const hintIds = [...optHtml.matchAll(/data-hint="([^"]+)"/g)].map(m => m[1]);
-  eq('图片配置提示沿用已保存的提示 ID', hintIds.join(), 'imgcfg-foot');
-  check('图片配置提示提供关闭和恢复入口',
-    optHtml.includes('id="btn-dismiss-image-hint"') && optHtml.includes('id="btn-restore-hints"'));
-  check('SVG 和 CSS 技术参考仍默认折叠，图片直传说明改用 Info',
+  check('SVG 和 CSS 技术参考仍默认折叠，图片直传说明统一收敛至 Info（不再保留冗余可关闭底部提示）',
     (optHtml.match(/<mdui-collapse-item value="open" class="help-details">/g) || []).length === 2 &&
-    /data-setting-help="opt_hint_ocr_direct"[^>]*>\s*<span data-i18n="opt_image_help"/.test(optHtml));
-  check('恢复图片配置提示时保留其他存档项',
-    opt.includes('hiddenHints.filter(key => key !== id)'));
+    /data-setting-help="opt_hint_ocr_direct"[^>]*>\s*<span data-i18n="opt_image_help"/.test(optHtml) &&
+    !optHtml.includes('id="imgcfg-foot"') &&
+    !optHtml.includes('id="btn-dismiss-image-hint"') &&
+    !optHtml.includes('id="btn-restore-hints"') &&
+    optHtml.includes('id="ocr-test-divider"') &&
+    optHtml.includes('id="cfg-list-foot"'));
 
   /* 字段顺序：**两段模板挨着、两个「响应」字段挨着收尾**。
      响应格式原来夹在两段模板中间 —— 读起来像「只管上面那一段」，而它管的是整条请求回来的东西

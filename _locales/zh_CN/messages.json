@@ -591,7 +591,7 @@
     "description": "设置页：各项说明"
   },
   "opt_hint_ocr_direct": {
-    "message": "截图交给选中的图片配置。图片配置列表为空时，截图翻译使用当前翻译配置。",
+    "message": "截图交给选中的图片配置，请在“配置”页编辑对应的图片请求模板。图片配置列表为空时，截图翻译使用当前翻译配置。",
     "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
     "html": true
   },
@@ -2857,5 +2857,22 @@
   "opt_export_plain_warning": {
     "message": "未加密备份包含配置与变量中的明文密钥，请注意妥善保管或改用加密导出。",
     "description": "备份配置 Dialog：未加密导出明文密钥风险提示"
+  },
+  "opt_compare_badge": {
+    "message": "参与面板对比",
+    "description": "配置列表项：参与面板对比图标 Tooltip"
+  },
+  "opt_compare_footer": {
+    "message": "参与面板对比 · $1$ 条",
+    "description": "配置列表底部状态栏：参与面板对比数量",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_compare_adjust": {
+    "message": "调整",
+    "description": "配置列表底部状态栏：跳转至面板设置的按钮"
   }
 }

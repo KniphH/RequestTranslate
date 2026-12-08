@@ -49,6 +49,13 @@
           <mdui-fab size="small" variant="primary" lowered id="btn-new" data-ui-label="opt_ui_new_config"><span slot="icon" data-ui-icon="plus"></span></mdui-fab>
         </mdui-top-app-bar>
         <mdui-list id="cfg-list" class="list-body"></mdui-list>
+        <div class="cfg-list-foot" id="cfg-list-foot" hidden>
+          <span class="cfg-list-foot-status">
+            <span class="cfg-list-foot-icon" data-ui-icon="compare" aria-hidden="true"></span>
+            <span class="cfg-list-foot-text" id="cfg-list-foot-text"></span>
+          </span>
+          <mdui-button variant="text" class="cfg-list-foot-action" id="btn-cfg-list-adjust" data-i18n="opt_compare_adjust">调整</mdui-button>
+        </div>
       </aside>
 
       <div class="editor" id="editor">
@@ -69,14 +76,14 @@
 
           <div id="req-blocks"></div>
 
-          <mdui-button id="btn-add-fallback" variant="tonal" class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
+          <mdui-button id="btn-add-fallback" variant="outlined" full-width class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
 
           <mdui-divider class="section-divider"></mdui-divider>
           <div class="field tests">
             <h2 data-i18n="opt_translate_test_heading">翻译测试</h2>
             <div class="test-row">
               <mdui-text-field id="test-text" variant="outlined" label="测试原文" data-i18n-label="opt_ui_test_text" placeholder="默认为 Hello, world!" data-i18n-ph="opt_test_text_ph" autocomplete="off"></mdui-text-field>
-              <mdui-button id="btn-test" variant="filled" data-i18n="opt_set_013">发送</mdui-button>
+              <mdui-button id="btn-test" variant="filled"><span slot="icon" data-ui-icon="send"></span><span data-i18n="opt_set_013">发送</span></mdui-button>
             </div>
 
             <mdui-collapse class="preview-collapse" accordion>
@@ -124,27 +131,22 @@
         </mdui-top-app-bar>
 
         <mdui-card variant="filled" class="detail-card">
-          <div class="ocr-direct-tools">
+          <div class="ocr-direct-tools" id="ocr-direct-tools">
             <div class="card-label" data-setting-help="opt_hint_ocr_direct"><span data-i18n="opt_image_help">图片直传说明</span></div>
-            <mdui-button id="btn-restore-hints" variant="text" class="link" hidden data-i18n="opt_restore_hint_action">恢复提示</mdui-button>
           </div>
           <h2 class="request-heading" id="ocr-head" data-i18n="opt_request_management">请求管理</h2>
 
           <div id="ocr-blocks"></div>
 
-          <mdui-button id="btn-ocr-add-fallback" variant="tonal" class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
+          <mdui-button id="btn-ocr-add-fallback" variant="outlined" full-width class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
 
           <div class="image-source-meta" id="image-source-meta" hidden>
             <p class="image-source-line" id="image-request-source"></p>
-            <p class="hint once-hint" id="imgcfg-foot" hidden data-hint="imgcfg-foot">
-              <span class="once-hint-text" data-i18n-html="opt_hint_imgcfg_foot">在“配置”页编辑图片请求模板。</span>
-              <mdui-button variant="text" class="link hint-hide" id="btn-dismiss-image-hint" data-i18n="opt_hint_dismiss">不再显示</mdui-button>
-            </p>
           </div>
           <div class="field image-config-picker" id="image-config-picker" hidden>
             <mdui-select id="image-config-select" variant="outlined" label="图片配置" data-i18n-label="opt_img_configs"><span slot="end-icon" data-ui-icon="chevron"></span></mdui-select>
           </div>
-          <mdui-divider class="section-divider"></mdui-divider>
+          <mdui-divider class="section-divider" id="ocr-test-divider"></mdui-divider>
           <div class="field tests" id="o-test-field">
             <h2 id="o-test-label" data-i18n="opt_ui_ocr_test">OCR 测试</h2>
             <div class="test-row">
@@ -154,7 +156,7 @@
                 <mdui-button-icon variant="standard" data-file-clear data-ui-icon="close" data-ui-label="opt_ui_clear_file" hidden></mdui-button-icon>
                 <span class="file-full-name" id="ocr-full-file-name" hidden></span>
               </div>
-              <mdui-button id="btn-ocr-test" variant="filled" data-i18n="opt_set_012">测试</mdui-button>
+              <mdui-button id="btn-ocr-test" variant="filled"><span slot="icon" data-ui-icon="play"></span><span data-i18n="opt_set_012">测试</span></mdui-button>
             </div>
             <p class="hint" id="ocr-test-hint" data-i18n-html="opt_hint_ocr_test">未选文件时读取剪贴板中的第一张图片。</p>
             <p class="hint" id="image-test-unavailable" data-i18n="opt_image_test_unavailable" hidden>填写图片请求模板后可测试。</p>
@@ -333,8 +335,8 @@
                   <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_svg_help">SVG 用法</span></button>
                   <p class="hint" data-i18n-html="opt_hint_trigsvg">粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。<code>currentColor</code> 跟随主题。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。</p>
                 </mdui-collapse-item></mdui-collapse><div class="trig-examples">
-                  <mdui-button id="btn-trigsvg-demo" variant="outlined" class="trig-ex" data-i18n="opt_set_080">插入示例图标</mdui-button>
-                  <mdui-button id="btn-trigsvg-clear" variant="outlined" class="trig-ex" data-i18n="opt_set_081">清空</mdui-button>
+                  <mdui-button id="btn-trigsvg-demo" variant="outlined" class="trig-ex"><span slot="icon" data-ui-icon="code"></span><span data-i18n="opt_set_080">插入示例图标</span></mdui-button>
+                  <mdui-button id="btn-trigsvg-clear" variant="outlined" class="trig-ex"><span slot="icon" data-ui-icon="clear"></span><span data-i18n="opt_set_081">清空</span></mdui-button>
                 </div></div></div>
             </mdui-card>
           </div>
@@ -347,7 +349,7 @@
             <mdui-card variant="filled" class="setting card-inline">
               <div class="card-label"><label data-i18n="opt_set_083">效果预览</label></div>
               <div class="card-control"><div class="io-row">
-                <mdui-button id="btn-pv-open" variant="outlined" data-i18n="opt_set_084">预览面板</mdui-button>
+                <mdui-button id="btn-pv-open" variant="outlined"><span slot="icon" data-ui-icon="eye"></span><span id="pv-open-label" data-i18n="opt_set_084">预览面板</span></mdui-button>
               </div></div>
             </mdui-card>
             <div id="panel-preview" hidden></div>
@@ -422,8 +424,8 @@
                   <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_css_help">CSS 选择器参考</span></button>
                   <p class="hint" data-i18n-html="opt_hint_panelcss">这里的 CSS 写入面板的 Shadow DOM。用 <code>#rt-panel</code> 设定面板样式，用 <code>[data-rt-theme="dark"]</code> 或 <code>[data-rt-theme="light"]</code> 区分主题。也可以为单个控件设置样式。<br><code>.rt-head</code> <code>.rt-cfg</code> <code>.rt-lang</code> <code>.rt-out</code> <code>.rt-src</code> <code>.rt-slot</code> <code>.rt-slot-h</code> <code>.rt-slot-name</code> <code>.rt-slot-b</code> <code>.rt-acts</code> <code>.rt-act</code> <code>.rt-foot</code> <code>.rt-msg</code> <code>.rt-more</code> <code>.rt-diag</code> <code>.d-k</code> <code>.d-v</code> <code>.rt-btn</code> <code>.rt-dot</code>。</p>
                 </mdui-collapse-item></mdui-collapse><div class="io-row">
-                  <mdui-button id="btn-panelcss-warm" variant="outlined" data-i18n="opt_set_096">插入暖色示例</mdui-button>
-                  <mdui-button id="btn-panelcss-clear" variant="outlined" data-i18n="opt_set_081">清空</mdui-button>
+                  <mdui-button id="btn-panelcss-warm" variant="outlined"><span slot="icon" data-ui-icon="palette"></span><span data-i18n="opt_set_096">插入暖色示例</span></mdui-button>
+                  <mdui-button id="btn-panelcss-clear" variant="outlined"><span slot="icon" data-ui-icon="clear"></span><span data-i18n="opt_set_081">清空</span></mdui-button>
                 </div></div></div>
             </mdui-card>
           </div>
@@ -435,12 +437,12 @@
 
             <mdui-card variant="filled" class="setting card-inline">
               <div class="card-label" data-setting-help="opt_set_106"><label data-i18n="opt_set_104">备份配置</label></div>
-              <div class="card-control"><mdui-button id="btn-export" variant="outlined" data-i18n="opt_set_104">备份配置</mdui-button></div>
+              <div class="card-control"><mdui-button id="btn-export" variant="outlined"><span slot="icon" data-ui-icon="download"></span><span data-i18n="opt_set_104">备份配置</span></mdui-button></div>
             </mdui-card>
 
             <mdui-card variant="filled" class="setting card-inline">
               <div class="card-label" data-setting-help="opt_set_109"><label data-i18n="opt_set_107">分享配置</label></div>
-              <div class="card-control"><mdui-button id="btn-export-share" variant="outlined" data-i18n="opt_share_export">导出分享版</mdui-button></div>
+              <div class="card-control"><mdui-button id="btn-export-share" variant="outlined"><span slot="icon" data-ui-icon="share"></span><span data-i18n="opt_share_export">导出分享版</span></mdui-button></div>
             </mdui-card>
 
             <mdui-card variant="filled" class="setting card-inline">
@@ -450,7 +452,7 @@
 
             <mdui-card variant="outlined" class="setting card-inline danger-card">
               <div class="card-label"><span data-i18n="opt_set_117">恢复全部默认配置</span></div>
-              <div class="card-control"><mdui-button id="btn-reset" variant="outlined" class="danger" data-i18n="opt_reset_action">恢复默认</mdui-button></div>
+              <div class="card-control"><mdui-button id="btn-reset" variant="outlined" class="danger"><span slot="icon" data-ui-icon="reset"></span><span data-i18n="opt_reset_action">恢复默认</span></mdui-button></div>
             </mdui-card>
           </div>
         </article>
@@ -529,7 +531,7 @@
     <p class="pass-note" id="import-err"></p>
   </div>
   <mdui-button slot="action" variant="text" id="import-cancel" data-i18n="opt_set_121">取消</mdui-button>
-  <mdui-button slot="action" variant="filled" id="import-ok" data-i18n="opt_set_122">导入选中的</mdui-button>
+  <mdui-button slot="action" variant="filled" id="import-ok"><span slot="icon" data-ui-icon="upload"></span><span data-i18n="opt_set_122">导入选中的</span></mdui-button>
 </mdui-dialog>
 
 <mdui-dialog id="pass-dialog" close-on-esc close-on-overlay-click aria-labelledby="pass-title">
@@ -558,7 +560,7 @@
     </div>
   </div>
   <mdui-button slot="action" variant="text" id="backup-cancel" data-i18n="opt_set_121">取消</mdui-button>
-  <mdui-button slot="action" variant="filled" id="backup-ok" class="danger" data-i18n="opt_export_plain_action">导出未加密备份</mdui-button>
+  <mdui-button slot="action" variant="filled" id="backup-ok" class="danger"><span slot="icon" data-ui-icon="download"></span><span id="backup-ok-label" data-i18n="opt_export_plain_action">导出未加密备份</span></mdui-button>
 </mdui-dialog>
 
 <mdui-dialog id="lang-map-dialog" close-on-esc close-on-overlay-click aria-labelledby="lang-map-dialog-title">
@@ -573,10 +575,10 @@
     <div class="lang-map-add" id="lang-map-add">
       <mdui-text-field id="lang-map-code-in" variant="outlined" class="lang-map-code-in" data-i18n-ph="opt_lang_map_code_ph" data-ui-label="opt_lang_map_col_code" autocomplete="off" spellcheck="false"></mdui-text-field>
       <mdui-text-field id="lang-map-name-in" variant="outlined" class="lang-map-name" data-i18n-ph="opt_lang_map_name_ph" data-ui-label="opt_lang_map_col_name" autocomplete="off"></mdui-text-field>
-      <mdui-button id="btn-lang-add" variant="filled" data-i18n="opt_lang_map_add">加一行</mdui-button>
+      <mdui-button id="btn-lang-add" variant="filled"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_lang_map_add">加一行</span></mdui-button>
     </div>
   </div>
-  <mdui-button slot="action" variant="text" id="btn-lang-reset" class="lang-map-reset-btn" data-i18n="opt_lang_map_reset">恢复内置对照</mdui-button>
+  <mdui-button slot="action" variant="text" id="btn-lang-reset" class="lang-map-reset-btn"><span slot="icon" data-ui-icon="reset"></span><span data-i18n="opt_lang_map_reset">恢复内置对照</span></mdui-button>
   <mdui-button slot="action" variant="filled" id="btn-lang-done" data-i18n="opt_setting_done">完成</mdui-button>
 </mdui-dialog>
 </body>

@@ -112,6 +112,9 @@ const $ = (sel) => document.querySelector(sel);
 
 const els = {
   cfgList: $('#cfg-list'),
+  cfgListFoot: $('#cfg-list-foot'),
+  cfgListFootText: $('#cfg-list-foot-text'),
+  btnCfgListAdjust: $('#btn-cfg-list-adjust'),
   editor: $('#editor'),
   emptyHint: $('#empty-hint'),
   name: $('#f-name'),
@@ -142,7 +145,6 @@ const els = {
   ocrList: $('#ocr-list'),
   // 勾了「禁用外置 OCR」时，左栏换成这个 —— 列的是「填了图片请求模板」的配置
   imgcfgList: $('#imgcfg-list'),
-  imgcfgFoot: $('#imgcfg-foot'),
   oName: $('#o-name'),
   oNote: null,
   ocrListTitle: $('#ocr-list-title'),
@@ -420,7 +422,6 @@ async function init() {
   applyTheme();
   setSaveStatus(T('opt_ui_saved', '已保存'), true);
   if (i18nApi && i18nApi.applyI18n) i18nApi.applyI18n($('#panel-configs'), { onlyMissing: true });
-  bindImageHint();
 }
 
 /* ---- Tab & Navigation Bar (共享单一导航状态) ---- */
@@ -458,6 +459,7 @@ function activateTab(tab) {
     p.toggleAttribute('hidden', !on);
   });
   if (narrowOptions.matches) window.scrollTo(0, 0);
+  if (tab === 'configs') renderConfigList();
   if (tab === 'ocr' && state.ocr && state.ocr.disabled) {
     renderImageConfigList();
     renderOcrPreview();
@@ -575,10 +577,33 @@ function refreshConfigViews(save = true) {
   if (save) persist();
 }
 
+function renderConfigCompareFooter(compareCount) {
+  const foot = els.cfgListFoot;
+  if (!foot) return;
+  const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
+  foot.hidden = !compareEnabled;
+  if (!compareEnabled) return;
+  if (els.cfgListFootText) {
+    els.cfgListFootText.textContent = T('opt_compare_footer', '参与面板对比 · $1$ 条', [String(compareCount)]);
+  }
+}
+
+function syncCompareViews() {
+  syncSlotsHint();
+  renderConfigList();
+  if (readyTabs.has('ocr') && state.ocr?.disabled) {
+    renderImageConfigList();
+  }
+}
+
 function renderConfigList() {
   const total = state.configs.length;
   $('#cfg-count').textContent = total;
   els.cfgList.innerHTML = '';
+  syncSlotsHint();
+  const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
+  const validIds = new Set(state.configs.map((c) => c.id));
+  const compareSet = new Set(compareEnabled ? slotConfigIds().filter((id) => validIds.has(id)) : []);
 
   state.configs.forEach((cfg, idx) => {
     els.cfgList.appendChild(sortableRow({
@@ -586,17 +611,17 @@ function renderConfigList() {
       name: cfg.name,
       sub: cfg.adapter ? adapterLabel(cfg.adapter) : summarizeUrl(cfg.request, T('opt_empty', '(空)')),
       active: cfg.id === editingId,
-      inCompare: slotConfigIds().includes(cfg.id),
+      inCompare: compareSet.has(cfg.id),
       index: idx,
       total,
       listEl: els.cfgList,
       onSelect: () => selectConfig(cfg.id),
       onMove: moveConfig,
-      onAddToCompare: toggleSlotConfig,
-      onRemoveFromCompare: (cid) => toggleSlotConfig(cid, { force: false })
+      onAddToCompare: compareEnabled ? toggleSlotConfig : null,
+      onRemoveFromCompare: compareEnabled ? (cid) => toggleSlotConfig(cid, { force: false }) : null
     }));
   });
-  syncSlotsHint();
+  renderConfigCompareFooter(compareSet.size);
 }
 
 /** 当前参与对比的配置 id（存档里的 slotConfigs；空表 = 只用当前选中那条） */
@@ -642,10 +667,11 @@ function imgSlotConfigIds() {
  * @param {boolean} [opts.redraw] 默认重画；左键那条路传 false 避免闪
  */
 function toggleSlot(kind, id, opts) {
+  const max = clampSlots(state.settings.panelSlots);
+  if (max <= 1) return;
   const redraw = !(opts && opts.redraw === false);
   const isImg = kind === 'image';
   const cur = isImg ? imgSlotConfigIds() : slotConfigIds();
-  const max = clampSlots(state.settings.panelSlots);
   const has = cur.includes(id);
   const force = opts && typeof opts.force === 'boolean' ? opts.force : !has;
   let next;
@@ -662,6 +688,7 @@ function toggleSlot(kind, id, opts) {
   else state.settings.slotConfigs = next;
   if (isImg) renderImageConfigList();
   else if (redraw) renderConfigList();
+  else renderConfigCompareFooter(next.length);
   persist(false);
   if (!isImg) {
     setSaveStatus(next.length
@@ -679,13 +706,14 @@ function sortByConfigOrder(ids) {
   return ids.slice().sort((a, b) => (order.get(a) ?? 1e9) - (order.get(b) ?? 1e9));
 }
 
-/** 条数改了之后，把超出的对比项裁掉并提示一句 */
+/** 条数改了之后，把超出的对比项裁掉 */
 function syncSlotsHint() {
   const max = clampSlots(state.settings.panelSlots);
-  const cur = slotConfigIds();
-  if (cur.length > max) {
-    state.settings.slotConfigs = cur.slice(cur.length - max);
-  }
+  const validIds = new Set(state.configs.map((c) => c.id));
+  const cur = slotConfigIds().filter((id) => validIds.has(id));
+  state.settings.slotConfigs = cur.length > max ? cur.slice(cur.length - max) : cur;
+  const imgCur = imgSlotConfigIds().filter((id) => validIds.has(id));
+  state.settings.imageSlotConfigs = imgCur.length > max ? imgCur.slice(imgCur.length - max) : imgCur;
 }
 
 /**
@@ -741,14 +769,31 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
 
   const nameEl = document.createElement('span');
   nameEl.className = 'name';
-  nameEl.textContent = name || T('opt_unnamed', '(未命名)');
+  const nameText = document.createElement('span');
+  nameText.className = 'cfg-name-text';
+  nameText.textContent = name || T('opt_unnamed', '(未命名)');
+  nameEl.append(nameText);
+  if (inCompare) {
+    const compareLabel = T('opt_compare_badge', '参与面板对比');
+    const tip = document.createElement('mdui-tooltip');
+    tip.className = 'cfg-compare-tip';
+    tip.content = compareLabel;
+    tip.placement = 'top';
+    const badge = document.createElement('span');
+    badge.className = 'cfg-compare-badge';
+    badge.setAttribute('role', 'img');
+    badge.setAttribute('aria-label', compareLabel);
+    badge.innerHTML = uiIcon('compare');
+    tip.append(badge);
+    nameEl.append(tip);
+  }
 
   const subEl = document.createElement('span');
   subEl.slot = 'description';
   subEl.className = 'sub';
   subEl.textContent = sub;
 
-  btn.title = nameEl.textContent;
+  btn.title = nameText.textContent;
   btn.setAttribute('aria-pressed', String(active));
   btn.append(order, nameEl, subEl);
   const activate = () => {
@@ -1547,6 +1592,11 @@ function bindConfigList() {
   // 「配置」栏和 OCR 栏那份「图片配置」共用同一套拖动 —— 逻辑一样，只是挪动落到哪不同
   bindSortDrag(els.cfgList, moveConfig);
   bindSortDrag(els.imgcfgList, moveImageConfig);
+
+  els.btnCfgListAdjust?.addEventListener('click', () => {
+    activateTab('settings');
+    settingsDir?.selectCategory('panel');
+  });
 
   $('#btn-new').addEventListener('click', () => {
     flushEditor();
@@ -2410,6 +2460,8 @@ function renderImageConfigList() {
   $('#image-request-source').textContent = T('opt_source_image_template', '$1$ · 图片模板。', [source]);
   $('#ocr-image-title').textContent = imageName;
   $('#ocr-image-title').title = imageName;
+  const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
+  const imgCompareSet = new Set(compareEnabled ? imgSlotConfigIds() : []);
   for (let i = 0; i < list.length; i++) {
     const c = list[i];
     // 副标题摊的是「真会去发图的那一条」的模板地址 —— 图片模板挂在后备上时，
@@ -2420,7 +2472,7 @@ function renderImageConfigList() {
       name: c.name,
       sub: it ? summarizeUrl(it.imageRequest, T('opt_empty', '(空)')) : T('opt_empty', '(空)'),
       active: c.id === state.ocr.imageConfigId,
-      inCompare: imgSlotConfigIds().includes(c.id),
+      inCompare: imgCompareSet.has(c.id),
       index: i,
       total: list.length,
       listEl: els.imgcfgList,
@@ -2428,8 +2480,8 @@ function renderImageConfigList() {
       onMove: moveImageConfig,
       /* 点行 = 加入对比。原来这里没传这两个回调 —— 图片配置永远只能选一条来编辑，
          表现就是「勾了禁用外置 OCR 之后不能多选」（kniph 2026-10-18 报的）。 */
-      onAddToCompare: toggleImgSlotConfig,
-      onRemoveFromCompare: (cid) => toggleImgSlotConfig(cid, { force: false })
+      onAddToCompare: compareEnabled ? toggleImgSlotConfig : null,
+      onRemoveFromCompare: compareEnabled ? (cid) => toggleImgSlotConfig(cid, { force: false }) : null
     }));
   }
 }
@@ -2994,8 +3046,11 @@ const SETTING_MAP = [
     sel: '#s-slots', key: 'panelSlots', kind: 'number',
     load: (v) => String(clampSlots(v)),
     save: (el) => clampSlots(el.value),
-    // 条数一变，「新选配置放哪边」的显隐要立刻跟上（不用等整页重渲染）
-    after: () => syncSlotInsertRow()
+    // 条数一变，「新选配置放哪边」的显隐和主配置列表对比状态要立刻跟上
+    after: () => {
+      syncSlotInsertRow();
+      syncCompareViews();
+    }
   },
   {
     sel: '#s-slotinsert', key: 'slotInsert', kind: 'value',
@@ -3385,10 +3440,10 @@ function pvZoom() {
 /** 显示 / 收起预览面板。收起只是隐藏 host，不动 DOM —— 再点回来位置/状态都还在。 */
 function setPvVisible(on) {
   const host = document.getElementById("panel-preview");
-  const btn = document.getElementById("btn-pv-open");
+  const label = document.getElementById("pv-open-label");
   if (!host) return;
   host.hidden = !on;
-  if (btn) btn.textContent = on ? T('opt_hide_panel', '收起面板') : T('opt_show_panel', '显示面板');
+  if (label) label.textContent = on ? T('opt_hide_panel', '收起面板') : T('opt_show_panel', '显示面板');
   if (on) renderPanelPreview();
 }
 
@@ -4476,9 +4531,12 @@ function bindImportExport() {
     if (backupPlainBox) backupPlainBox.hidden = enc;
     if (backupEncBox) backupEncBox.hidden = !enc;
     if (backupOk) {
-      backupOk.textContent = enc
+      const label = $('#backup-ok-label');
+      const actionText = enc
         ? T('opt_export_encrypted_action', '导出加密备份')
         : T('opt_export_plain_action', '导出未加密备份');
+      if (label) label.textContent = actionText;
+      else backupOk.textContent = actionText;
       backupOk.classList.toggle('danger', !enc);
     }
   };
@@ -4738,28 +4796,18 @@ async function persist(showStatus = true) {
 }
 function syncImageConfigUi(hasConfigs) {
   const direct = state.ocr.disabled;
-  const dismissed = state.settings.hiddenHints.includes(els.imgcfgFoot.dataset.hint);
-  $('#image-source-meta').hidden = !direct || !hasConfigs;
-  els.imgcfgFoot.hidden = !direct || !hasConfigs || dismissed;
-  $('#btn-restore-hints').hidden = !direct || !hasConfigs || !dismissed;
+  const meta = $('#image-source-meta');
+  const directTools = $('#ocr-direct-tools');
+  const divider = $('#ocr-test-divider');
+  meta.hidden = !direct || !hasConfigs;
+  if (divider) {
+    const hasPreContent = !direct || !meta.hidden || Boolean(directTools && !directTools.hidden);
+    divider.hidden = !hasPreContent;
+  }
   const unavailable = direct && !hasConfigs;
   els.ocrTestBtn.disabled = unavailable;
   $('#image-test-unavailable').hidden = !unavailable;
   $('#ocr-test-hint').hidden = unavailable;
-}
-
-function bindImageHint() {
-  const id = els.imgcfgFoot.dataset.hint;
-  $('#btn-dismiss-image-hint').addEventListener('click', () => {
-    state.settings.hiddenHints.push(id);
-    syncImageConfigUi(true);
-    persist();
-  });
-  $('#btn-restore-hints').addEventListener('click', () => {
-    state.settings.hiddenHints = state.settings.hiddenHints.filter(key => key !== id);
-    syncImageConfigUi(imageConfigs().length > 0);
-    persist();
-  });
 }
 
 /** 「已保存」那行字。**两个编辑器的页脚各有一个**（配置栏 / OCR 栏），一起写 ——

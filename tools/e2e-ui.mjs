@@ -1156,9 +1156,9 @@ try {
 
   check('设置页打得开、没报错', errors.length === 0, errors.join(' | '));
 
-  check('图片配置列表保留一个可关闭的提示',
-    await opt.locator('[data-hint]').count() === 1 &&
-    await opt.locator('[data-hint=imgcfg-foot] .hint-hide').count() === 1);
+  check('图片直传说明保留 Info 入口且不保留冗余可关闭提示',
+    await opt.locator('[data-hint]').count() === 0 &&
+    await opt.locator('#panel-ocr [data-setting-help="opt_hint_ocr_direct"]').count() === 1);
 
   /* 「新选配置放哪边」只在显示条数 > 1 时有意义（kniph 2026-10-17）——
      跟着「面板显示条数」联动显隐。 */
@@ -1373,39 +1373,25 @@ try {
     config.mainEnabled = true;
     config.imageRequest = 'POST https://example.test/ocr';
     state.ocr.imageConfigId = config.id;
-    state.settings.hiddenHints = ['set-maxh'];
+    state.settings.hiddenHints = ['set-maxh', 'imgcfg-foot'];
     await chrome.storage.local.set({state});
     return original;
   });
   await opt.reload();
   await opt.locator('#cfg-list .cfg-item').first().waitFor();
   await opt.locator('.tab[data-tab=ocr]').click();
-  const imageHint = opt.locator('#imgcfg-foot');
-  await imageHint.getByRole('button').click();
-  check('关闭后图片配置提示退出布局', await imageHint.isHidden());
-  const savedHints = present => opt.evaluate(async expected => {
-    const deadline = performance.now() + 5000;
-    while (performance.now() < deadline) {
-      const {state} = await chrome.storage.local.get('state');
-      if (state.settings.hiddenHints.includes('imgcfg-foot') === expected) return state.settings.hiddenHints;
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    throw new Error('图片配置提示状态未写入存档');
-  }, present);
-  const afterHide = await savedHints(true);
-  check('关闭提示后保留原有记录，追加图片配置提示 ID',
-    afterHide.includes('imgcfg-foot') && afterHide.includes('set-maxh'), JSON.stringify(afterHide));
-  await opt.reload();
-  await opt.locator('#cfg-list .cfg-item').first().waitFor();
-  await opt.locator('.tab[data-tab=ocr]').click();
   await opt.locator('#imgcfg-list .cfg-item').first().waitFor();
-  check('重新打开后提示仍隐藏', await imageHint.isHidden());
-  const restoreHint = opt.locator('#panel-ocr #btn-restore-hints');
-  await restoreHint.click();
-  check('恢复入口随图片提示的状态消失', await restoreHint.isHidden());
-  check('恢复后图片提示可见', await imageHint.isVisible());
-  const afterRestore = await savedHints(false);
-  check('恢复图片提示时保留旧提示的关闭记录', afterRestore.join() === 'set-maxh', JSON.stringify(afterRestore));
+  const keptHints = await opt.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.hiddenHints);
+  check('冗余提示清理后兼容保留旧存档 hiddenHints 字段',
+    keptHints.includes('set-maxh') && keptHints.includes('imgcfg-foot'), JSON.stringify(keptHints));
+  const ocrInfoBtn = opt.locator('#panel-ocr [data-setting-help="opt_hint_ocr_direct"] .setting-info');
+  await ocrInfoBtn.click();
+  const confirmDesc = opt.locator('#confirm-description');
+  await confirmDesc.waitFor({ state: 'visible' });
+  const ocrInfoText = await confirmDesc.textContent();
+  check('图片直传 Info 弹窗包含“配置页编辑图片请求模板”说明',
+    ocrInfoText.includes('配置') && ocrInfoText.includes('图片请求模板'), ocrInfoText);
+  await opt.locator('#confirm-ok').click();
   await opt.evaluate(state => chrome.storage.local.set({state}), hintFixture);
   await opt.reload();
   await opt.locator('#cfg-list .cfg-item').first().waitFor();
@@ -3100,7 +3086,7 @@ try {
     imgListHidden: document.querySelector('#imgcfg-list').hidden,
     title: document.querySelector('#ocr-list-title').textContent,
     newHidden: document.querySelector('#btn-ocr-new').hidden,
-    footHidden: document.querySelector('#imgcfg-foot').hidden,
+    dividerVisible: document.querySelector('#ocr-test-divider').offsetParent !== null,
     directTitle: document.querySelector('#ocr-editor-title').textContent,
     editorImgCfg: document.querySelector('#ocr-editor').classList.contains('is-imgcfg'),
     // 请求模板整块（现在是个 details）也得跟着收 —— 隐藏清单是按 #editor 的直接子元素逐个点的，
@@ -3116,8 +3102,8 @@ try {
     imgCfgMode.newHidden === true, String(imgCfgMode.newHidden));
   /* 请求模板那块现在是一整组**请求块**（#ocr-blocks）—— 直传模式下连同「＋ 加一条后备
      请求」一起收掉：隐藏清单是按 #editor 的直接子元素逐个点的，漏一个就是「旧东西还在」。 */
-  check('图片直传详情标题明确，并隐藏外置 OCR 请求字段',
-    imgCfgMode.editorImgCfg && imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
+  check('图片直传详情标题明确，显示直传区与测试区分割线，并隐藏外置 OCR 请求字段',
+    imgCfgMode.editorImgCfg && imgCfgMode.dividerVisible && imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
     JSON.stringify(imgCfgMode));
 
   const imgCfgConsistent = await opt.evaluate(async () => {

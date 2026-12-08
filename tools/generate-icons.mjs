@@ -63,6 +63,14 @@ export const ICON_MAP = {
   stop: 'material-symbols:volume-off-outline-rounded',
   clipboardImage: 'material-symbols:content-paste-search-rounded',
   screenshotRegion: 'material-symbols:screenshot-region-rounded',
+  send: 'material-symbols:send-rounded',
+  play: 'material-symbols:play-arrow-rounded',
+  download: 'material-symbols:download-rounded',
+  share: 'material-symbols:share-outline',
+  reset: 'material-symbols:restart-alt-rounded',
+  clear: 'material-symbols:cleaning-services-outline-rounded',
+  code: 'material-symbols:code-rounded',
+  compare: 'material-symbols:compare-arrows-rounded',
   github: 'simple-icons:github'
 };
 
