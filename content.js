@@ -22,7 +22,7 @@
     triggerSvg: '',
     triggerIdleSec: 2,
     triggerLeaveSec: 0.4,
-    panelWidth: 280,
+    panelWidth: 320,
     panelHeight: 0,
     panelMaxHeight: 46,
     fontSize: 16,
@@ -268,7 +268,6 @@
   const srcBox = panel.querySelector('.rt-src');
   const outBox = panel.querySelector('.rt-out');
   const msgBox = panel.querySelector('.rt-msg');
-  const moreBtn = panel.querySelector('.rt-more');
   const diagBox = panel.querySelector('.rt-diag');
   const srcBtn = panel.querySelector('[data-act="src"]');
   /**
@@ -291,7 +290,11 @@
   function refreshShellText() {
     const closeT = panel.querySelector('[data-act="close"]');
     if (closeT) closeT.title = T('panel_close', '关闭 (Esc)');
-    if (moreBtn) moreBtn.title = T('panel_more_title', '查看详细信息');
+    const detailTitle = T('panel_more_title', '查看详细信息');
+    panel.querySelectorAll('[data-act="detail-one"]').forEach((b) => {
+      b.title = detailTitle;
+      b.setAttribute('aria-label', detailTitle);
+    });
     if (trigger) trigger.title = T('trigger_translate', '翻译选中内容');
     /* 原文按钮的 title 带「当前显示中 / 隐藏中」，交给 syncSrcBtn 统一写；
        以前这里用通用文案覆盖，applyState 里先 syncSrcBtn 再 refreshShellText 就被冲掉了。 */
@@ -336,7 +339,7 @@
   }
 
   function panelWidth() {
-    return Math.min(1600, Math.max(280, Number(prefs.panelWidth) || 460));
+    return Math.min(1600, Math.max(280, Number(prefs.panelWidth) || 320));
   }
 
   /** 面板 / 按钮与视口边缘的最小间距（物理像素，网页缩放后观感不变） */
@@ -711,7 +714,11 @@
     const rendered = text || '';
     msgBox.textContent = rendered;
     msgBox.className = 'rt-msg' + (kind ? ' ' + kind : '');
+    const footBox = typeof msgBox.closest === 'function'
+      ? msgBox.closest('.rt-foot')
+      : (msgBox.parentElement && msgBox.parentElement.parentElement);
     if (msgBox.parentElement) msgBox.parentElement.hidden = !rendered;
+    if (footBox) footBox.hidden = !rendered;
     /* 静态 i18n 文案才记元数据；拼出来的动态状态（HTTP · 耗时 · 路径）不记。 */
     lastStatusI18n = (lastTLookup && lastTLookup.out === rendered) ? lastTLookup.meta : null;
     lastStatusRenderedText = rendered;
@@ -990,22 +997,37 @@
        免得那边手抄一遍又落后（2026-11-01）。这里只管状态。 */
     RTPanelCore.renderDiag(diagBox, rows);
     const any = rows.length > 0;
-    moreBtn.disabled = !any;
-    if (slots.length === 1) { const detail = outBox.querySelector('[data-act=detail-one]'); if (detail) detail.disabled = !any; }
-    msgBox.parentElement.hidden = !msgBox.textContent;
-    moreBtn.classList.toggle('warn', rows.some((x) => x.warn || x.err));
+    const warn = rows.some((x) => x.warn || x.err);
+    if (slots.length === 1 && slots[0]) {
+      diagBox.dataset.configId = slots[0].configId;
+    }
+    const footBox = typeof msgBox.closest === 'function'
+      ? msgBox.closest('.rt-foot')
+      : (msgBox.parentElement && msgBox.parentElement.parentElement);
+    if (msgBox.parentElement) msgBox.parentElement.hidden = !msgBox.textContent;
+    if (footBox) footBox.hidden = !msgBox.textContent;
     diagBox.hidden = !any || !diagOpen;
-    moreBtn.setAttribute('aria-expanded', String(!diagBox.hidden));
+    if (slots.length === 1) {
+      const detail = outBox.querySelector('[data-act=detail-one]');
+      if (detail) {
+        detail.disabled = !any;
+        detail.classList.toggle('warn', warn);
+        detail.setAttribute('aria-expanded', String(!diagBox.hidden));
+      }
+    }
     applyPanelSize();
   }
 
   function resetDiag() {
     diagOpen = false;
     diagBox.textContent = '';
+    diagBox.dataset.configId = '';
     diagBox.hidden = true;
-    moreBtn.disabled = true;
-    moreBtn.classList.remove('warn');
-    moreBtn.setAttribute('aria-expanded', 'false');
+    panel.querySelectorAll('[data-act=detail-one]').forEach((detail) => {
+      detail.classList.remove('warn');
+      detail.setAttribute('aria-expanded', 'false');
+      if (slots.length <= 1) detail.disabled = true;
+    });
     applyPanelSize();
   }
 
@@ -1673,18 +1695,15 @@
       }
     }
 
-    const singleActions = panel.querySelector('.rt-single-actions');
-    if (slots.length === 1) {
-      const acts = outBox.firstElementChild?.querySelector('.rt-acts');
-      if (acts) { singleActions.replaceChildren(acts); }
-    } else {
-      singleActions.replaceChildren();
-    }
     for (let i = 0; i < slots.length; i += 1) {
       const node = outBox.children[i];
       node.dataset.singleMatch = String(slots.length === 1 && slots[i].configId === cfgSelect.value);
       const detail = node.querySelector('[data-act=detail-one]');
-      if (detail) detail.disabled = !(slots[i].result || (slots.length === 1 && diagBox.childElementCount));
+      if (detail) {
+        const hasDiag = Boolean(slots[i].result || (slots.length === 1 && diagBox.childElementCount));
+        detail.disabled = !hasDiag;
+        detail.setAttribute('aria-expanded', String(!diagBox.hidden && diagBox.dataset.configId === slots[i].configId));
+      }
     }
     if (keepTop) outBox.scrollTop = keepTop;
     keepPanelInView();
@@ -2688,15 +2707,6 @@
     keepPanelInView();   // 原文区一露出来面板就变高了
   });
 
-  moreBtn.addEventListener('click', () => {
-    if (moreBtn.disabled) return;
-    diagOpen = !diagOpen;
-    diagBox.hidden = !diagOpen || diagBox.childElementCount === 0;
-    moreBtn.setAttribute('aria-expanded', String(diagOpen));
-    applyPanelSize();
-    keepPanelInView();   // 诊断区展开会让面板变高
-  });
-
   /** 复制一段文本（译文尾部那条「复制」用的兜底写法） */
   async function copyText(text) {
     if (!text) return;
@@ -2763,7 +2773,7 @@
     const text = slot ? slot.text : (outBox.textContent || '');
 
     if (act === 'detail-one') {
-      if (slot?.result) { RTPanelCore.renderDiag(diagBox, buildDiag(slot.result)); moreBtn.disabled = false; }
+      if (slot?.result) RTPanelCore.renderDiag(diagBox, buildDiag(slot.result));
       const same = diagBox.dataset.configId === cid;
       diagOpen = !diagOpen || !same;
       diagBox.dataset.configId = cid;
@@ -2786,7 +2796,6 @@
     }
   }
   outBox.addEventListener('click', onActClick);
-  panel.querySelector('.rt-single-actions').addEventListener('click', onActClick);
 
   /**
    * 只重试某一条配置。
@@ -3263,7 +3272,13 @@
     } else if (lastOcr && lastOcr.direct && !srcBox.classList.contains('has-img')) {
       srcBox.textContent = directSrcNote();
     }
-    if (lastDiagResult && !moreBtn.disabled) showDiag(buildDiag(lastDiagResult));
+    if (!diagBox.hidden && diagBox.dataset.configId) {
+      const activeSlot = slotBy(diagBox.dataset.configId);
+      if (activeSlot && activeSlot.result) RTPanelCore.renderDiag(diagBox, buildDiag(activeSlot.result));
+      else if (lastDiagResult) showDiag(buildDiag(lastDiagResult));
+    } else if (lastDiagResult && slots.length <= 1) {
+      showDiag(buildDiag(lastDiagResult));
+    }
   }
 
   try {

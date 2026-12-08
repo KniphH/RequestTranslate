@@ -3183,7 +3183,7 @@ function renderPanelPreview() {
   /* 宽度 / 字号 / 高度 / 主题：语义与 content.js 的 applyPanelSize / applyFontSize 一致。
      **不再有 maxWidth: 100% 和 transform 缩放** —— 真面板不会因为容器窄就缩自己，
      放不下就由用户拖走，这正是"和网页上一样"的含义。 */
-  /* 兜底值必须和 DEFAULT_SETTINGS 一致（280 / 46），不能写自己那一套 */
+  /* 兜底值必须和 DEFAULT_SETTINGS 一致（320 / 46），不能写自己那一套 */
   const w = Math.min(1600, Math.max(280, Number(s.panelWidth) || DEFAULT_SETTINGS.panelWidth));
   /* **不能用 `|| 46`**：0 是合法值（= 不限高度），`||` 会把它吞成 46。
      判据是「是不是有限数字」，不是「真不真」。 */
@@ -3227,10 +3227,9 @@ function renderPanelPreview() {
   }
 
   /* 诊断区填几行示例 —— 用的是与真面板同一份画行代码（RTPanelCore.renderDiag）。
-     「⋯」按钮也要放开，不然看不到它。 */
+     详情按钮也在下面一起放开，不然看不到它。 */
   {
     const diag = host.shadowRoot.querySelector(".rt-diag");
-    const more = host.shadowRoot.querySelector(".rt-more");
     if (diag) {
       RTPanelCore.renderDiag(diag, [
         { k: "首字", v: "1.02 s", hint: "第一个译文分片出现的时间" },
@@ -3243,7 +3242,6 @@ function renderPanelPreview() {
       ]);
       diag.hidden = true;
     }
-    if (more) more.disabled = false;
   }
   {
     const dot = host.shadowRoot.querySelector(".rt-dot");
@@ -3302,13 +3300,15 @@ function renderPanelPreview() {
     { configId: state.activeConfigId || 'preview', name: previewConfig?.name || '', state: 'done', text: PV_SAMPLE_OUT, error: '', statusText: '' }
   ], {});
   outEl.firstElementChild.dataset.singleMatch = 'true';
-  host.shadowRoot.querySelector(".rt-single-actions").replaceChildren(outEl.querySelector(".rt-acts"));
-  const previewMore = host.shadowRoot.querySelector(".rt-more");
-  previewMore.onclick = () => {
-    const diag = host.shadowRoot.querySelector(".rt-diag");
-    diag.hidden = !diag.hidden;
-    previewMore.setAttribute('aria-expanded', String(!diag.hidden));
-  };
+  const previewDetail = outEl.querySelector('[data-act="detail-one"]');
+  if (previewDetail) {
+    previewDetail.disabled = false;
+    previewDetail.onclick = () => {
+      const diag = host.shadowRoot.querySelector(".rt-diag");
+      diag.hidden = !diag.hidden;
+      previewDetail.setAttribute('aria-expanded', String(!diag.hidden));
+    };
+  }
   srcEl.classList.toggle("hidden", !(s.showOriginal !== false));
 }
 

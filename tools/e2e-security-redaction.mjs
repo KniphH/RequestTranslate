@@ -68,7 +68,7 @@ try {
   await page.locator('.rt-trigger').click({force: true});
   await page.locator('.rt-slot-b.err').waitFor({state: 'visible'});
   assert(!(await page.locator('.rt-panel').textContent()).includes(secret), 'Translation panel exposed a credential');
-  await page.locator('.rt-more').click();
+  await page.locator('.rt-slot [data-act="detail-one"]').click();
   assert(!(await page.locator('.rt-diag').textContent()).includes(secret), 'Panel diagnostics exposed a credential');
   console.log('Options, Popup and webpage panel masked a simulated echoed credential.');
 } finally {

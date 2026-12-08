@@ -268,7 +268,7 @@ try {
     const sr = document.getElementById('request-translate-host').shadowRoot;
     return {
       closeTitle: sr.querySelector('[data-act="close"]').title,
-      moreTitle: sr.querySelector('.rt-more').title,
+      moreTitle: sr.querySelector('.rt-slot [data-act="detail-one"]').title,
       diagText: sr.querySelector('.rt-diag').textContent,
       bodyText: sr.querySelector('.rt-out').textContent,
       langVal: sr.querySelector('.rt-lang').value
@@ -580,10 +580,10 @@ try {
   await vpPage.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-trigger').click());
   await vpPage.waitForFunction(() => {
     const sr = document.getElementById('request-translate-host')?.shadowRoot;
-    const more = sr?.querySelector('.rt-more');
-    return Boolean(sr?.querySelector('.rt-panel.show') && sr.textContent.includes('第 40 行') && more && !more.disabled);
+    const detail = sr?.querySelector('.rt-slot [data-act="detail-one"]');
+    return Boolean(sr?.querySelector('.rt-panel.show') && sr.textContent.includes('第 40 行') && detail && !detail.disabled);
   }, { timeout: 8000 });
-  await vpPage.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-more').click());
+  await vpPage.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-slot [data-act="detail-one"]').click());
   await vpPage.waitForTimeout(120);
 
   const measurePanel = () => vpPage.evaluate(() => {
@@ -591,6 +591,7 @@ try {
     const p = sr.querySelector('.rt-panel');
     const head = sr.querySelector('.rt-head');
     const foot = sr.querySelector('.rt-foot');
+    const acts = sr.querySelector('.rt-slot .rt-acts');
     const out = sr.querySelector('.rt-out');
     const diag = sr.querySelector('.rt-diag');
     const pr = p.getBoundingClientRect();
@@ -601,7 +602,8 @@ try {
       panelBottom: Math.round(pr.bottom),
       panelHeight: Math.round(pr.height),
       headH: Math.round(head.getBoundingClientRect().height),
-      footH: Math.round(foot.getBoundingClientRect().height),
+      footHidden: foot.hidden,
+      actsH: Math.round(acts.getBoundingClientRect().height),
       outClientH: out.clientHeight,
       outScrollH: out.scrollHeight,
       outMaxH: getComputedStyle(out).maxHeight,
@@ -615,7 +617,7 @@ try {
   assert.ok(m640.panelTop >= 11, `panelTop (${m640.panelTop}) must respect EDGE at 640px height`);
   assert.ok(m640.panelBottom <= m640.vh - 11, `panelBottom (${m640.panelBottom}) overflowed viewport (${m640.vh}): ${JSON.stringify(m640)}`);
   assert.ok(m640.diagHidden === false && m640.diagBottom <= m640.panelBottom + 1, 'Expanded .rt-diag must fit inside panel bounds');
-  assert.ok(m640.headH >= 32 && m640.footH >= 30, 'Header and footer must not be squished');
+  assert.ok(m640.headH >= 32 && m640.actsH >= 28 && m640.footHidden === true, 'Header/slot actions must not be squished and empty foot stays hidden');
   assert.ok(m640.outScrollH > m640.outClientH, 'Overflowing translation must scroll inside .rt-out');
 
   // Shrink viewport height dynamically while panel is open -> panel maxHeight & position adapt immediately!

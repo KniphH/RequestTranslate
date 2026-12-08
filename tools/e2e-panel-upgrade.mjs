@@ -156,7 +156,7 @@ try {
         responsePath: 'text'
       }]
     };
-    Object.assign(st.settings, { panelWidth: 280, fontSize: 16, theme: 'dark', themeColor: 'purple', showOriginal: true, uiLang: 'zh_CN', panelCss: '' });
+    Object.assign(st.settings, { panelWidth: 320, fontSize: 16, theme: 'dark', themeColor: 'purple', showOriginal: true, uiLang: 'zh_CN', panelCss: '' });
     await saveState(st);
   }, port);
 
@@ -198,8 +198,8 @@ try {
   await web.waitForFunction(() => {
     const sr = document.getElementById('request-translate-host')?.shadowRoot;
     const img = sr?.querySelector('.rt-src .rt-srcimg');
-    const more = sr?.querySelector('.rt-more');
-    return Boolean(sr?.querySelector('.rt-panel.show') && img?.complete && img.naturalWidth === 360 && sr.textContent.includes('Line 18') && more && !more.disabled);
+    const detail = sr?.querySelector('.rt-slot [data-act="detail-one"]');
+    return Boolean(sr?.querySelector('.rt-panel.show') && img?.complete && img.naturalWidth === 360 && sr.textContent.includes('Line 18') && detail && !detail.disabled);
   });
 
   const beforeDiagMetrics = await web.evaluate(() => {
@@ -225,7 +225,7 @@ try {
   assert.ok(beforeDiagMetrics.ratioDiff < 0.05, `portrait ratio distorted: ${beforeDiagMetrics.ratioDiff}`);
   assert.ok(beforeDiagMetrics.imgH >= 150, `portrait image squished too small: ${beforeDiagMetrics.imgH}`);
 
-  await web.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-more').click());
+  await web.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-slot [data-act="detail-one"]').click());
   await web.waitForTimeout(220);
 
   const afterDiagMetrics = await web.evaluate(() => {
@@ -362,7 +362,7 @@ try {
     await web.waitForFunction(([w, h]) => {
       const sr = document.getElementById('request-translate-host')?.shadowRoot;
       const img = sr?.querySelector('.rt-src .rt-srcimg');
-      return Boolean(img?.complete && img.naturalWidth === w && img.naturalHeight === h && !sr.querySelector('.rt-more')?.disabled);
+      return Boolean(img?.complete && img.naturalWidth === w && img.naturalHeight === h && !sr.querySelector('.rt-slot [data-act="detail-one"]')?.disabled);
     }, [cw, ch]);
     const m = await web.evaluate(() => {
       const sr = document.getElementById('request-translate-host').shadowRoot;
@@ -396,12 +396,12 @@ try {
   await web.waitForFunction(() => {
     const sr = document.getElementById('request-translate-host')?.shadowRoot;
     const src = sr?.querySelector('.rt-src');
-    const more = sr?.querySelector('.rt-more');
-    return Boolean(src?.textContent.includes('OCR recognized text') && sr.textContent.includes('Line 18') && more && !more.disabled);
+    const detail = sr?.querySelector('.rt-slot [data-act="detail-one"]');
+    return Boolean(src?.textContent.includes('OCR recognized text') && sr.textContent.includes('Line 18') && detail && !detail.disabled);
   });
   const diagClosedNow = await web.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-diag').hidden);
   if (diagClosedNow) {
-    await web.locator('#request-translate-host').locator('.rt-more').click();
+    await web.locator('#request-translate-host').locator('.rt-slot [data-act="detail-one"]').click();
     await web.waitForTimeout(180);
   }
   const ocrDiagZh = await web.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-diag').innerText);
@@ -444,8 +444,8 @@ try {
   await web.waitForFunction(() => {
     const sr = document.getElementById('request-translate-host')?.shadowRoot;
     const img = sr?.querySelector('.rt-src .rt-srcimg');
-    const more = sr?.querySelector('.rt-more');
-    return Boolean(sr?.querySelector('.rt-panel.show') && img?.complete && img.naturalWidth >= 100 && more && !more.disabled);
+    const detail = sr?.querySelector('.rt-slot [data-act="detail-one"]');
+    return Boolean(sr?.querySelector('.rt-panel.show') && img?.complete && img.naturalWidth >= 100 && detail && !detail.disabled);
   });
   report.regionShotVerified = true;
 
@@ -461,7 +461,7 @@ try {
       const tip = sr.querySelector('.rt-tooltip');
       const pin = sr.querySelector('.rt-pin');
       const tr = tip.getBoundingClientRect();
-      const iconRadii = [...sr.querySelectorAll('.rt-btn, .rt-act, .rt-more')].map((el) => getComputedStyle(el).borderRadius);
+      const iconRadii = [...sr.querySelectorAll('.rt-btn, .rt-act')].map((el) => getComputedStyle(el).borderRadius);
       return {
         shown: tip.classList.contains('show') && !tip.hidden,
         text: tip.textContent.trim(),

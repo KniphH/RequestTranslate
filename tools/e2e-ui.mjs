@@ -643,7 +643,7 @@ try {
         triggerPathD: iconPath ? iconPath.getAttribute('d') : '',
         head: box(q('.rt-head')),
         foot: box(q('.rt-foot')),
-        toolbar: box(q('.rt-toolbar')),
+        actions: box(q('.rt-slot .rt-acts')),
         src: box(q('.rt-src')),
         out: box(q('.rt-out')),
         panel: box(panel),
@@ -964,16 +964,16 @@ try {
   check('面板显示了', m2.panelShown);
 
   if (m2.panelShown) {
-    near('面板宽度 = 设置值 280', m2.panel.w, 280, 2, 'px');
+    near('面板宽度 = 设置值 320', m2.panel.w, 320, 2, 'px');
     between('顶栏控件高度保持紧凑', m2.head && m2.head.h, 28, 56, 'px');
-    between('底部操作栏保持单行', m2.toolbar && m2.toolbar.h, 30, 38, 'px');
+    between('槽内操作条保持单行', m2.actions && m2.actions.h, 28, 38, 'px');
     check(
-      '顶栏比底栏高（控件在顶上）',
-      m2.head && m2.toolbar && m2.head.h > m2.toolbar.h,
-      `顶 ${fmt(m2.head && m2.head.h)} / 操作栏 ${fmt(m2.toolbar && m2.toolbar.h)}`
+      '顶栏比操作条高（全局控件在顶上）',
+      m2.head && m2.actions && m2.head.h > m2.actions.h,
+      `顶 ${fmt(m2.head && m2.head.h)} / 操作条 ${fmt(m2.actions && m2.actions.h)}`
     );
 
-    const chromeH = (m2.head ? m2.head.h : 0) + (m2.toolbar ? m2.toolbar.h : 0);
+    const chromeH = (m2.head ? m2.head.h : 0) + (m2.actions ? m2.actions.h : 0);
     check('上下操作区合计不超 90px', chromeH < 90, `合计 ${fmt(chromeH)}px`);
 
     console.log(
@@ -1012,7 +1012,7 @@ try {
   const phys = (v, z) => v * z;
   near('面板物理宽度不变', phys(m3.panel.w, 1.5), m2b.panel.w, 3, 'px');
   near('顶栏物理高度不变', phys(m3.head.h, 1.5), m2b.head.h, 2, 'px');
-  near('底栏物理高度不变', phys(m3.foot.h, 1.5), m2b.foot.h, 2, 'px');
+  near('槽内操作条物理高度不变', phys(m3.actions.h, 1.5), m2b.actions.h, 2, 'px');
   near('正文区物理高度不变', phys(m3.out.h, 1.5), m2b.out.h, 3, 'px');
 
   // 缩放后面板要重新贴到选区末尾（这条能抓到「坐标按旧缩放算」的错误）
