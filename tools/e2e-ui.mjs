@@ -6493,19 +6493,21 @@ try {
   const xDiag = await page.evaluate(() => {
     const root = document.getElementById('request-translate-host').shadowRoot;
     const out = root.querySelector('.rt-out');
+    const foot = root.querySelector('.rt-foot');
     return {
       outText: (out.textContent || '').trim(),
       slotCount: root.querySelectorAll('.rt-slot').length,
-      msg: root.querySelector('.rt-msg')?.textContent || ''
+      msg: root.querySelector('.rt-msg')?.textContent || '',
+      footHidden: foot ? foot.hidden : true
     };
   });
-  /* 删到只剩一条 → 块结构消失、那条的译文**直接铺在结果区**（老的单条渲染）。
-     所以判据是「另一条的译文还在 + 被删的那条不在了」，不是「还剩几个块」。 */
-  check('点 × 只删掉那一条（剩下的那条还在，仍带配置名）',
+  /* 删到只剩一条 → 退回单条渲染，不再显示冗余「已收起」底部提示。 */
+  check('点 × 只删掉那一条（剩下的那条还在，且无冗余收起提示）',
     xDiag.slotCount === 1 &&
       xDiag.outText.includes('【sb】') &&
       !xDiag.outText.includes('【sa】') &&
-      /已收起/.test(xDiag.msg),
+      xDiag.msg === '' &&
+      xDiag.footHidden === true,
     JSON.stringify(xDiag));
 
   /* 删掉某条之后**还能把它选回来**（kniph 2026-10-18 报的 bug）。

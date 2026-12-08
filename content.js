@@ -2739,8 +2739,7 @@
       e.stopPropagation();
       const cidDel = del.getAttribute('data-del');
       if (!cidDel) return;
-      // 名字要在删之前取（删完 slotBy 就查不到了）
-    const goneName = (slotBy(cidDel) || {}).name || T('panel_this_config', '这条配置');
+      if (diagOpen && diagBox.dataset.configId === cidDel) resetDiag();
       removeSlot(cidDel);
       renderConfigOptions();
       /* 重画结果区。**两条路径都要照顾**：
@@ -2748,6 +2747,7 @@
          · 只剩 1 条   → 退回单条渲染（renderResult），否则块结构消不掉。 */
       if (slots.length > 1) {
         renderSlots();
+        setStatus(settledAllFailed() ? settledSummary() : '', settledAllFailed() ? 'err' : '');
       } else {
         /* 只剩一条：退回单条渲染。**槽位里就有译文**（s.text），不一定在
            resultCache 里 —— 所以优先用槽位的内容，别去查缓存。 */
@@ -2761,7 +2761,6 @@
           showNoCachedResult(only ? only.configId : '');
         }
       }
-      setStatus(T('panel_slot_collapsed', '已收起「$1$」（本次显示，不改设置里的默认组合）', [goneName]));
       return;
     }
 

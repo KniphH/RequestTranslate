@@ -2711,9 +2711,9 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     /* 判据改成「右侧确实用了 calc(... - 8px) 这个补偿」—— 上下留白是会调的
        （kniph 反复调过），但「右边扣掉滚动条宽度」这条规则不能变。 */
     check("右内边距扣掉了滚动条那 8px（左右才对称）",
-      /\.rt-out \{[^}]*padding:[^;]*calc\(\.7em - 8px\)/s.test(cssInline) &&
-        /\.rt-src \{[^}]*padding:[^;]*calc\(\.7em - 8px\)/s.test(cssInline) &&
-        (/\.rt-diag \{[^}]*padding:[^;]*calc\(\.7em - 8px\)/s.test(cssInline) ||
+      /\.rt-out \{[^}]*padding:[^;]*calc\((?:\.7em|9px) - 8px\)/s.test(cssInline) &&
+        /\.rt-src \{[^}]*padding:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) &&
+        (/\.rt-diag \{[^}]*padding:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) ||
           /\.rt-diag \{[^}]*padding: 10px 7px 10px 15px;/s.test(cssInline)));   // 15 - 8 = 7
     /* 滚动条宽度是这件事的前提：改宽了补偿值就得跟着改 */
     check("自绘滚动条仍是 8px（补偿值按它算的）",
