@@ -135,6 +135,8 @@ const els = {
   btnPvOpen: $('#btn-pv-open'),
   btnPanelCssClear: $('#btn-panelcss-clear'),
   passDialog: $('#pass-dialog'),
+  backupDialog: $('#backup-dialog'),
+  langMapDialog: $('#lang-map-dialog'),
   langSelect: $('#s-lang'),
   // OCR
   ocrList: $('#ocr-list'),
@@ -223,9 +225,10 @@ function prepareScope(root, { force = false } = {}) {
 }
 
 function ensureLangMapReady() {
-  if (langMapReady) return;
+  if (langMapReady) return false;
   langMapReady = true;
   renderLangMap();
+  return true;
 }
 
 function ensureTabReady(tab) {
@@ -244,6 +247,7 @@ function ensureTabReady(tab) {
   } else if (tab === 'settings') {
     fillTargetLangOptions();
     renderSettings();
+    updateSettingHelpLabels(panel);
     settingsDir = bindSettingsDirectory(panel, key => T(key, ''), settingHelp, key => {
       if (key === 'translation') ensureLangMapReady();
       if (key === 'panel') renderPanelPreview();
@@ -335,7 +339,6 @@ function applyLiveLocale() {
     fillTargetLangOptions();
     renderSettings();
     settingsDir?.refresh();
-    if (langMapReady) renderLangMap();
     if (document.getElementById('panel-preview')?.shadowRoot) renderPanelPreview();
   }
   restoreCollapseOpen('.help-collapse', savedHelpOpen);
@@ -3011,7 +3014,8 @@ const SETTING_MAP = [
   },
   {
     sel: '#s-height', key: 'panelHeight', kind: 'number',
-    load: (v) => v, save: (el) => clampInputNumber(el, 0, 0, 2000)
+    load: (v) => v, save: (el) => clampInputNumber(el, 0, 0, 2000),
+    after: () => syncPanelHeightMode()
   },
   {
     sel: '#s-src-maxh', key: 'srcMaxHeight', kind: 'number',
@@ -3410,6 +3414,12 @@ function updateSettingHelpLabels(root = document) {
     button.title = name;
     button.setAttribute('aria-label', name);
   }
+  for (const field of root.querySelectorAll('mdui-text-field[type=number][suffix]')) {
+    const label = field.id ? root.querySelector(`label[for="${field.id}"]`) : null;
+    const text = label?.textContent.trim();
+    const suffix = field.getAttribute('suffix');
+    if (text && suffix) field.setAttribute('aria-label', `${text} (${suffix})`);
+  }
 }
 
 function bindSettingHelp(root) {
@@ -3471,6 +3481,16 @@ function confirmAction(title, description, action = title) {
   return showActionDialog(title, description, action);
 }
 
+function syncPanelHeightMode() {
+  const heightEl = $('#s-height');
+  const srcMaxEl = $('#s-src-maxh');
+  const resMaxEl = $('#s-maxh');
+  if (!heightEl || !srcMaxEl || !resMaxEl) return;
+  const fixed = clampInputNumber(heightEl, 0, 0, 2000) > 0;
+  srcMaxEl.disabled = fixed;
+  resMaxEl.disabled = fixed;
+}
+
 function renderSettings() {
   for (const row of SETTING_MAP) {
     const el = $(row.sel);
@@ -3480,6 +3500,7 @@ function renderSettings() {
     else el.value = String(v ?? '');
   }
   syncSlotInsertRow();
+  syncPanelHeightMode();
 
   // 这两条不是原生控件驱动的，单独走
   renderTargetLang();
@@ -4424,30 +4445,121 @@ async function bindUiLang() {
 }
 
 function bindImportExport() {
-  $('#btn-export').addEventListener('click', async () => {
-    const encrypt = els.chkEncrypt.checked;
-    if (!encrypt && !await confirmAction(T('opt_set_104', '备份配置'), settingHelp('opt_set_106'),
-      T('opt_export_plain_action', '导出未加密备份'))) return;
-    // 正在编辑器里改的那条先收进 state，免得导出的还是上一版
-    collectEditor();
-    const plain = exportState(state);
+  const backupDlg = els.backupDialog;
+  const backupPlainBox = $('#backup-plain-box');
+  const backupEncBox = $('#backup-enc-box');
+  const backupPass = $('#backup-pass-input');
+  const backupAgain = $('#backup-pass-again');
+  const backupNote = $('#backup-pass-note');
+  const backupOk = $('#backup-ok');
+  const backupCancel = $('#backup-cancel');
+  let backupBusy = false;
 
-    if (encrypt) {
-      const pass = await askPassphrase({
-    title: T('opt_export_password_title', '设置导出口令'),
-    note: T('opt_export_password_note', '请保管口令。恢复这份备份时需要它。'),
-        twice: true
-      });
-      if (!pass) return; // 取消就不导出，勾选框保持原样
-      const wrapped = await encryptExport(plain, pass);
-      downloadJson(wrapped);
-  setSaveStatus(T('opt_exported_encrypted_n', '已导出（加密） · $1$ 条配置', [String(state.configs.length)]));
-      return;
+  const clearBackupPass = () => {
+    if (backupPass) {
+      backupPass.value = '';
+      backupPass.isPasswordVisible = false;
     }
+    if (backupAgain) {
+      backupAgain.value = '';
+      backupAgain.isPasswordVisible = false;
+    }
+    if (backupNote) {
+      backupNote.textContent = T('opt_export_password_note', '请保管口令。恢复这份备份时需要它。');
+      backupNote.classList.remove('is-err');
+    }
+  };
 
-    downloadJson(plain);
-  setSaveStatus(T('opt_exported_n', '已导出 $1$ 条配置', [String(state.configs.length)]));
-  });
+  const syncBackupDialogMode = ({ clearPass = false } = {}) => {
+    const enc = Boolean(els.chkEncrypt?.checked);
+    if (clearPass || !enc) clearBackupPass();
+    if (backupPlainBox) backupPlainBox.hidden = enc;
+    if (backupEncBox) backupEncBox.hidden = !enc;
+    if (backupOk) {
+      backupOk.textContent = enc
+        ? T('opt_export_encrypted_action', '导出加密备份')
+        : T('opt_export_plain_action', '导出未加密备份');
+      backupOk.classList.toggle('danger', !enc);
+    }
+  };
+
+  if (backupDlg && els.chkEncrypt && backupOk && backupCancel) {
+    $('#btn-export').addEventListener('click', () => {
+      if (backupDlg.open || backupBusy) return;
+      syncBackupDialogMode({ clearPass: true });
+      backupDlg.open = true;
+    });
+    backupDlg.addEventListener('opened', () => {
+      focusWhenReady(els.chkEncrypt.checked ? backupPass : els.chkEncrypt, { preventScroll: true });
+    });
+    els.chkEncrypt.addEventListener('change', () => {
+      syncBackupDialogMode({ clearPass: !els.chkEncrypt.checked });
+      if (els.chkEncrypt.checked) focusWhenReady(backupPass, { preventScroll: true });
+    });
+    const submitBackup = async () => {
+      if (backupBusy) return;
+      backupBusy = true;
+      backupOk.loading = true;
+      backupOk.disabled = true;
+      try {
+        const enc = Boolean(els.chkEncrypt.checked);
+        if (enc) {
+          const pass = backupPass.value;
+          if (!pass) {
+            backupNote.textContent = T('opt_password_empty', '口令不能是空的');
+            backupNote.classList.add('is-err');
+            focusWhenReady(backupPass, { preventScroll: true });
+            return;
+          }
+          if (pass !== backupAgain.value) {
+            backupNote.textContent = T('opt_password_mismatch', '两次输入的不一致，再试一次');
+            backupNote.classList.add('is-err');
+            focusWhenReady(backupAgain, { preventScroll: true });
+            return;
+          }
+          collectEditor();
+          const plain = exportState(state);
+          let wrapped;
+          try {
+            wrapped = await encryptExport(plain, pass);
+          } catch (err) {
+            backupNote.textContent = T('opt_import_failed', '导出失败：') + String((err && err.message) || err);
+            backupNote.classList.add('is-err');
+            return;
+          }
+          downloadJson(wrapped);
+          backupDlg.open = false;
+          setSaveStatus(T('opt_exported_encrypted_n', '已导出（加密） · $1$ 条配置', [String(state.configs.length)]));
+          return;
+        }
+        collectEditor();
+        const plain = exportState(state);
+        downloadJson(plain);
+        backupDlg.open = false;
+        setSaveStatus(T('opt_exported_n', '已导出 $1$ 条配置', [String(state.configs.length)]));
+      } finally {
+        backupBusy = false;
+        backupOk.loading = false;
+        backupOk.disabled = false;
+      }
+    };
+    backupOk.addEventListener('click', submitBackup);
+    backupCancel.addEventListener('click', () => {
+      backupDlg.open = false;
+    });
+    for (const input of [backupPass, backupAgain]) {
+      input?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing && els.chkEncrypt.checked) {
+          e.preventDefault();
+          submitBackup();
+        }
+      });
+    }
+    backupDlg.addEventListener('closed', () => {
+      clearBackupPass();
+      focusWhenReady($('#btn-export'), { preventScroll: true });
+    });
+  }
 
   $('#btn-export-share').addEventListener('click', async () => {
     if (!await confirmAction(T('opt_set_107', '分享配置'), settingHelp('opt_set_109'),
@@ -4759,29 +4871,6 @@ function renderLangMap() {
     div.appendChild(down);
     host.appendChild(div);
   }
-
-  /* 末尾一行：加一个新的 code */
-  const add = document.createElement('div');
-  add.className = 'lang-map-add';
-  const codeIn = document.createElement('mdui-text-field');
-  codeIn.variant = 'outlined';
-  codeIn.className = 'lang-map-code-in';
-  codeIn.placeholder = T('opt_lang_map_code_ph', '新代码，如 YUE');
-  const nameIn = document.createElement('mdui-text-field');
-  nameIn.variant = 'outlined';
-  nameIn.className = 'lang-map-name';
-  nameIn.placeholder = T('opt_lang_map_name_ph', '它显示成什么');
-  const btn = document.createElement('mdui-button');
-  btn.variant = 'filled';
-  btn.textContent = T('opt_lang_map_add', '加一行');
-  btn.addEventListener('click', async () => {
-    if (await addLangRow(codeIn.value, nameIn.value)) { codeIn.value = ''; nameIn.value = ''; }
-  });
-  add.appendChild(codeIn);
-  add.appendChild(nameIn);
-  add.appendChild(btn);
-  if (host.nextElementSibling?.classList.contains('lang-map-add')) host.nextElementSibling.replaceWith(add);
-  else host.after(add);
 }
 
 /** 改某行的名字（写进 targetNames；清空 / 填成代码本身 = 回落） */
@@ -4855,6 +4944,57 @@ function bindTargetLang() {
     if (!keepSingleValue(els.langSelect, state.settings.targetLang || TARGET_PRESETS[0])) return;
     setTargetLang(els.langSelect.value);
   });
+
+  const dlg = els.langMapDialog;
+  const openBtn = document.getElementById('btn-lang-map-open');
+  const doneBtn = document.getElementById('btn-lang-done');
+  const codeIn = document.getElementById('lang-map-code-in');
+  const nameIn = document.getElementById('lang-map-name-in');
+  const addBtn = document.getElementById('btn-lang-add');
+  const narrowDialogMedia = matchMedia('(max-width: 480px)');
+
+  const syncLangMapDialogFullscreen = () => {
+    if (dlg) dlg.fullscreen = narrowDialogMedia.matches;
+  };
+  narrowDialogMedia.addEventListener('change', syncLangMapDialogFullscreen);
+
+  if (openBtn && dlg) {
+    openBtn.addEventListener('click', () => {
+      if (!ensureLangMapReady()) renderLangMap();
+      syncLangMapDialogFullscreen();
+      dlg.open = true;
+    });
+    dlg.addEventListener('opened', () => {
+      const firstInput = dlg.querySelector('.lang-map-name') || codeIn || doneBtn;
+      focusWhenReady(firstInput, { preventScroll: true });
+    });
+    dlg.addEventListener('closed', () => {
+      if (codeIn) codeIn.value = '';
+      if (nameIn) nameIn.value = '';
+      focusWhenReady(openBtn, { preventScroll: true });
+    });
+  }
+  doneBtn?.addEventListener('click', () => {
+    if (dlg) dlg.open = false;
+  });
+
+  const submitNewLang = async () => {
+    if (!codeIn || !nameIn) return;
+    if (await addLangRow(codeIn.value, nameIn.value)) {
+      codeIn.value = '';
+      nameIn.value = '';
+      focusWhenReady(codeIn, { preventScroll: true });
+    }
+  };
+  addBtn?.addEventListener('click', submitNewLang);
+  for (const input of [codeIn, nameIn]) {
+    input?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        submitNewLang();
+      }
+    });
+  }
 
   const reset = document.getElementById('btn-lang-reset');
   if (reset) {

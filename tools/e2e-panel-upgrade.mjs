@@ -606,8 +606,8 @@ try {
     return {
       srcStep: sSrc.getAttribute('step'),
       outStep: sOut.getAttribute('step'),
-      srcHelp: sSrc.closest('.setting').querySelector('.card-label').dataset.settingHelp,
-      outHelp: sOut.closest('.setting').querySelector('.card-label').dataset.settingHelp
+      srcHelp: (sSrc.closest('.param-field') || sSrc.closest('.setting')).querySelector('.card-label').dataset.settingHelp,
+      outHelp: (sOut.closest('.param-field') || sOut.closest('.setting')).querySelector('.card-label').dataset.settingHelp
     };
   });
   assert.equal(fieldCheck.srcStep, '1');

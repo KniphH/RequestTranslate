@@ -354,7 +354,7 @@ try {
   assert.equal(await opt.locator('#s-lang').evaluate(el => el.value), langBefore, 'mdui-select must not deselect to empty');
 
   // 4. Dialog keyboard Esc & focus restore + long content scroll
-  const infoBtn = opt.locator('.setting:has(#lang-map) .setting-info');
+  const infoBtn = opt.locator('.setting:has(#btn-lang-map-open) .setting-info');
   await infoBtn.locator('button').focus();
   await opt.keyboard.press('Enter');
   await opt.locator('#confirm-action[open]').waitFor({ state: 'visible' });

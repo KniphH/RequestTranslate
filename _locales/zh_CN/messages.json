@@ -1275,15 +1275,15 @@
     "description": "设置页：set 区域"
   },
   "opt_set_073": {
-    "message": "按钮大小（px）",
+    "message": "按钮大小",
     "description": "设置页：set 区域"
   },
   "opt_set_074": {
-    "message": "按钮自动消失（秒）",
+    "message": "按钮自动消失",
     "description": "设置页：set 区域"
   },
   "opt_set_075": {
-    "message": "鼠标移开后消失（秒）",
+    "message": "鼠标移开后消失",
     "description": "设置页：set 区域"
   },
   "opt_set_076": {
@@ -1311,23 +1311,23 @@
     "description": "设置页：set 区域"
   },
   "opt_set_086": {
-    "message": "结果面板宽度（px）",
+    "message": "面板宽度",
     "description": "设置页：set 区域"
   },
   "opt_set_087": {
-    "message": "结果面板高度（px）",
+    "message": "面板高度",
     "description": "设置页：set 区域"
   },
   "opt_set_088": {
-    "message": "结果区最大高度（vh）",
+    "message": "结果区最大高度",
     "description": "设置页：set 区域"
   },
   "opt_set_src_maxh": {
-    "message": "原文区最大高度（vh）",
+    "message": "原文区最大高度",
     "description": "设置页：set 区域"
   },
   "opt_set_089": {
-    "message": "面板字号（px）",
+    "message": "面板字号",
     "description": "设置页：set 区域"
   },
   "opt_set_090": {
@@ -2825,5 +2825,37 @@
   "diag_img_ocr": {
     "message": "外置 OCR",
     "description": "悬浮窗诊断区：先经外置 OCR 识别再翻译"
+  },
+  "opt_lang_map_col_code": {
+    "message": "语言代码",
+    "description": "语言代码管理 Dialog 列标题"
+  },
+  "opt_lang_map_col_name": {
+    "message": "显示名称",
+    "description": "语言代码管理 Dialog 列标题"
+  },
+  "opt_lang_map_col_order": {
+    "message": "排序",
+    "description": "语言代码管理 Dialog 列标题"
+  },
+  "opt_setting_done": {
+    "message": "完成",
+    "description": "设置页 Dialog 关闭按钮"
+  },
+  "opt_panel_size_group": {
+    "message": "面板尺寸",
+    "description": "设置页：面板尺寸分组标题"
+  },
+  "opt_trigger_params_group": {
+    "message": "按钮参数",
+    "description": "设置页：翻译按钮参数分组标题"
+  },
+  "opt_export_encrypted_action": {
+    "message": "导出加密备份",
+    "description": "备份配置 Dialog：加密导出确认按钮"
+  },
+  "opt_export_plain_warning": {
+    "message": "未加密备份包含配置与变量中的明文密钥，请注意妥善保管或改用加密导出。",
+    "description": "备份配置 Dialog：未加密导出明文密钥风险提示"
   }
 }

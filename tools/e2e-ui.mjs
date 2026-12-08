@@ -1226,7 +1226,7 @@ try {
     await opt.locator('.set-group:visible').count() === 1);
   await opt.locator('#settings-search input').fill('DeepL');
   await opt.locator('#settings-results .settings-entry').filter({hasText: '语言代码表'}).click();
-  const languageMap = opt.locator('.setting:has(#lang-map)');
+  const languageMap = opt.locator('.setting:has(#btn-lang-map-open)');
   const info = languageMap.locator('.setting-info');
   const beforeHelp = await languageMap.boundingBox();
   await info.locator('button').focus();
@@ -5314,9 +5314,10 @@ try {
   await opt2.locator('#settings-categories [data-category="backup"]').click();
 
   await opt2.click('#btn-export');
+  await opt2.locator('#backup-dialog[open]').waitFor({ state: 'visible', timeout: 5000 });
   check('导出未加密备份前显示明文密钥风险',
-    (await opt2.locator('#confirm-action[open] #confirm-description').innerText()).includes('明文密钥'));
-  const dl = await Promise.all([opt2.waitForEvent('download', { timeout: 15000 }), opt2.click('#confirm-action [value=confirm]')]).then(
+    (await opt2.locator('#backup-dialog #backup-plain-note').innerText()).includes('明文密钥'));
+  const dl = await Promise.all([opt2.waitForEvent('download', { timeout: 15000 }), opt2.click('#backup-ok')]).then(
     ([d]) => d
   );
   const dlPath = await dl.path();
@@ -5474,19 +5475,17 @@ try {
   /* ---- 加密导出 → 导入：整条链在真浏览器里走一遍（Web Crypto 是真调的） ---- */
   // 前面的「列表重画」检查切到了 configs 页签 —— 导出按钮在 settings 面板里，先切回去
   await openBackups();
-  // 勾上「加密导出」→ 点导出 → 口令模态（两遍）→ 下载的是加密外壳
-  await opt2.evaluate(() => { document.getElementById('chk-encrypt').checked = true; });
+  // 打开统一备份模态 → 勾上「加密导出」→ 填两遍口令 → 下载的是加密外壳
   dialogs.length = 0;
+  await opt2.click('#btn-export');
+  await opt2.locator('#backup-dialog[open]').waitFor({ state: 'visible', timeout: 5000 });
+  await opt2.locator('#backup-dialog #chk-encrypt').click();
+  await opt2.locator('#backup-pass-input').waitFor({ state: 'visible', timeout: 5000 });
+  await opt2.locator('#backup-pass-input input').fill('测试口令abc');
+  await opt2.locator('#backup-pass-again input').fill('测试口令abc');
   const [dlEnc] = await Promise.all([
     opt2.waitForEvent('download', { timeout: 15000 }),
-    opt2.click('#btn-export'),
-    // 口令模态是页面内 MDUI 对话框（不是 window.prompt）—— 等它出现后填两遍、点确定
-    (async () => {
-      await opt2.locator('#pass-dialog[open]').waitFor({ state: 'visible', timeout: 5000 });
-      await opt2.locator('#pass-input input').fill('测试口令abc');
-      await opt2.locator('#pass-again input').fill('测试口令abc');
-      await opt2.click('#pass-ok');
-    })()
+    opt2.click('#backup-ok')
   ]);
   const encPath = await dlEnc.path();
   const encJson = JSON.parse(fs.readFileSync(encPath, 'utf8'));
