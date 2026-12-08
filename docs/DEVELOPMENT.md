@@ -224,7 +224,8 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 
 - 预设全压成 `.rt-trigger:where(.s-xxx)`（`:where()` 优先级贡献 0），所以以后想叠加样式直接写 `.rt-trigger { … }` 就压得住，不用 `!important`。
 - `custom` 预设带 `bare: true`，CSS 里 `background / border / box-shadow` **显式清零** + `.rt-ico { padding: 0 }`（显式清零，不是「不写」）。
-- `custom` **故意没有 `svg` 字段** —— 设置页那张卡片画的就是你实际会用的图标，没填就空着；预览和页面按钮则用 `TRIGGER_SVG_SAMPLE`（三线 + 箭头）占位。**删字段会牵动预览**，动这份数据结构前先把「谁在拿它兜底」列一遍。
+- `custom` **故意没有 `svg` 字段** —— 设置页那张卡片画的就是你实际会用的图标，没填就空着。占位图标 `TRIGGER_SVG_SAMPLE`（三线 + 箭头）只有**页面按钮**用：预览画的是「你会用到的图标」，页面按钮顶着的才是「现在真长这样」。
+- **每张卡片按自己的预设取图标**（`previewIcon()`）：Logo 取 `BRAND_MARK_SVG`、地球取 `s.svg`、自定义取用户那段。用户那段对三张卡都可见，写成 `custom || s.svg || fallback` 一条链会让它把前两张盖掉 —— 表现是三张卡画着同一个图标，只有底座不同（kniph 2026-12-08 报的就是这个）。
 - 老存档里的 `nib` 要归一化：`loadState` 里认不出就 `→ DEFAULT` 并置 `migrated = true` 写回。**这不吃 `STORAGE_VERSION`**（没加字段、没改默认值），所以 version 已最新的存档同样要过这关。
 
 **为什么 SVG 是「整段拒绝」而不是「剔除危险标签」**：content script 能碰到 `chrome.*`，放进来一段能执行的东西代价太大；而「剔除」太容易漏 —— 大小写、`xlink:` 命名空间、`<use>` 引用外部符号…… 漏一个就等于没防。判据在 `SVG_GUARDS`（形状要求 + 命中即拒绝，靠 `negate` 区分语义）。

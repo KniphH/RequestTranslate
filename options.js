@@ -3309,11 +3309,20 @@ function ensurePreviewRoot(preview) {
   return root;
 }
 
+/* 一张卡画哪个图标：Logo 没有 svg 字段，它的图标就是品牌标；自定义画的是
+   用户自己那段（没填就空着，别拿示例图标顶着 —— 那会让人以为自定义长这样）。
+   ⚠️ 用户那段只能进「自定义」这一张卡：它写进 state 后对所有卡片都可见，谁先读到谁就画错。 */
+function previewIcon(style, customSvg) {
+  if (style.id === 'custom') return customSvg;
+  return style.svg || BRAND_MARK_SVG;
+}
+
 function renderPreview() {
   if (!state) return;
   const light = document.documentElement.dataset.theme === 'light';
   const size = clampTriggerSize(state.settings.triggerSize);
-  const custom = parseTriggerSvg(state.settings.triggerSvg).svg;
+  // 非法的那段会被 parseTriggerSvg 拦成空串，于是自定义卡片空着、页面按钮回落到预设
+  const customSvg = parseTriggerSvg(state.settings.triggerSvg).svg;
   for (const preview of document.querySelectorAll('.trig-preview')) {
     const s = getTriggerStyle(preview.dataset.previewStyle);
     const root = ensurePreviewRoot(preview);
@@ -3322,8 +3331,7 @@ function renderPreview() {
     el.style.setProperty('--rt-tr-size', size + 'px');
     el.style.setProperty('--rt-tr-radius', s.round ? (size * 0.29).toFixed(2) + 'px' : '50%');
     el.style.setProperty('--rt-tr-font', (size * 0.47).toFixed(2) + 'px');
-    const fallback = s.id === 'custom' ? TRIGGER_SVG_SAMPLE : BRAND_MARK_SVG;
-    root.querySelector('.rt-ico').innerHTML = custom || s.svg || fallback;
+    root.querySelector('.rt-ico').innerHTML = previewIcon(s, customSvg);
   }
 }
 
