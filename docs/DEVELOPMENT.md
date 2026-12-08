@@ -489,6 +489,7 @@ npm run pack          # 跑 npm test → 剥注释出包 → 验包（语法 / �
    （看不出是缺 node）。
 2. **`PYTHONIOENCODING=utf-8`** —— 打包脚本的提示语里有 `✓` 这类字符，Windows 控制台默认 GBK
    会直接 `UnicodeEncodeError: 'gbk' codec can't encode character '\u2713'` 崩在半路。
+   （`tools/test-pack-fixture.mjs` 自己会给验包子进程带上这个变量，不用靠环境；跑打包脚本本身仍需自己设。）
 3. **playwright-core**（仅 `test:ui` 需要）—— e2e 不下载浏览器，直接用系统 Edge；
    模块从 `~/.workbuddy/binaries/node/workspace/node_modules/playwright-core` 找。
 

@@ -455,6 +455,7 @@ Three external dependencies; missing any one breaks scripts **with errors that d
 
 1. **Node on PATH** — npm scripts run `node tools/xxx.mjs`, and `verify-pack.py` inside `npm run pack` also runs `node --check`. Without node, the Python side reports `FileNotFoundError: [WinError 2]` (no hint that node is missing).
 2. **`PYTHONIOENCODING=utf-8`** — pack output contains characters like `✓`, and a default GBK Windows console dies mid-way with `UnicodeEncodeError: 'gbk' codec can't encode character '\u2713'`.
+   (`tools/test-pack-fixture.mjs` sets this for the verify-pack child itself, so the fixture does not depend on your environment; running the pack scripts still needs it set.)
 3. **playwright-core** (only `test:ui`) — e2e doesn't download browsers and uses the system Edge; the module is resolved from `~/.workbuddy/binaries/node/workspace/node_modules/playwright-core`.
 
 ```bash
