@@ -44,7 +44,10 @@ if (!existsSync(FIXTURE)) {
   let code = 0;
   try {
     out = execFileSync(process.env.PYTHON || 'python', [VERIFY, FIXTURE], {
-      cwd: ROOT, encoding: 'utf8'
+      cwd: ROOT, encoding: 'utf8',
+      /* 不设这个，GBK 代码页的控制台里 verify-pack 打那枚 ✗ 会先崩在自己身上，
+         夹具拿到的输出是空的 —— 看着像「同源检查没报错」 */
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
     });
   } catch (e) {
     code = e.status || 1;

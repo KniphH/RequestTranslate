@@ -14,7 +14,7 @@
  *              ｜ { type:'ocr-image', dataUrl, bytes }（「禁用外置 OCR」时的直传）
  */
 
-import { loadState, pickRequestConfig, canTranslateImage, normalizeHistoryMax, buildVars } from './lib/store.js';
+import { loadState, pickRequestConfig, canTranslateImage, normalizeHistoryMax, buildVars, commitStateOperation } from './lib/store.js';
 import { requestChain, planRequestAttempts } from './lib/requests.js';
 import { runRequest } from './lib/engine.js';
 import {
@@ -158,6 +158,17 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
    zoom 相关的 tabs 方法不需要额外的权限声明。 */
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === 'rt-state-write') {
+    if (!sender || sender.id !== chrome.runtime.id) {
+      sendResponse({ ok: false, error: 'forbidden' });
+      return false;
+    }
+    commitStateOperation(msg.operation, { localOnly: true })
+      .then((state) => sendResponse({ ok: true, ...(msg.returnState ? { state } : {}) }))
+      .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+    return true;
+  }
+
   if (msg && msg.type === 'rt-capture') {
     /* 框选截图期间页面滚过：松手那一刻让页面来要一张新的（content.js 的 shotBitmapAtRelease）。 */
     const windowId = sender && sender.tab ? sender.tab.windowId : null;
@@ -291,37 +302,13 @@ function readClipboardImage() {
   return clipboardRead;
 }
 
-/* ---- 翻译记录（必须串行写）---- */
+/* ---- 翻译记录 ---- */
 
-/** 写入队列：见 appendHistory 的注释 */
-let historyQueue = Promise.resolve();
-
-/**
- * 往翻译记录里插一条，**排队执行**。
- *
- * 为什么必须排队：一次翻译可以并发跑 2~4 条配置（面板的对比槽位，`Promise.all`），
- * 每条跑完都要写记录。而写入是「读最新存档 → 改 history → 写回」，中间隔着 await ——
- * 不排队的话后来者读到的是**别人还没写回去**的那一份，直接把先写的那条覆盖掉。
- * 实测：并发 2 条只留 1 条、并发 4 条也只留 1 条（kniph 2026-10-18 通读发现）。
- *
- * 只改 storage 里**最新**存档的 history 字段 —— 不能拿流程开头 load 的那份全量写回，
- * 翻译几十秒里用户改过的设置会被旧值覆盖回去。
- *
- * （读剪切板那段用的也是同一套「拿 promise 串成队列」的写法，见 clipboardRead。）
- */
+/** 所有 state 写入都走 store 的后台队列，这里只描述「插到最新 history 头部」这一件事。 */
 function appendHistory(entry, max) {
-  const run = async () => {
-    try {
-      const { state: fresh } = await chrome.storage.local.get('state');
-      if (!fresh) return;
-      fresh.history = [entry, ...(Array.isArray(fresh.history) ? fresh.history : [])].slice(0, max);
-      await chrome.storage.local.set({ state: fresh });
-    } catch {
-      /* 记不了就不记，别影响出结果 */
-    }
-  };
-  historyQueue = historyQueue.then(run, run);
-  return historyQueue;
+  return commitStateOperation({ type: 'appendHistory', entry, max }, { localOnly: true }).catch(() => {
+    /* 记不了就不记，别影响出结果 */
+  });
 }
 
 /* ---- 翻译端口 ---- */

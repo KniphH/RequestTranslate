@@ -94,8 +94,10 @@ for (const { js, html } of PAIRS) {
   const classes = collectHtmlClasses(htmlSrc);
   for (const c of collectJsClasses(jsSrc)) classes.add(c);
   // 面板骨架/槽位的类名由 panel-core.js 生成，两栏页面共用；一并算作已定义。
-  if (fs.existsSync(path.join(ROOT, 'lib/panel-core.js'))) {
-    for (const c of collectJsClasses(read('lib/panel-core.js'))) classes.add(c);
+  for (const rel of ['lib/panel-core.js', 'lib/options-navigation.js', 'lib/ui-icons.js']) {
+    if (fs.existsSync(path.join(ROOT, rel))) {
+      for (const c of collectJsClasses(read(rel))) classes.add(c);
+    }
   }
 
   const issues = [];

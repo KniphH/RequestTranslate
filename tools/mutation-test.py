@@ -100,6 +100,27 @@ MUTS = [
     ("验包：.json/.md 不再参与同源比对", "tools/verify-pack.py",
      '        raw_names = [n for n in names if n.endswith((".json", ".md")) and n != "manifest.json"]',
      "        raw_names = []", ["node", "tools/test-lib.mjs"]),
+
+    ("存档：后台写队列不再串行（跨上下文丢更新）", "lib/store.js",
+     "  localStateWriteQueue = run.catch(() => {});",
+     "  localStateWriteQueue = Promise.resolve();", ["node", "tools/test-lib.mjs"]),
+
+    ("存档：设置页保存改回整份替换（旧快照覆盖并发写）", "lib/store.js",
+     "  const saved = await commitStateOperation({ type: 'patch', patch });",
+     "  const saved = await commitStateOperation({ type: 'replace', state });", ["node", "tools/test-lib.mjs"]),
+
+    ("存档：在途保存按旧基线算 pending（吞掉改回基线值）", "lib/store.js",
+     "  const pending = diffState(requested, state);",
+     "  const pending = diffState(base, state);", ["node", "tools/test-lib.mjs"]),
+
+    ("存档：迁移改回旧快照补丁（覆盖并发字段）", "lib/store.js",
+     "      const saved = await commitStateOperation({ type: 'normalize' });",
+     "      const saved = await commitStateOperation({ type: 'patch', patch: diffState(stored, normalized.state) });",
+     ["node", "tools/test-lib.mjs"]),
+
+    ("历史：重翻退回内容匹配（重复记录会改错）", "options.js",
+     "          h.id ? { id: h.id } : { ts: h.ts, src: h.src, configName: h.configName },",
+     "          { ts: h.ts, src: h.src, configName: h.configName },", ["node", "tools/test-lib.mjs"]),
 ]
 
 

@@ -6,8 +6,9 @@
  * 互相可见。所以静态检查与源码断言必须把「content 侧那几份」当**一份**看 ——
  * 拆成多个文件之后，只读其中一份会静默漏掉跨文件的调用与计数。
  *
- * `lib/i18n.js` 与 `lib/panel-core.js` 不参与拼接：它们是自足 IIFE，只往 window 上挂
- * RTI18n / RTPanelCore，content 侧拿不到它们的顶层声明（两者各自被 check-globals 单独检查）。
+ * M3 主题、i18n 与 panel-core 不参与拼接：它们是自足 IIFE，只往 window 上挂
+ * RTM3Palettes / RTM3Theme / RTI18n / RTPanelCore，content 侧拿不到它们的顶层声明
+ * （各自被 check-globals 单独检查）。
  */
 
 import fs from 'node:fs';
@@ -17,7 +18,12 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** 不参与拼接的共享库（自足 IIFE）。 */
-const SHARED_LIBS = new Set(['lib/i18n.js', 'lib/panel-core.js']);
+const SHARED_LIBS = new Set([
+  'lib/m3-palettes.js',
+  'lib/m3-theme.js',
+  'lib/i18n.js',
+  'lib/panel-core.js'
+]);
 
 /** manifest 里第一条注入的 js 数组（content script 只在顶层跑这一条）。 */
 function firstInjection() {

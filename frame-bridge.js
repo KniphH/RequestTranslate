@@ -26,6 +26,7 @@
 
   let lastText = '';
   let debounce = 0;
+  let fromTouch = false;
   /* 未读到存档前不发送，避免「用户已关闭」时启动窗口期漏出选区。 */
   let bridgeEnabled = false;
   const enabledFromState = (state) => !state || !state.settings || state.settings.frameBridge !== false;
@@ -61,6 +62,11 @@
     return null;
   };
 
+  document.addEventListener('pointerdown', (e) => {
+    if (e.isPrimary) fromTouch = e.pointerType === 'touch';
+  }, { capture: true, passive: true });
+  document.addEventListener('keydown', () => { fromTouch = false; }, true);
+
   document.addEventListener('selectionchange', () => {
     clearTimeout(debounce);
     debounce = setTimeout(() => {
@@ -74,7 +80,7 @@
            这里原本写死 slice(0, 8000)，于是把上限调到 8000 以上的用户，
            普通页面能发 5 万字、iframe 里的选区却被**静默砍到 8000**，毫无提示。
            桥只负责报「选了哪段」，长度该由配置说了算。 */
-        send({ type: 'rt-frame-sel', text, rect: rectOf(sel), trail: [] });
+        send({ type: 'rt-frame-sel', text, rect: rectOf(sel), trail: [], fromTouch });
       } else if (!text.trim() && lastText) {
         // 选区没了（点击别处 / Esc）—— 告诉顶层把按钮收掉
         lastText = '';
@@ -91,7 +97,7 @@
       const sel = window.getSelection();
       const text = (sel && sel.toString()) || '';
       if (text === lastText && text.trim()) {
-        send({ type: 'rt-frame-sel', text, rect: rectOf(sel), trail: [] });
+        send({ type: 'rt-frame-sel', text, rect: rectOf(sel), trail: [], fromTouch });
       }
     }, 120);
   }, true);

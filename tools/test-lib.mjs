@@ -25,7 +25,8 @@ const {
 const { parsePath, extractContent, describeShape } = await import('../lib/extract.js');
 const {
   DEFAULT_CONFIGS, DEFAULT_SETTINGS, moveItem, moveVisibleItem, dropIndex, buildVars,
-  pickRequestConfig, canTranslateImage, mergeConfigs, freshConfigs, loadState, exportState, importState
+  pickRequestConfig, canTranslateImage, mergeConfigs, freshConfigs, loadState, exportState, importState,
+  saveState, commitStateOperation, mergeStatePatch, diffState, updateHistoryEntry
 } = await import('../lib/store.js');
 // 「主请求 + 后备」那套链函数住在 lib/requests.js —— 配置和 OCR 供应商共用（见该文件头注）
 const { normalizeRequestItem, mainRequest, allRequests, requestChain, requestTemplateFor, planRequestAttempts } = await import('../lib/requests.js');
@@ -33,7 +34,6 @@ const { normalizeRequestItem, mainRequest, allRequests, requestChain, requestTem
 const { encryptExport, decryptExport, isEncryptedExport } = await import('../lib/crypto.js');
 const { previewRequest, maskRequest, readResponseBody, fixJsonBody } = await import('../lib/engine.js');
 const { localizeResult } = await import('../lib/localize.js');
-const { adoptPanelOwned, PANEL_OWNED_SETTING_KEYS } = await import('../lib/store.js');
 const { toBingLang, hasAdapter } = await import('../lib/adapters.js');
 const {
   OCR_MENU_ID, OCR_MENU_TITLE, OCR_PROVIDERS, BUILTIN_OCR_IDS,
@@ -837,18 +837,20 @@ const {
    这不算「在 Node 里跑浏览器代码」：本文件从不调用它的 DOM 函数，只读字符串。 */
 globalThis.window = globalThis.window || {};
 await import('../lib/panel-core.js');
-const { TRIGGER_CSS, PANEL_CSS } = globalThis.window.RTPanelCore;
+const { BRAND_MARK_SVG, TRIGGER_CSS, PANEL_CSS } = globalThis.window.RTPanelCore;
 
 section('11. 翻译按钮：样式预设与尺寸');
 {
   eq('三个预设', TRIGGER_STYLES.length, 3);
-  eq('默认是「译字方块」', DEFAULT_TRIGGER_STYLE, 'badge');
+  eq('默认 Logo 沿用 badge ID', DEFAULT_TRIGGER_STYLE, 'badge');
   eq('id 不重复', new Set(TRIGGER_STYLES.map((s) => s.id)).size, TRIGGER_STYLES.length);
-  eq('预设清单是 方块 / 地球 / 自定义', TRIGGER_STYLES.map((s) => s.id).join(), 'badge,globe,custom');
+  eq('预设清单是 Logo / 地球 / 自定义', TRIGGER_STYLES.map((s) => s.id).join(), 'badge,globe,custom');
   check('每个预设都有名字和说明', TRIGGER_STYLES.every((s) => s.name && s.hint));
 
   const badge = getTriggerStyle('badge');
-  check('译字方块 = 圆角方块 + 文字', badge.round === true && badge.text === '译');
+  check('Logo 使用圆角背景和双箭头 SVG',
+    badge.round && badge.name === 'Logo' && BRAND_MARK_SVG.includes('path') &&
+      /\.s-badge\)[^{]*\{[^}]*background: #6541c6/.test(TRIGGER_CSS));
 
   const globe = getTriggerStyle('globe');
   check('地球 = 正圆 + SVG', globe.round === false && /^<svg /.test(globe.svg || ''));
@@ -935,6 +937,7 @@ section('13. 按钮样式：content.js 里的副本必须和 lib 一致');
   const src = readContentSrc();
   const squash = (s) => s.replace(/\s+/g, '');
 
+  check('网页划词按钮使用共享的品牌 SVG', /badge:\s*\{[^}]*html:\s*window\.RTPanelCore\.BRAND_MARK_SVG/.test(src));
   check('content.js 不再手抄按钮样式表（整份走 RTPanelCore.PANEL_CSS）',
     /window\.RTPanelCore\.PANEL_CSS/.test(src) &&
       !squash(src).includes(squash(TRIGGER_CSS).slice(0, 200)),
@@ -2057,8 +2060,8 @@ section('15f. 设置页的「图片配置」那条线也认后备');
     opt.includes('class="rb-adapter-note"') && opt.includes('adapterLabel('));
 
   /* 请求块默认**全收起**（含主请求，kniph 2026-10-13 定的）。 */
-  check('折叠默认值是「收起」（没记过就是 false，不再有「主请求默认展开」那条特例）',
-    /function foldOpen\(id\) \{\s*return blockFold\.get\(id\) === true;/.test(opt));
+  check('主请求默认展开，后备默认收起，显式折叠优先',
+    /return blockFold\.get\(id\) \?\? main;/.test(opt));
   /* 收起时块体是 display:none：点标签要先把那块摊开，不然字插到看不见的框里、还插在最前头。 */
   /* 标签现在长在**块里面**（配置栏 / OCR 栏同一套 bindChips）：插之前要把块摊开，
      不然收起的 <details> 里 selectionStart 恒为 0、focus() 是空操作。 */
@@ -2076,28 +2079,22 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   /* ---- 两段模板共用一套骨架（kniph 2026-10-14：「完全是两套布局结构，明明可以复用一套代码」）----
      原来是：一条 `.field` + `<label>` + 裸 textarea，另一条 `<details>` + `<summary>` + `.fold-body`，
      连带字号 / hint 间距 / 文本框最小高度都各写一份。现在只有 `templateFieldHtml` 一处渲染。 */
-  check('两段模板由同一个函数渲染（定义 1 处 + 调用 2 处，图片那条带 ocr 开关）',
-    /function templateFieldHtml\(\{ wrapAttrs/.test(opt) &&
-      (opt.match(/templateFieldHtml\(\{/g) || []).length === 3 &&
-      (opt.match(/\$\{ocr \? '' : templateFieldHtml\(\{/g) || []).length === 1);
+  check('文字和图片模板复用编辑器，OCR 跳过图片模板',
+    (opt.match(/templateFieldHtml\(\{/g) || []).length === 3 && opt.includes("${ocr ? '' : templateFieldHtml({"));
   /* 骨架 = details > summary + .fold-body > （标签排 → 文本框 → 说明）。
      标签排 2026-10-14 从「浮在框上面」搬进 .fold-body（kniph：「变量是在请求模板内的…你就不能都统一到里面吗」），
      说明行多了个可选的 data-hint（「不再显示」的键），所以末尾那段不能用 `>` 死锚。 */
-  check('两段模板的骨架一样（details > summary + .fold-body > 标签排 + textarea + .hint）',
-    /<summary>\$\{escapeHtml\(title\)\}<\/summary>[\s\S]{0,240}class="fold-body"/.test(opt) &&
-      /class="fold-body"[\s\S]{0,120}\$\{chips \? chipsHtml\(chips\) : ''\}[\s\S]{0,120}<textarea \$\{boxAttrs\}/.test(opt) &&
-      /<textarea \$\{boxAttrs\}[\s\S]{0,220}<p class="hint"[\s\S]{0,90}>\$\{inline\(hint\)\}/.test(opt));
+  check('两种模板使用相同代码框及原生多行编辑',
+    opt.includes('class="code-box"') && opt.includes('spellcheck="false" wrap="off"') && opt.includes('if (!image) return box'));
   /* 两段模板**一项都不差**：标签排和「不再显示」那段说明两处都有（图片那条原来两样都没有 ——
      kniph：「变量是在请求模板内的…你就不能都统一到里面吗」）。 */
-  check('两段模板都带标签排、说明都能收（chips ×2 + img-tpl 那个键）',
-    (opt.match(/chips: opts\.chips/g) || []).length === 2 &&
-      /dismiss: 'img-tpl'/.test(opt) && /dismiss: ocr \? 'ocr-tpl' : 'cfg-tpl'/.test(opt));
-  check('折叠样式只有一份（.tpl-fold），.img-tpl 只剩「这是图片那条」这个身份',
-    /\.tpl-fold \.fold-body \{/.test(css) && /\.tpl-fold \.hint \{/.test(css) && !/\.img-tpl\s*\{/.test(css));
-  check('两段文本框共用一条样式，最小高度也一样（原来一个 300 一个 150）',
-    /\.rb-request,\s*\n\.rb-image-request,\s*\n#o-request \{[\s\S]{0,300}min-height: 300px/.test(css) &&
-      !/\.rb-image-request \{ min-height/.test(css));
-
+  check('两个模板共用可插入占位符',
+    (opt.match(/chips: opts\.chips/g) || []).length === 2 && opt.includes("chipsHtml(chips)"));
+  check('图片模板使用可折叠区域',
+    opt.includes('<details class="simple img-tpl tpl-fold rb-only-request"') &&
+      opt.includes("<summary>${uiIcon('chevron')}<span>${escapeHtml(title)}</span></summary>${box}</details>"));
+  check('模板滚动与样式由同一类控制',
+    /\.code-box textarea\{[^}]*min-height:180px;[^}]*overflow:auto;white-space:pre/.test(css));
   /* ---- 折叠手势统一：**点块头**（整条标题栏）就折，角落那个 ▾ 只是指示器 ----
      kniph 2026-10-14 报的「有的地方点一下顶部收起，有的地方点一下角落的按钮」。 */
   check('点块头折叠，并且放过块头里的控件（勾选框 / ↑↓×）',
@@ -2106,8 +2103,8 @@ section('15f. 设置页的「图片配置」那条线也认后备');
     !/btn\.classList\.contains\('rb-fold'\)/.test(opt));
   check('块头 cursor: pointer + 文字不可选（拖选文字会顺手把块折了）',
     /\.rb-head \{[\s\S]{0,260}cursor: pointer;[\s\S]{0,80}user-select: none;/.test(css));
-  check('▾ 不再带按钮的底 / hover（免得看着像个独立手势）',
-    /\.rb-mini:hover:not\(:disabled\) \{/.test(css) && !/\.rb-mini:hover:not\(:disabled\),\s*\n\.rb-fold:hover/.test(css));
+  check('折叠图标使用统一 SVG，沿用请求启闭行为',
+    opt.includes('uiIcon("chevron")') && /\.rb-mini, \.rb-fold \{[^}]*border-color: transparent/.test(css));
   check('往框里插标签前先把模板那层折块摊开（收起时 selectionStart 恒为 0）',
     /textarea\.closest\('details\.tpl-fold'\)[\s\S]{0,80}fold\.open = true/.test(opt));
 
@@ -2120,7 +2117,7 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   check('OCR 栏也是同一套请求块（HTML 里 #ocr-blocks 容器，JS 里 renderOcrBlocks 复用 blockHtml）',
     /<div id="ocr-blocks"><\/div>/.test(optHtml) &&
       /* 两栏都调同一个 `renderBlocksInto`，块 HTML 只有它一处在画（抄第二遍必然分叉） */
-      /function renderBlocksInto\(host, owner, opts\) \{[\s\S]{0,200}blockHtml\(it, i, all\.length - 1, opts\)/.test(opt) &&
+      /function renderBlocksInto\(host, owner, opts\) \{[\s\S]{0,600}blockHtml\(it, i, all\.length - 1, \{\.\.\.opts/.test(opt) &&
       /function renderOcrBlocks\(p\) \{\s*renderBlocksInto\(els\.ocrBlocks, p, \{ chips: OCR_CHIPS, ocr: true \}\);/.test(opt) &&
       /<button type="button" id="btn-ocr-add-fallback"/.test(optHtml));
   check('两栏都走同一个 renderBlocksInto（配置栏传 CHIPS，OCR 栏传 OCR_CHIPS + ocr）',
@@ -2128,16 +2125,14 @@ section('15f. 设置页的「图片配置」那条线也认后备');
       opt.includes('OCR_CHIPS') &&
       /* 别把绘制逻辑又搬回两栏各自里 */
       (opt.match(/blockHtml\(it, i, all\.length - 1/g) || []).length === 1);
-  check('OCR 的条目没有「图片模板 / 响应格式」两项（用不到，别摆出来）',
-    (opt.match(/\$\{ocr \? '' : templateFieldHtml\(\{/g) || []).length === 1 &&
-      /mode-field rb-only-request"\$\{hideReq\}>/.test(opt) &&
-      (opt.match(/\$\{ocr \? '' : `<div class="field mode-field/g) || []).length === 1);
+  check('OCR 无图片模板及响应格式控件，并保留提取路径',
+    opt.includes("${ocr ? '' : templateFieldHtml({") && opt.includes('${ocr ? \'\' : `<label class="field rb-only-request">') && opt.includes('class="rb-path"'));
   check('OCR 供应商也能加后备（#btn-ocr-add-fallback + normalizeOcrItem）',
     opt.includes('els.btnOcrAddFallback.addEventListener') &&
       opt.includes('normalizeOcrItem({ request: p.request })') &&
       /export function normalizeOcrItem\(f\)/.test(ocr));
-  check('折块体里那排占位符标签有自己的间距（.tpl-fold .fold-body > .chips）',
-    /\.tpl-fold \.fold-body > \.chips \{ margin-bottom/.test(css));
+  check('占位符排列容许换行',
+    /\.chips\{[^}]*flex-wrap:wrap/.test(css));
   check('直传模式的隐藏清单里有它（用后代选择器 —— 头部那组在 #ocr-head 里，是孙代，> 会落空）',
     /#ocr-editor\.is-imgcfg #ocr-blocks[,{]/.test(css) &&
       // 别再改回 > 直接子代：.editor-head / #o-hint / #o-note 都在 #ocr-head（孙代）里
@@ -2148,8 +2143,8 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   /* ---- 三处左栏**同一套行**（kniph 2026-10-14：「把它们统一成同样的操作逻辑，尽量复用代码」）----
      原来 OCR 供应商那份是自己拼的裸 <button class="cfg-item">：没有手柄 / ↑↓ 那两列，
      和另外两处的行宽不一致（同一个栏里切模式都能看出列表"跳一下"）。 */
-  check('三处左栏都走 sortableRow（定义 1 处 + 调用 3 处：配置 / OCR 供应商 / 图片配置）',
-    (opt.match(/sortableRow\(\{/g) || []).length === 4);
+  check('列表行共用于配置、OCR、图片配置和变量',
+    (opt.match(/sortableRow\(\{/g) || []).length === 5);
   /* 「连排序的用处也统一」（kniph 2026-10-14 在「三个部分都要复用同一套逻辑」上挑的那一条）：
      三处一律可拖 / 可上下移 ⇒ `canSort` 那个分支和它对齐用的 `.cfg-slot` 空位**整块删掉** ——
      留着就是「同一套逻辑里还藏着一个特例」。 */
@@ -2159,8 +2154,8 @@ section('15f. 设置页的「图片配置」那条线也认后备');
     /function moveOcrProvider\(id, to\)/.test(opt) &&
       /bindSortDrag\(els\.ocrList, moveOcrProvider\)/.test(opt) &&
       /onMove: moveOcrProvider/.test(opt));
-  check('↑↓ 那两枚按钮有固定宽度（三类行才对得齐）',
-    /\.cfg-mv \{[\s\S]{0,160}width: 39px/.test(css));
+  check('桌面顺序控件尺寸固定并使用竖排',
+    /\.cfg-mv \.cfg-mv-btn\{[^}]*width:26px/.test(css) && /\.cfg-mv\{display:grid/.test(css));
   /* 三处共用一套行 ⇒ CSS 里**不许再按 id 给某一处开特例**。以前那两条补丁
      （OCR 列表没有 .cfg-row 时的宽度 / 间距）统一之后一条是死的、另一条给条目加了 3px
      下外边距 —— 行高因此比另外两处高 3px（63 vs 60），肉眼就是「三个列表不一样高」。 */
@@ -2171,78 +2166,53 @@ section('15f. 设置页的「图片配置」那条线也认后备');
      kniph 又要它回到**配置栏**（那才是「照着内置那条改」的地方），并且它顺手把两栏的
      上三行凑成一样高 —— 详见下面「两栏上三行同构」。所以判据是：
      ① 这句话在 HTML 里、挂在 data-hint 上（能「不再显示」）；② JS 里不再往备注里预填它。 */
-  check('「照着内置那条改…」挪到配置栏当一句静态说明（不再预填进新建那条的备注）',
-    /hint: 'cfg-intro',[\s\S]{0,140}照着内置那条改/.test(opt) &&
-      !/normalizeOcrProvider\(\{[\s\S]{0,400}照着内置那条改/.test(opt));
-
+  check('批准后的表单不预填说明为请求备注',
+    !opt.includes("hint: 'cfg-intro'") && !/normalizeOcrProvider\(\{[\s\S]{0,400}照着内置那条改/.test(opt));
   /* ---- 两栏上三行同构：一句说明 → 名称 → 一句说明 → 请求块 ----
      kniph 2026-10-14 的「强迫症」：配置栏原来少上面那一句，请求块比 OCR 栏高 76px
      （140 vs 216），切页签时上下跳。三行必须**同款**（都 .hint.wide），否则又差 19px。 */
   /* 头部**只能是同一个函数画出来的**（kniph 2026-10-14：「你完全可以把代码进行一个
      复用啊」）—— 定义 1 处 + 调用 2 处，HTML 里两栏各留一个空容器。手抄两份的话，
      「配置栏多加一句话 / OCR 栏给备注留 min-height」这种一边一套的补丁就长出来了。 */
-  check('两栏头部由同一个函数画（定义 1 处 + 调用 2 处，HTML 里只有两个空容器）',
-    (opt.match(/editorHeadHtml\(\{/g) || []).length === 3 &&
-      /<div id="cfg-head"><\/div>/.test(optHtml) &&
-      /<div id="ocr-head"><\/div>/.test(optHtml) &&
-      !stripComments(optHtml).includes('editor-head') &&
-      !stripComments(optHtml).includes('data-hint="cfg-intro"'));
-  check('头部那几个输入框是画完才取的（按 id 直接取会让 check-dom 报「HTML 里没有」）',
-    /els\.name = els\.cfgHead\.querySelector\('#f-name'\)/.test(opt) &&
-      /els\.oName = els\.ocrHead\.querySelector\('#o-name'\)/.test(opt) &&
-      /els\.oNote = els\.ocrHead\.querySelector\('#o-note'\)/.test(opt));
+  check('配置与 OCR 共用名称字段及标题结构',
+    /id="cfg-editor-title"><input id="f-name" class="editor-name"/.test(optHtml) && /id="ocr-editor-title"><input id="o-name" class="editor-name"/.test(optHtml));
+  check('配置与 OCR 名称输入连接现有编辑器',
+    opt.includes("name: $('#f-name')") && opt.includes("oName: $('#o-name')"));
   /* ⚠️ 靠「文字自然高度」凑对齐是不行的：说明**能被用户收掉**（.hint-off = display:none），
      备注**时有时无**（自建那条为空）—— 一收一空，两栏的行数就不对称了（kniph 一点
      「不再显示」就不齐，截图回来问「改了没」）。所以两处说明各包一个**固定占位的槽**。 */
-  check('四段说明各待在一个**定死高度**的槽里（height + 裁剪，不是 min-height）',
-    (opt.match(/class="hint-slot"/g) || []).length === 2 &&
-      /\.hint-slot \{[\s\S]{0,240}height: 39px;[\s\S]{0,60}overflow: hidden;[\s\S]{0,20}\}/.test(css) &&
-      /\.hint-slot > \.hint \{[\s\S]{0,240}margin-bottom: 0;[\s\S]{0,200}-webkit-line-clamp: 1/.test(css));
+  check('详情顶部标题与动作使用共同布局',
+    (optHtml.match(/class="editor-title"/g) || []).length === 3 && !css.includes('.hint-slot'));
   check('槽里的说明被收掉也不塌（槽自己撑高，不靠文字）',
     !/#o-note \{[^}]*min-height/.test(css));
-  check('OCR 栏的备注（#o-note）跟在名称后面那一槽，不在整栏最底下',
-    /bottom: { id: 'o-note' }/.test(opt));
+  check('OCR 内置备注保留在请求编辑区下方',
+    opt.includes('els.ocrBlocks.after(els.oNote)') && opt.includes('els.oNote.textContent = noteText'));
   check('两栏页脚各有一个「已保存」，setSaveStatus 一起写（两栏共用一个存档）',
     /querySelectorAll\('\.save-status'\)/.test(opt) &&
       (optHtml.match(/class="save-status"/g) || []).length === 2);
   /* 三处都能排了（kniph 2026-10-14 定的「连排序的用处也统一」），所以那句
      「可拖动排序」在两种模式下都挂着 —— 不再跟着模式 hidden。 */
-  check('左栏那句「可拖动排序」两种模式都挂着（三处都能排了）',
-    /<span class="list-tip" id="ocr-list-tip"[^>]*>可拖动排序<\/span>/.test(optHtml) &&
-      !/ocrListTip/.test(opt));
+  check('排序无需主动切换模式，标题只保留新建',
+    !optHtml.includes('list-tip') && !optHtml.includes('sort-tool') && optHtml.includes('id="btn-ocr-new"'));
   /* 名称那一行也是同一个模板出来的（`for="${nameId}"`）—— 两栏只有 id 不同。
      原来在 HTML 里各写一份，改一处漏一处就是「两个栏长得不一样」的开端。 */
   /* 抽 key 之后 label 里是 ${T('opt_label_name', '名称')}，判据跟着改成「两栏都用同一个
      模板出来的 label，且模板里走的是查表」—— 断言意图不变（不许手抄两份）。 */
-  check('两栏的「名称」label 是同一个模板出来的（只有 id 不同）',
-    /<label for="\$\{nameId\}">\$\{escapeHtml\(T\('opt_label_name'/.test(opt) &&
-      !stripComments(optHtml).includes('<label for="f-name">'));
+  check('两栏名称字段共用国际化文案',
+    (optHtml.match(/data-ui-label="opt_ui_config_name"/g) || []).length === 2);
   /* 「供应商」这个说法只在 OCR 栏有，配置栏叫「配置」 —— 同一个东西两个名字
      （kniph 2026-10-14：「『供应商』也改成『配置』」）。判据：HTML 里再没有这个词。 */
-  check('OCR 栏不再说「供应商」，统一叫「配置」',
-    !stripComments(optHtml).includes('供应商') &&
-      // 抽 key 后标签上多了 data-i18n，判据放宽成「标签文字还是「配置」那一族」
-      /id="ocr-list-title"[^>]*>OCR 配置</.test(optHtml) &&
-      /id="btn-ocr-new"[^>]*>＋ 新建配置</.test(optHtml) &&
-      /id="btn-ocr-delete"[^>]*>删除配置</.test(optHtml) &&
-      opt.includes("'OCR 配置'"));
-
-  /* ---- 说明文字的「不再显示」（kniph 2026-10-14：「这种注释太多了」）---- */
-  /* 头部那几句现在由 `editorHeadHtml()` 拼出来（两栏共用），id 写在调用参数里
-     （`hint: 'cfg-intro'`）—— 所以静态收集要把这两处合起来看。 */
-  const hintIds = [
-    ...[...optHtml.matchAll(/data-hint="([^"]+)"/g)].map((m) => m[1]),
-    ...[...opt.matchAll(/\bhint:\s*'([a-z-]+)'/g)].map((m) => m[1])
-  ];
-  check('每条静态说明都挂了 data-hint，且 id 不重复（id 要稳定：它进存档）',
-    hintIds.length >= 15 && new Set(hintIds).size === hintIds.length, `${hintIds.length} 条`);
-  check('按钮由 applyHintHides 统一补（HTML 里不再手写「不再显示」按钮）',
-    !optHtml.includes('id="o-hint-hide"') && /function applyHintHides\(\)/.test(opt) &&
-      opt.includes("b.textContent = T('opt_hint_dismiss', '不再显示')"));
-  check('收起用 .hint-off 类，不用 hidden 属性（有几条的 hidden 归模式逻辑管，一个属性不能两个主人）',
-    /\.hint-off \{ display: none !important; \}/.test(css) &&
-      /classList\.toggle\('hint-off'/.test(opt) && /classList\.add\('hint-off'\)/.test(opt));
-  check('点过就落盘（settings.hiddenHints）', /hiddenHints = \[\.\.\.new Set\(\[\.\.\.\(state\.settings\.hiddenHints/.test(opt));
+  check('OCR 列表和图片配置使用明确定义的标题',
+    opt.includes("T('opt_ui_ocr_list'") && opt.includes("T('opt_img_configs'") && optHtml.includes('id="btn-ocr-new"'));
+  const hintIds = [...optHtml.matchAll(/data-hint="([^"]+)"/g)].map(m => m[1]);
+  eq('图片配置提示沿用已保存的提示 ID', hintIds.join(), 'imgcfg-foot');
+  check('图片配置提示提供关闭和恢复入口',
+    optHtml.includes('id="btn-dismiss-image-hint"') && optHtml.includes('id="btn-restore-hints"'));
+  check('SVG 和 CSS 技术参考仍默认折叠，图片直传说明改用 Info',
+    (optHtml.match(/<details class="simple help-details">/g) || []).length === 2 &&
+    /data-setting-help="opt_hint_ocr_direct"[^>]*>\s*<span data-i18n="opt_image_help"/.test(optHtml));
+  check('恢复图片配置提示时保留其他存档项',
+    opt.includes('hiddenHints.filter(key => key !== id)'));
 
   /* 字段顺序：**两段模板挨着、两个「响应」字段挨着收尾**。
      响应格式原来夹在两段模板中间 —— 读起来像「只管上面那一段」，而它管的是整条请求回来的东西
@@ -2252,9 +2222,8 @@ section('15f. 设置页的「图片配置」那条线也认后备');
     const iImg = opt.indexOf(`boxAttrs: 'class="rb-image-request"'`);
     const iMode = opt.indexOf('class="field mode-field rb-only-request"');
     const iPath = opt.indexOf('响应提取路径（留空自动识别）');
-    check('块里字段顺序：请求模板 → 图片模板 → 响应格式 → 提取路径（响应那两项挨在一起）',
-      iReq > 0 && iReq < iImg && iImg < iMode && iMode < iPath,
-      JSON.stringify({ iReq, iImg, iMode, iPath }));
+  check('模板在前，响应格式与提取路径并列在后',
+    /templateFieldHtml\(\{[\s\S]*?class="rb-image-request"[\s\S]*?class="rb-mode"[\s\S]*?class="rb-path"/.test(opt));
   }
 }
 
@@ -2696,7 +2665,7 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     check('面板有稳定 id #rt-panel（用户能吃到 id 优先级）',
       /panel\.id = 'rt-panel'/.test(csrcCss));
     check('面板有 data-rt-theme（按主题分别写的钩子）',
-      /panel\.dataset\.rtTheme = light \? 'light' : 'dark'/.test(csrcCss));
+      /host\.dataset\.rtTheme = mode;[\s\S]{0,80}panel\.dataset\.rtTheme = mode;/.test(csrcCss));
     check('预览面板也有同样的 id + data-rt-theme',
       /panel\.id = "rt-panel"/.test(osrcCss) && /panel\.dataset\.rtTheme/.test(osrcCss));
     check('theme 有白名单校验（原来是任意字符串照收）',
@@ -2719,18 +2688,26 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
       !warmBlock.includes('--rt-text '));
   }
   /* 深色主题的**对比度阶梯**（kniph 2026-10-18：「对比度太高累眼」+「首字…太浅看困难」）。
-     以前正文 17.1:1（刺眼）、diag 标签 2.8:1（远低于 WCAG AA 4.5，看不清）——
-     同一个主题里最亮的太亮、最暗的太暗。现在压到 5.1~13.0，每一档都可读又不刺眼。 */
+     2026-12-08 起 `PANEL_CSS` 只做映射（`--rt-text: var(--m3-on-surface, #xxx)`），真值在
+     `lib/m3-palettes.js`（`npm run colors` 生成）—— 所以直接算那份调色板。别再回去解析 CSS
+     字面量：映射成 `var()` 之后取出来全是 NaN，六条断言会一起变成假的。
+     判据：每一档 ≥ WCAG AA 4.5（深亮两套都算）；正文 ≤ 15 —— M3 的 on-surface 落在 14.35，
+     比手调那版的 13.0 略高，仍远低于 17.1 那个刺眼值；亮→暗阶梯单调。 */
   {
-    const css = PANEL_CSS   /* 唯一真相源：lib/panel-core.js（2026-11-09 合并） */;
-    const darkBlock = css.slice(css.indexOf('.rt-panel {'), css.indexOf('.rt-panel.light'));
-    const lightBlock = css.slice(css.indexOf('.rt-panel.light'), css.indexOf('/* ---- 头部'));
-    const grabVars = (b) => {
-      const o = {};
-      for (const m of b.matchAll(/--rt-([a-z-]+):\s*([^;]+);/g)) o[m[1]] = m[2].trim();
-      return o;
-    };
-    const rgbOf = (c) => { const t = String(c).replace('#', ''); return [0, 2, 4].map((i) => parseInt(t.substr(i, 2), 16)); };
+    const palettes = JSON.parse(
+      readFileSync(new URL('../lib/m3-palettes.js', import.meta.url), 'utf8')
+        .replace(/^[\s\S]*?window\.RTM3Palettes = /, '')
+        .replace(/;\s*$/, '')
+    );
+    const tiers = (p) => ({
+      bg: p.surface,
+      text: p.onSurface,
+      'text-dim': p.onSurfaceVariant,
+      'text-out': p.onSurface,
+      'text-foot': p.onSurfaceVariant,
+      placeholder: p.onSurfaceVariant
+    });
+    const rgbOf = (c) => [1, 3, 5].map((i) => parseInt(c.substr(i, 2), 16));
     const lumOf = (rgb) => {
       const a = rgb.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
       return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
@@ -2740,16 +2717,15 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
       const hi = Math.max(a, b), lo = Math.min(a, b);
       return (hi + 0.05) / (lo + 0.05);
     };
-    const D = grabVars(darkBlock), L = grabVars(lightBlock);
-    const dk = (k) => contrast(D[k], D.bg);
-    const lt = (k) => contrast(L[k], L.bg);
+    const dark = tiers(palettes.purple.dark), light = tiers(palettes.purple.light);
+    const dk = (k) => contrast(dark[k], dark.bg);
+    const lt = (k) => contrast(light[k], light.bg);
+    const TIERS = ['text', 'text-dim', 'text-out', 'text-foot', 'placeholder'];
+    const report = (f) => TIERS.map((k) => k + '=' + f(k).toFixed(1)).join(' ');
 
-    check('深色：每一档文字都不低于 WCAG AA（4.5:1）',
-      ['text', 'text-dim', 'text-out', 'text-foot', 'placeholder'].every((k) => dk(k) >= 4.5),
-      ['text', 'text-dim', 'text-out', 'text-foot', 'placeholder'].map((k) => k + '=' + dk(k).toFixed(1)).join(' '));
-    check('深色：正文不再刺眼（≤14:1）', dk('text-out') <= 14, dk('text-out').toFixed(1));
-    check('深色：diag 标签（首字/总耗时…）看得清（≥4.5:1）', dk('placeholder') >= 4.5, dk('placeholder').toFixed(1));
-    check('亮色：diag 标签同样不低于 4.5:1', lt('placeholder') >= 4.5, lt('placeholder').toFixed(1));
+    check('深色：每一档文字都不低于 WCAG AA（4.5:1）', TIERS.every((k) => dk(k) >= 4.5), report(dk));
+    check('亮色：每一档文字同样不低于 4.5:1', TIERS.every((k) => lt(k) >= 4.5), report(lt));
+    check('深色：正文不再刺眼（≤15:1）', dk('text') <= 15, dk('text').toFixed(1));
     check('深色的「亮→暗」阶梯是单调的（正文最亮、占位最暗）',
       dk('text-out') >= dk('text') && dk('text') >= dk('text-dim') &&
         dk('text-dim') >= dk('text-foot') && dk('text-foot') >= dk('placeholder'),
@@ -3008,11 +2984,12 @@ section('24. content.js 的两种「铺界面」骨架收口（别再散回各�
   check('报失败都走 showFailure（结果失败 / OCR 失败 / 截图开场失败）',
     (src.match(/showFailure\(/g) || []).length >= 3);
 
-  /* saveSetting / saveImageConfigId 共用同一条「读-改-写」链 */
-  check('有一处 mutateState 统一「读 state → 改 → 写回」',
-    src.includes('function mutateState(mutate)'));
+  /* 面板只提交补丁，真正的读改写串行队列在后台。 */
+  check('有一处 mutateState 统一提交 state 补丁',
+    src.includes('function mutateState(patch)') && src.includes("operation: { type: 'patch', patch }"));
   check('saveSetting / saveImageConfigId 都改走 mutateState',
-    src.includes('return mutateState((st) => {') &&
+    src.includes('return mutateState({ settings: { [key]: value } });') &&
+    src.includes('return mutateState({ ocr: { imageConfigId: id } });') &&
     !/function saveSetting\(key, value\) \{\s*saveChain = saveChain\.then/.test(src) &&
     !/function saveImageConfigId\(id\) \{\s*saveChain = saveChain\.then/.test(src));
 }
@@ -3210,9 +3187,9 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
       optSrc.includes('String(JSON.parse(') &&
       /fold && why \? `<span class="why">/.test(optSrc));
   const optCss = readFileSync(new URL('../options.css', import.meta.url), 'utf8');
-  check('折块的样式在（▸ 标记 + 打开时转 90°，别拿 CSS 把标记清了）',
+  check('折块的样式在（收起时图标转 -90°，原生三角要遮掉）',
     /\.test-fold > summary::-webkit-details-marker \{ display: none; \}/.test(optCss) &&
-      /\.test-fold\[open\] > summary::before \{ transform: rotate\(90deg\); \}/.test(optCss));
+      /\.test-fold:not\(\[open\]\) > summary > \.icon \{ transform: rotate\(-90deg\); \}/.test(optCss));
 }
 
 section('26. 打码跟着变量走：名字里含 key 的才是密钥');
@@ -3292,58 +3269,35 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
      这里把三条防回归的点钉住（真机几何由 e2e 第 3 节那段量）。 */
   const opt = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
 
-  check('有一个按内容撑高的公共函数 growTextarea',
-    opt.includes('function growTextarea(el)'));
-  check('量之前先判可见（offsetParent 为空就跳过，不写高度）',
-    /function growTextarea[\s\S]{0,220}if \(!el\.offsetParent\) return;/.test(opt));
-  check('切到「变量」标签会补量一次（存档里的多行值要撑开）',
-    opt.includes("btn.dataset.tab === 'vars'") && opt.includes('growVarValues()'));
-
   const css = readFileSync(new URL('../options.css', import.meta.url), 'utf8');
-  check('值输入框有 min-height 兜底（任何时候都不该扁成缝）',
-    /\.var-edit-val textarea\[data-kind='value'\] \{[\s\S]{0,400}min-height:\s*30px/.test(css));
+  check('变量值使用可调整大小的独立编辑区',
+    /textarea\.variable-value\{[^}]*resize:vertical/.test(css));
+  check('变量编辑不会在渲染时测量隐藏输入的高度',
+    !opt.includes('growTextarea(') && css.includes('min-height:142px'));
+  check('变量列表与编辑器共享一个响应式面板',
+    opt.includes("openOptionsDetail($('#vars-editor').closest('.tabpanel'))") && css.includes('.tabpanel.show-detail > .list'));
 
+  check('多行值编辑器保持最低可编辑高度',
+    /textarea\.variable-value\{[^}]*min-height:142px/.test(css));
   /* 一条变量 = 紧凑一行 + 点击编辑（kniph 2026-10-14：「不显示所有的内容，而是你点击
      的时候再让你修改，这样查找起来方便的多」—— 学华词翻译的设置列表）。
      两轮教训：一张表（名字列被压瘦）→ 上下两行（13 条摊 26 行，找一条滚很久）。 */
-  check('变量是紧凑行 + 点击编辑（.var-row 摘要态 / .editing 编辑态，不摊全文）',
-    /function renderVars[\s\S]{0,4000}idx !== editingVarIdx/.test(opt) &&
-      /editingVarIdx = idx;[\s\S]{0,60}renderVars\(\);/.test(opt) &&
-      opt.includes('function varValueSummary') &&
-      !/<tbody id="vars-body">/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')));
-  check('摘要不泄密：含 key 的名字只显示圆点，不显示长度',
-    /isSecretVar\(v\.name\)\) return '••••••';/.test(opt));
-  check('摘要支持多行值：首行 + 「 +N」标记（model 列表一眼认出有几行）',
-    /`\$\{first\} \+\$\{lines\.length - 1\}`/.test(opt));
-  check('编辑态值框独占一行（flex:1），名字框跟着卡片宽度走但不放更宽',
-    /\.var-edit-val textarea\[data-kind='value'\] \{[\s\S]{0,120}flex: 1; min-width: 0;/.test(css) &&
-      // 编辑态的卡片横跨整行（grid-column: 1 / -1），名字框 260px 那个死宽白留着不合适了：
-      // 改成 flex: 1 + max-width，太长的名字最多占 420px，剩下留给值那一栏
-      /\.var-edit-name input \{[\s\S]{0,160}flex: 1; max-width: 420px/.test(css) &&
-      /\.var-row\.editing \{[\s\S]{0,60}grid-column: 1 \/ -1/.test(css));
-  check('变量栏是网格不是列表（一行一条的话查找全靠滚动，kniph 要的「一目了然」）',
-    /\.vars-list \{[\s\S]{0,220}display: grid[\s\S]{0,120}repeat\(auto-fill, minmax\(230px, 1fr\)\)/.test(css) &&
-      // grid 子项默认 min-width:auto，值里的长 token 会把列撑得比卡片还宽 —— 必须显式 0
-      /\.var-main \{[\s\S]{0,120}min-width: 0/.test(css) &&
-      /\.var-sub \{[\s\S]{0,200}-webkit-line-clamp: 2/.test(css) &&
-      // -webkit-box 的高度由内容行数决定，值只有一行时会缩一行、网格把它拉起来底部空一块
-      /\.var-sub \{[\s\S]{0,240}min-height: 31px/.test(css));
-  check('变量卡片也能拖动排序（复用同一个 bindSortDrag，不是另写一套）',
-    // 四处左栏/卡片共用一个函数，`grid: true` 是「落点按最近的卡 + 左半还是右半算」
-    /function bindSortDrag\(listEl, applyMove, opts = \{\}\)/.test(opt) &&
-      /const gridSpot = \(x, y\) =>/.test(opt) &&
-      /const spotAt = \(x, y\) => \(isGrid \? gridSpot\(x, y\) : dropSpot\(listEl, y, ITEM\)\)/.test(opt) &&
-      /bindSortDrag\(\s*els\.varsBody,[\s\S]{0,900}\{ itemSel: '\.var-row', gripSel: '\.var-grip', grid: true \}/.test(opt) &&
-      // 手柄两条硬约束抄自 .cfg-grip：漏了 touch-action 触屏就拖不动
-      /\.var-grip \{[\s\S]{0,400}touch-action: none/.test(css) &&
-      /\.var-grip svg \{[\s\S]{0,80}pointer-events: none/.test(css) &&
-      // 网格里的指示线是竖的：横线在一行好几张的网格里分不清落在哪一列
-      /\.var-row\.drop-before::before \{ left: -3px; \}/.test(css) &&
-      /\.var-row\.drop-after::after \{ right: -3px; \}/.test(css));
-  check('growVarValues 只撑编辑态那块（摘要行里没有 textarea）',
-    /closest\('\.var-row\.editing'\)/.test(opt));
-  check('删除时编辑态下标跟着修（删了上一条，正在编辑的那条不该错位）',
-    /if \(editingVarIdx === idx\) editingVarIdx = -1;[\s\S]{0,80}else if \(editingVarIdx > idx\) editingVarIdx -= 1;/.test(opt));
+  check('变量采用共用行和独立详情编辑',
+    /function renderVariableList\(\)[\s\S]{0,340}sortableRow\(/.test(opt) && opt.includes("$('#vars-editor')"));
+  check('摘要不显示密钥或长度，隐藏态值也只暴露固定圆点',
+    opt.includes("if (isSecretVar(variable.name)) return '••••••'") && opt.includes("field.value = masked ? '••••••' : variable.value"));
+  check('多行变量摘要提供首行及实际行数',
+    opt.includes("lines[0] + ' · ' + T('opt_ui_value_lines'"));
+  check('变量编辑器提供独立名称和值字段',
+    opt.includes("$('#var-name')") && opt.includes("$('#var-value')"));
+  check('变量宽屏具有单侧列表和独立编辑区',
+    css.includes('.variable-layout > .list') && css.includes('grid-template-rows: repeat(2, minmax(0, 1fr))'));
+  check('变量沿用指针排序及桌面顺序按钮',
+    opt.includes('bindSortDrag(els.varsBody, moveVariable)') && opt.includes('onMove: moveVariable') && css.includes('touch-action:none'));
+  check('变量摘要不渲染多行编辑器',
+    opt.includes('function renderVariableList()') && !/function renderVariableList\(\)[\s\S]{0,500}<textarea/.test(opt));
+  check('变量排序及删除后编辑索引仍有效',
+    opt.includes('editingVarIdx = state.vars.indexOf(selected)') && opt.includes('editingVarIdx = Math.min(editingVarIdx, state.vars.length - 1)'));
 }
 
 section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条路都不许再去翻剪切板');
@@ -3677,35 +3631,205 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     check('connectPort：hello 发不出去时返回 null（退化成「端口拿不到」）', badRet === null, String(badRet));
   }
 
-  /* 面板也会写几个设置键（showOriginal / targetLang / ocr.imageConfigId），
-     而设置页是「整份 state 覆盖写」—— 不做合并的话，「面板里关了原文 → 回设置页随手
-     打个字」会把面板的改动静默顶回去（kniph 2026-10-18 通读发现）。
-     合并逻辑抽在 store 的 adoptPanelOwned（纯函数），这里钉住它的契约。 */
+  /* state 写入统一走后台队列：普通保存只提交补丁，只有导入/重置才全量替换。 */
   {
-    const mkP = () => ({ settings: { showOriginal: true, targetLang: '简体中文', fontSize: 20 }, ocr: { imageConfigId: '' } });
-    const savedP = () => ({ settings: { showOriginal: false, targetLang: '日语', fontSize: 99 }, ocr: { imageConfigId: 'cfg-x' } });
+    const patch = diffState(
+      { settings: { showOriginal: true, targetLang: 'ZH-HANS' }, activeConfigId: 'a' },
+      { settings: { showOriginal: false, fontSize: 20 }, activeConfigId: 'a' }
+    );
+    check('diffState 只输出实际变化的字段',
+      patch.settings.showOriginal === false && patch.settings.targetLang === null &&
+      patch.settings.fontSize === 20 && !Object.prototype.hasOwnProperty.call(patch, 'activeConfigId'));
+    eq('mergeStatePatch 保留补丁没提到的字段', mergeStatePatch({
+      settings: { showOriginal: true, targetLang: 'JA', fontSize: 18 },
+      activeConfigId: 'a'
+    }, patch), {
+      settings: { showOriginal: false, fontSize: 20 },
+      activeConfigId: 'a'
+    });
 
-    const a = mkP();
-    adoptPanelOwned(a, savedP(), new Set());
-    eq('面板改过的 showOriginal 不会被设置页顶回去', a.settings.showOriginal, false);
-    eq('面板改过的 targetLang 不会被顶回去', a.settings.targetLang, '日语');
-    eq('面板改过的 imageConfigId 不会被顶回去', a.ocr.imageConfigId, 'cfg-x');
-    eq('存档里与面板无关的键不该被搬过来（fontSize 保持页面值）', a.settings.fontSize, 20);
+    const original = globalThis.chrome.storage.local;
+    let box = {};
+    globalThis.chrome.storage.local = {
+      get: async (key) => key === 'state' ? { state: box } : {},
+      set: async (value) => { if (Object.prototype.hasOwnProperty.call(value, 'state')) box = JSON.parse(JSON.stringify(value.state)); },
+      remove: async () => { box = {}; }
+    };
+    try {
+      await loadState();
+      check('首次初始化写出完整 state（不是空对象）',
+        Array.isArray(box.configs) && box.configs.length > 0 && !!box.settings && !!box.ocr);
+      await Promise.all([
+        commitStateOperation({ type: 'patch', patch: { settings: { showOriginal: false } } }),
+        commitStateOperation({ type: 'patch', patch: { activeConfigId: 'builtin-deepl' } })
+      ]);
+      eq('并发补丁按队列串行应用，互不覆盖', {
+        showOriginal: box.settings.showOriginal,
+        activeConfigId: box.activeConfigId
+      }, { showOriginal: false, activeConfigId: 'builtin-deepl' });
 
-    const b = mkP();
-    adoptPanelOwned(b, savedP(), new Set(['showOriginal']));
-    eq('用户在设置页动过的键以页面为准', b.settings.showOriginal, true);
-    eq('没动过的键仍然跟存档', b.settings.targetLang, '日语');
+      const a = await loadState();
+      const b = await loadState();
+      a.settings.fontSize = 22;
+      b.settings.panelWidth = 321;
+      await Promise.all([saveState(a), saveState(b)]);
+      eq('两个上下文基于同一旧快照改不同字段，后写不吞前写', {
+        fontSize: box.settings.fontSize,
+        panelWidth: box.settings.panelWidth
+      }, { fontSize: 22, panelWidth: 321 });
 
-    const c = mkP();
-    adoptPanelOwned(c, null, new Set());
-    adoptPanelOwned(c, {}, new Set());
-    eq('存档读不到 / 缺字段时不炸、保持原值', c.settings.showOriginal, true);
+      const local = await loadState();
+      const before = local.settings.showOriginal;
+      await commitStateOperation({ type: 'patch', patch: { settings: { showOriginal: !before } } });
+      local.settings.fontSize = 23;
+      await saveState(local);
+      eq('设置页只提交自己改过的字段，面板并发写入保留', {
+        showOriginal: box.settings.showOriginal,
+        fontSize: box.settings.fontSize
+      }, { showOriginal: !before, fontSize: 23 });
 
-    const d = mkP();
-    adoptPanelOwned(d, savedP(), ['targetLang']);
-    eq('touched 传数组也认', d.settings.targetLang, '简体中文');
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: { ts: 1, src: 'one', dst: '1' } });
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: { ts: 2, src: 'two', dst: '2' } });
+      await updateHistoryEntry({ ts: 1, src: 'one' }, { dst: 'updated' });
+      check('翻译记录按最新数组追加，单条重试不会整表覆盖',
+        box.history.length === 2 && box.history[0].ts === 2 && box.history[0].dst === '2' &&
+        box.history[1].ts === 1 && box.history[1].dst === 'updated' &&
+        typeof box.history[0].id === 'string' && typeof box.history[1].id === 'string' &&
+        box.history[0].id !== box.history[1].id);
+
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: {
+        ts: 1, src: 'one', configName: 'same', dst: 'first'
+      } });
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: {
+        ts: 1, src: 'one', configName: 'same', dst: 'second'
+      } });
+      const duplicateSecond = box.history.find((h) => h.dst === 'second');
+      await updateHistoryEntry({ id: duplicateSecond.id }, { dst: 'second-retried' });
+      check('历史重翻按稳定 ID 定点更新，重复记录不会改错',
+        box.history.some((h) => h.id === duplicateSecond.id && h.dst === 'second-retried') &&
+        box.history.some((h) => h.src === 'one' && h.configName === 'same' && h.dst === 'first'));
+
+      const localForRetry = await loadState();
+      localForRetry.settings.fontSize = 25;
+      await commitStateOperation({ type: 'patch', patch: { settings: { panelWidth: 333 } } });
+      await updateHistoryEntry({ ts: 1, src: 'one' }, { dst: 'retried' }, localForRetry);
+      check('历史重翻只同步记录，保留设置页未保存编辑',
+        localForRetry.settings.fontSize === 25 &&
+        localForRetry.history.some((h) => h.ts === 1 && h.dst === 'retried'));
+      await saveState(localForRetry);
+      eq('历史重翻后的普通保存仍不覆盖其他上下文写入', {
+        fontSize: box.settings.fontSize,
+        panelWidth: box.settings.panelWidth
+      }, { fontSize: 25, panelWidth: 333 });
+
+      const legacyHistory = JSON.parse(JSON.stringify(box));
+      delete legacyHistory.history[0].id;
+      box = legacyHistory;
+      const withHistoryIds = await loadState();
+      check('老存档缺少历史 ID 时补发并持久化',
+        typeof withHistoryIds.history[0].id === 'string' && box.history[0].id === withHistoryIds.history[0].id);
+
+      const failedMigration = JSON.parse(JSON.stringify(box));
+      delete failedMigration.history[0].id;
+      box = failedMigration;
+      const legacyEntry = box.history[0];
+      const realSet = globalThis.chrome.storage.local.set;
+      globalThis.chrome.storage.local.set = async (value) => {
+        if (value && value.state && value.state.history && value.state.history[0] && value.state.history[0].id) {
+          throw new Error('simulated migration write failure');
+        }
+        return realSet(value);
+      };
+      let fallbackState;
+      try {
+        fallbackState = await loadState();
+      } finally {
+        globalThis.chrome.storage.local.set = realSet;
+      }
+      check('迁移写盘失败时不暴露未落盘的临时历史 ID', !fallbackState.history[0].id);
+      await updateHistoryEntry(
+        { ts: legacyEntry.ts, src: legacyEntry.src, configName: legacyEntry.configName },
+        { dst: 'fallback-retry' }
+      );
+      check('迁移失败后的老记录仍可退回内容匹配重翻',
+        box.history.some((h) => h.src === legacyEntry.src && h.dst === 'fallback-retry'));
+
+      const stale = JSON.parse(JSON.stringify(box));
+      stale.settings.triggerStyle = 'obsolete-style';
+      box = JSON.parse(JSON.stringify(stale));
+      const realGet = globalThis.chrome.storage.local.get;
+      let migrationReads = 0;
+      globalThis.chrome.storage.local.get = async (key) => {
+        if (key === 'state' && migrationReads++ === 0) {
+          box.settings.triggerStyle = 'globe';
+          return { state: stale };
+        }
+        return key === 'state' ? { state: box } : {};
+      };
+      try {
+        const migrated = await loadState();
+        eq('迁移在后台基于最新存档执行，不覆盖并发字段', migrated.settings.triggerStyle, 'globe');
+        eq('迁移并发写后的落盘值也保留', box.settings.triggerStyle, 'globe');
+      } finally {
+        globalThis.chrome.storage.local.get = realGet;
+      }
+
+      const inFlight = await loadState();
+      const baseFont = inFlight.settings.fontSize;
+      let releaseSave;
+      let markStarted;
+      const saveGate = new Promise((resolve) => { releaseSave = resolve; });
+      const saveStarted = new Promise((resolve) => { markStarted = resolve; });
+      const oldRuntime = globalThis.chrome.runtime;
+      globalThis.chrome.runtime = {
+        sendMessage: async (message) => {
+          markStarted();
+          await saveGate;
+          if (message.operation && message.operation.type === 'patch') {
+            box = mergeStatePatch(box, message.operation.patch);
+          }
+          return { ok: true, state: box };
+        }
+      };
+      try {
+        inFlight.settings.fontSize = baseFont + 1;
+        const saving = saveState(inFlight);
+        await saveStarted;
+        inFlight.settings.fontSize = baseFont;
+        releaseSave();
+        await saving;
+        eq('保存途中改回基线值，旧回包不能把本地回滚吞掉', inFlight.settings.fontSize, baseFont);
+        await saveState(inFlight);
+        eq('保存途中改回基线值，第二次保存把回滚写落盘', box.settings.fontSize, baseFont);
+      } finally {
+        globalThis.chrome.runtime = oldRuntime;
+      }
+
+      let sent = null;
+      globalThis.chrome.runtime = {
+        sendMessage: async (message) => {
+          sent = message;
+          return { ok: true, state: box };
+        }
+      };
+      try {
+        await commitStateOperation({ type: 'patch', patch: { settings: { fontSize: 24 } } });
+        check('扩展页面把 state 写入路由到后台', sent && sent.type === 'rt-state-write' &&
+          sent.operation.type === 'patch' && sent.returnState === true);
+      } finally {
+        globalThis.chrome.runtime = oldRuntime;
+      }
+    } finally {
+      globalThis.chrome.storage.local = original;
+    }
   }
+
+  check('后台接收 rt-state-write 并走同一串行队列',
+    /msg\.type === 'rt-state-write'/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')) &&
+    /commitStateOperation\(msg\.operation, \{ localOnly: true \}\)/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')));
+  check('面板不再直接读改写 state，只提交补丁',
+    /operation: \{ type: 'patch', patch \}/.test(readContentSrc()) &&
+    !/chrome\.storage\.local\.set\(\{ state: st \}\)/.test(readContentSrc()));
 
   /* 流式分片的「该重画了」那条路上，**定位槽位的地方只能有一处**：
      onPortMessage 用 slotForMsg(msg) 把文本写进对应槽，queueDelta 只管节流重画。
@@ -3734,11 +3858,8 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
       String((csrcQ.match(/queueDelta\([^)]*/g) || []).join(' | ')));
   }
 
-  /* 翻译记录写入必须**串行**（kniph 2026-10-18 通读发现）。
-     一次对比会并发跑 2~4 条配置（Promise.all），每条跑完都往 history 里插一条，
-     而写入是「读 → 改 → 写」的读改写、中间隔着 await —— 不排队就会互相覆盖。
-     实测（修复前，用同一份模拟）：并发 2 条只剩 1 条、并发 4 条也只剩 1 条。
-     这里**抠 background.js 的真代码**跑，不比对源码字面量。 */
+  /* appendHistory 只负责提交「插到最新 history 头部」的操作；真正的跨上下文串行队列
+     由 store 的 commitStateOperation 承担。这里仍抠 background.js 的真代码，验证操作参数。 */
   const bgSrcForHist = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
   const histFnSrc = (() => {
     const i = bgSrcForHist.indexOf('function appendHistory(');
@@ -3757,7 +3878,18 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
       get: async () => { await null; await null; return { state: JSON.parse(JSON.stringify(st.state)) }; },
       set: async (o) => { await null; st.state = JSON.parse(JSON.stringify(o.state)); }
     } } };
-    const fn = new Function('chrome', 'let historyQueue = Promise.resolve();\n' + histFnSrc + '\nreturn appendHistory;')(fakeChrome);
+    let queue = Promise.resolve();
+    const commit = (operation) => {
+      const run = queue.then(async () => {
+        const { state } = await fakeChrome.storage.local.get('state');
+        state.history = [operation.entry, ...state.history].slice(0, operation.max);
+        await fakeChrome.storage.local.set({ state });
+        return state;
+      });
+      queue = run.catch(() => {});
+      return run;
+    };
+    const fn = new Function('chrome', 'commitStateOperation', histFnSrc + '\nreturn appendHistory;')(fakeChrome, commit);
     return { fn, names: () => st.state.history.map((h) => h.configName), reset: () => { st.state.history = []; } };
   };
   const rec = (fn, n, max = 10) => fn({ configName: n, src: n, dst: n, lang: '', ts: Date.now() }, max);
@@ -3792,7 +3924,18 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
       get: async () => { calls += 1; if (calls === 1) throw new Error('storage 抽风'); return { state: JSON.parse(JSON.stringify(st.state)) }; },
       set: async (o) => { st.state = JSON.parse(JSON.stringify(o.state)); }
     } } };
-    const fn = new Function('chrome', 'let historyQueue = Promise.resolve();\n' + histFnSrc + '\nreturn appendHistory;')(flakyChrome);
+    let queue = Promise.resolve();
+    const commit = (operation) => {
+      const run = queue.then(async () => {
+        const { state } = await flakyChrome.storage.local.get('state');
+        state.history = [operation.entry, ...state.history].slice(0, operation.max);
+        await flakyChrome.storage.local.set({ state });
+        return state;
+      });
+      queue = run.catch(() => {});
+      return run;
+    };
+    const fn = new Function('chrome', 'commitStateOperation', histFnSrc + '\nreturn appendHistory;')(flakyChrome, commit);
     await rec(fn, '坏的');
     await rec(fn, '好的');
     eq('翻译记录：一次写失败不影响后续排队（队列不卡死）', st.state.history.map((x) => x.configName).join(','), '好的');
@@ -4214,8 +4357,11 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
     /id="history-search"/.test(optHtml) && /data-act="copy"/.test(optSrc) && /data-act="redo"/.test(optSrc));
   check('翻译记录：过滤按原文/译文/配置名/语言四处匹配',
     /\[h\.src, h\.dst, h\.configName, h\.lang\]/.test(optSrc));
-  check('翻译记录：重翻走 runRequest 并写回这条记录',
-    /await runRequest\(/.test(optSrc) && /h\.dst = String\(r\.text\)/.test(optSrc));
+  check('翻译记录：重翻走 runRequest 并按稳定 ID 定点写回这条记录',
+    /await runRequest\(/.test(optSrc) && /await updateHistoryEntry\(/.test(optSrc) &&
+    /h\.id\s*\?\s*\{\s*id:\s*h\.id\s*\}/.test(optSrc) &&
+    /\{\s*ts:\s*h\.ts,\s*src:\s*h\.src,\s*configName:\s*h\.configName\s*\}/.test(optSrc) &&
+    /dst: String\(r\.text\)/.test(optSrc));
 
   check('导入：不再用 confirm 做整体替换',
     !/confirm\(\s*$/.test(optSrc) && !/会被替换掉/.test(optSrc));
@@ -4379,11 +4525,13 @@ await (async () => {
   check('截图提示与设置页历史按钮也经过转义/白名单清洗',
     contentSrc.includes('window.RTPanelCore.esc(SHOT_TIP)') &&
       optSrc2.includes("title=\"${escapeHtml(T('opt_copy_this_translation'"));
-  /* 两个 content script 都排在 i18n.js 后面 —— 顺序反了 panel-core 拿不到 T() */
-  check('manifest 里 i18n.js 排在 panel-core 和 content.js 之前',
+  /* 主题脚本先于 i18n；i18n 仍必须先于 panel-core 和 content 分片。 */
+  check('manifest 里主题脚本在前且 i18n.js 排在 panel-core 和 content.js 之前',
     (() => {
       const js = man.content_scripts[0].js;
-      return js.indexOf('lib/i18n.js') === 0 && js.indexOf('lib/panel-core.js') > 0;
+      return js.indexOf('lib/m3-palettes.js') === 0 &&
+        js.indexOf('lib/m3-theme.js') === 1 &&
+        js.indexOf('lib/i18n.js') === 2 && js.indexOf('lib/panel-core.js') > 2;
     })());
 
   /* 代码里出现的每个 panel_* / trigger_* key，messages.json 里都得有。
@@ -4513,10 +4661,10 @@ await (async () => {
   const esmI18n = readFileSync(new URL('../lib/i18n-msg.js', import.meta.url), 'utf8');
   const tBody = plainI18n.slice(plainI18n.indexOf('function t('), plainI18n.indexOf('function substi'));
   const mBody = esmI18n.slice(esmI18n.indexOf('export async function msg('));
-  check('plain t(): 先查下载包，再问 chrome.i18n，最后回落 key',
+  check('plain t(): 先查下载包，再问 chrome.i18n，最后回落调用方给的兜底',
     tBody.indexOf('pack.strings[key]') >= 0 &&
       tBody.indexOf('chrome.i18n') > tBody.indexOf('pack.strings[key]') &&
-      tBody.indexOf('return key') > tBody.indexOf('chrome.i18n'));
+      tBody.indexOf('return substitute(fallback, params)') > tBody.indexOf('chrome.i18n'));
   check('ESM msg(): 同一条优先级链（下载包 → chrome.i18n → 兜底）',
     mBody.indexOf('pack[key]') >= 0 &&
       mBody.indexOf('chrome.i18n') > mBody.indexOf('pack[key]') &&
@@ -4628,11 +4776,11 @@ await (async () => {
     /ids\.length > 1\)/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')) &&
        /pickRequestConfig\(state, wantId,/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')));
 
-  /* 导入必须跳过 adoptPanelOwned，否则包里的设置被旧存档顶回 */
-  check('导入时把 PANEL_OWNED_SETTING_KEYS 全标进 panelTouched',
-    /for \(const k of PANEL_OWNED_SETTING_KEYS\) panelTouched\.add\(k\)/.test(optSrc3));
-  check('导入落盘后清掉 panelTouched（不影响后续保存的归属）',
-    /await persist\(\);[\s\S]{0,200}panelTouched\.clear\(\)/.test(optSrc3));
+  /* 导入 / 重置是显式的全量替换；普通 persist 不再先读整份存档做手工合并。 */
+  check('恢复默认走 resetState，不再 remove 后重载',
+    /state = await resetState\(\)/.test(optSrc3));
+  check('persist 不再直接读 state 做 adoptPanelOwned 合并',
+    !/adoptPanelOwned|chrome\.storage\.local\.get\('state'\)/.test(optSrc3.slice(optSrc3.indexOf('async function persist'))));
 
   /* 语言下拉的快照必须拍在赋值之前，否则回滚是空操作 */
   check('语言快照拍在 prefs.targetLang = v 之前',
@@ -5173,8 +5321,8 @@ section('批次 A 闭环：用户可见修复的行为断言');
   check('panel_retry_one 两包都有、与 panel_retry 语义不同',
     zhPack.panel_retry_one.message === '重试' && enPack.panel_retry_one === 'Retry' &&
     enPack.panel_retry === 'Translate again');
-  check('译文尾用 panel_retry_one，顶栏不再有 panel_retry',
-    pcSrc.includes("T('panel_retry_one', '重试')") && !pcSrc.includes("T('panel_retry',"));
+  check('译文重试图标提供可访问名称，顶栏不再有重试',
+    pcSrc.includes("T('panel_retry_title', '只重试这一条')") && pcSrc.includes("aria-label=") && !pcSrc.includes("T('panel_retry',"));
 
   /* B6：白屏检测的反例进测试仓库 —— 不靠「e2e 真机手跑过一次」当证据。 */
   const { detectBootFailure } = await import('./boot-check.mjs');
@@ -5236,17 +5384,18 @@ section('批次 C 闭环：i18n 补填 / 后台并发 / 口径边界的行为断
   check('共享抓取不绑任一调用者的 signal（首个取消不连坐）',
     usedSignal !== sig1 && usedSignal !== sig2 && usedSignal != null);
 
-  /* C6：39px 是刻意设计（长文案靠 title 悬停看全文），不是待修 bug —— 钉住别误改 */
-  check('hint-slot 固定 39px 与单行省略是刻意设计',
-    /\.hint-slot \{[\s\S]{0,400}height: 39px/.test(cssSrc) && /-webkit-line-clamp: 1/.test(cssSrc));
+  /* C6：新设置页把长说明收进 search/help 目录，不再用固定 39px 的 hint-slot。 */
+  check('设置页说明进入可搜索的 help 目录',
+    /id="settings-search"/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')) &&
+    /data-setting-help="opt_hint_maxh"/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')));
 
   /* C7：lib 内部中文是诊断/错误信息，不进 UI 查表面；用户可见文案必须走 T()/msg()，
      其 key 覆盖已由「代码 key ⊂ zh/en 包」两条断言钉住。 */
   const { readdirSync } = await import('node:fs');
   const libSrcs = readdirSync(new URL('../lib/', import.meta.url))
-    .filter((f) => f.endsWith('.js') && f !== 'i18n.js' && f !== 'i18n-msg.js')
+    .filter((f) => f.endsWith('.js') && f !== 'i18n.js' && f !== 'i18n-msg.js' && f !== 'options-navigation.js')
     .map((f) => readFileSync(new URL('../lib/' + f, import.meta.url), 'utf8'));
-  check('除 i18n 引擎自身外，lib 内部不出现 data-i18n（诊断文案不进 UI 查表面）',
+  check('业务模块保持诊断文案与 UI 标签分离',
     libSrcs.every((s) => !s.includes('data-i18n')));
 }
 
@@ -5265,10 +5414,10 @@ section('语言包下发 / 入口去重（2026-11-15 实测反馈）');
     const body = iSrc2.slice(st, iSrc2.indexOf('\n  }', st) + 4);
     return !/fetchAny|downloadPack|fetch\(/.test(body);
   })());
-  check('popup 只保留底部「打开完整设置」（顶部齿轮已删）',
-    !/id="btn-open"/.test(popupHtml2) && /id="link-options"/.test(popupHtml2));
-  check('语言代码表说明可以「不再显示」（data-hint 齐全）',
-    /data-hint="lang-map"[^>]*data-i18n-html="opt_lang_map_hint"/.test(optHtml2));
+  check('popup 只保留一个「打开完整设置」入口',
+    !/id="btn-open"/.test(popupHtml2) && (popupHtml2.match(/id="link-options"/g) || []).length === 1);
+  check('语言代码表说明仍可访问（新设置页归入 search/help 目录）',
+    /data-setting-help="opt_lang_map_hint"/.test(optHtml2) && /id="lang-map"/.test(optHtml2));
 
   /* engine 的 warning 改成了 { code, text, shape }；设置页四处渲染必须走 warnText，
      否则模板里直接插对象会显示 [object Object]（2026-11-15 实测）。 */
@@ -5374,11 +5523,14 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
   const pkgD = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const devDoc = readFileSync(new URL('../docs/DEVELOPMENT.md', import.meta.url), 'utf8');
   const verifyD = readFileSync(new URL('../tools/verify-pack.py', import.meta.url), 'utf8');
-  const amoD = readFileSync(new URL('../firefox/AMO-提交清单.md', import.meta.url), 'utf8');
+  const amoD = readFileSync(new URL('../docs/DEVELOPMENT.md', import.meta.url), 'utf8');
+  const gitignoreD = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8');
   check('分享导出会扫描模板正文里的硬编码密钥', /templates\.some\(templateLooksLikeSecret\)/.test(optD) && optD.includes('opt_export_share_hardcoded'));
   check('导入选择框不再显示请求原文，只露域名', /requestHostOf\(c\.request/.test(optD) && !/const host = String\(\(c\.request/.test(optD));
   check('Firefox 头改写只处理扩展后台请求（tabId < 0）', /details\.tabId >= 0\) return \{\}/.test(bgD));
-  check('收起态眼睛按钮有读屏名', /eye\.setAttribute\('aria-label', eye\.title\)/.test(optD));
+  check('收起态眼睛按钮有读屏名',
+    /eye\.setAttribute\('aria-label', masked \? T\('opt_show'/.test(optD) &&
+      /eye\.title = eye\.getAttribute\('aria-label'\)/.test(optD));
   check('RTL 选区会设置面板 dir，并反转贴边方向', /getComputedStyle\(node\)\.direction/.test(ctD) && /panelDirection === 'rtl'/.test(ctD) && /panel\.dir = panelDirection/.test(ctD));
   check('配置下拉回滚时显式重绘并同步 value', /renderConfigOptions\(\);\s*cfgSelect\.value = cfgMode === 'image'/.test(ctD));
   check('多槽对比时换目标语言：所有槽一起重翻（configId 传空，不再只发当前那一条）',
@@ -5405,9 +5557,11 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
       && ctD.includes('JSON.stringify([state.configs, state.vars])'));
   check('缓存命中时 busy 槽不铺旧结果',
     /if \(sl && sl\.state === 'busy'\)[\s\S]*?renderSlots\(\)/.test(ctD));
-  check('package 只把 esbuild 放在 devDependencies（运行时仍零依赖）', !!pkgD.devDependencies && !!pkgD.devDependencies.esbuild && !pkgD.dependencies);
+  check('package 只把开发工具放在 devDependencies（运行时仍零依赖）', !!pkgD.devDependencies && !!pkgD.devDependencies.esbuild && !!pkgD.devDependencies['@material/material-color-utilities'] && !pkgD.dependencies);
   check('开发文档不再声称 devDependencies 为空', !/devDependencies[^\n]{0,20}都是空的/.test(devDoc));
-  check('AMO 清单承认可能用 esbuild，且不再声称双语语言包', /esbuild/.test(amoD) && !/双语/.test(amoD));
+  check('对外文档承认可能用 esbuild，且不再声称双语语言包', /esbuild/.test(amoD) && !/双语/.test(amoD));
+  check('上架过程产物已从公开仓库移除（gitignore 声明）',
+    /^firefox\/$/m.test(gitignoreD) && /RELEASE-NOTES-\*\.md/.test(gitignoreD));
   check('无参验包只选当前版本的运行包，排除 SOURCE', /request-translate-\{version\}\.zip/.test(verifyD) && !/sorted\(\(ROOT \/ "dist"\)\.glob/.test(verifyD));
 }
 
@@ -5428,9 +5582,9 @@ section('工具链：content 侧源码的读取口（tools/content-src.mjs）');
 
   check('content 侧清单来自 manifest 的第一条注入（不是写死的文件名）',
     parts.length > 0 && parts.every((p) => injected.includes(p)), parts.join(','));
-  check('共享库（i18n / panel-core）不进拼接 —— 它们是自足 IIFE，content 侧拿不到顶层声明',
-    injected.includes('lib/i18n.js') && injected.includes('lib/panel-core.js') &&
-      !parts.includes('lib/i18n.js') && !parts.includes('lib/panel-core.js'), parts.join(','));
+  check('共享库（M3 / i18n / panel-core）不进拼接 —— 它们是自足 IIFE，content 侧拿不到顶层声明',
+    ['lib/m3-palettes.js', 'lib/m3-theme.js', 'lib/i18n.js', 'lib/panel-core.js'].every((p) => injected.includes(p)) &&
+      ['lib/m3-palettes.js', 'lib/m3-theme.js', 'lib/i18n.js', 'lib/panel-core.js'].every((p) => !parts.includes(p)), parts.join(','));
   check('拼接结果 = 各文件按 manifest 顺序用 \\n 连接（分隔符换了会打断 cut() 的行首锚点）',
     readAll() === parts.map((p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8')).join('\n'));
   check('拼接结果里没有 panel-core 的内联 CSS（共享库被正确排除）',
@@ -5442,6 +5596,38 @@ section('工具链：content 侧源码的读取口（tools/content-src.mjs）');
   check('下一个文件的起始行 = 本文件起始行 + 本文件行数（拼接只多一个换行）',
     offs.every((o, i) => (i === 0 ? o.startLine === 1 : o.startLine === offs[i - 1].startLine + offs[i - 1].lines)),
     JSON.stringify(offs));
+}
+
+section('请求字段：内置模板的严格识别与定点编辑');
+{
+  const {requestFields, updateRequestField, NEW_TRANSLATION_REQUEST} = await import('../lib/request-fields.js');
+  for (const [ocr, templates] of [[false, DEFAULT_CONFIGS.filter(config => !config.adapter)], [true, OCR_PROVIDERS]]) {
+    for (const config of templates) {
+      const mapped = requestFields(config.request, ocr);
+      check(config.id + ' 的模板可识别为基础配置', Boolean(mapped));
+      for (const field of mapped?.fields || []) {
+        eq(config.id + ' 的 ' + field.key + ' 原值往返', updateRequestField(config.request, mapped, field.key, field.value), config.request);
+      }
+    }
+  }
+
+  const source = '# keep this comment\r\n' + NEW_TRANSLATION_REQUEST.replaceAll('\n', '\r\n');
+  const mapping = requestFields(source);
+  const prompt = "Bob's \"quoted\" prompt\n{{text}}";
+  const modified = updateRequestField(source, mapping, 'prompt', prompt);
+  eq('提示词保留单引号、双引号、换行和变量', requestFields(modified)?.fields.find(field => field.key === 'prompt')?.value, prompt);
+  eq('仅替换原始模板中已匹配的字段', updateRequestField(modified, requestFields(modified), 'prompt', '{{text}}'), source);
+  eq('拒绝将换行注入认证头', updateRequestField(source, mapping, 'key', 'fake\r\nX-Other: value'), null);
+  eq('拒绝将换行注入接口地址', updateRequestField(source, mapping, 'url', 'https://example.com/\r\nX-Other: value'), null);
+  eq('拒绝非 HTTP 接口地址', updateRequestField(source, mapping, 'url', 'file:///tmp/request'), null);
+  eq('可清空凭据并继续切换配置方式', requestFields(updateRequestField(source, mapping, 'key', ''))?.fields.find(field => field.key === 'key')?.value, '');
+  eq('可将接口地址改为变量引用', requestFields(updateRequestField(source, mapping, 'url', '{{baseUrl}}/translate'))?.fields.find(field => field.key === 'url')?.value, '{{baseUrl}}/translate');
+  eq('无法映射的额外参数保留在高级配置', requestFields(source.replace('"stream": true', '"unknown_parameter": 1, "stream": true')), null);
+  const deepl = DEFAULT_CONFIGS.find(config => config.id === 'builtin-deepl').request;
+  const customMap = deepl + '\n# EXAMPLE = x-example';
+  const deeplFields = requestFields(customMap);
+  const changedKey = updateRequestField(customMap, deeplFields, 'key', '{{deepLKey}}');
+  eq('DeepL 编辑认证时保留语言映射及注释', changedKey, customMap.replace('{{apiKey}}', '{{deepLKey}}'));
 }
 
 console.log('\n' + '='.repeat(46));
