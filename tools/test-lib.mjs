@@ -2759,20 +2759,21 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
       /isSecretVar\(v\.name\) && v\.value/.test(options));
 }
 
-section('21. 结果区最大高度：默认值 = 原来写死的那个数，而且真的走变量');
+section('21. 原文区与结果区最大高度：默认值 = 33 / 50，且走 CSS 变量与统一开关');
 {
-  /* 这条设置的默认值**必须**是 46 —— 那是改动前 `.rt-out` 里写死的 `46vh`。
-     换成别的数，老用户升级后会发现面板高度变样了（等于偷偷改了行为）。 */
-  eq('默认值就是原来写死的 46（升级看不出变化）', DEFAULT_SETTINGS.panelMaxHeight, 46);
+  eq('原文区默认最大高度是 33vh', DEFAULT_SETTINGS.srcMaxHeight, 33);
+  eq('结果区默认最大高度是 50vh', DEFAULT_SETTINGS.panelMaxHeight, 50);
 
   // content.js 手抄了一份 prefs 初值（content script 不能 import），两边都得有
   const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
-  check('content.js 那份 prefs 初值里也有它（且同是 46）', /\bpanelMaxHeight:\s*46\b/.test(src));
-  /* CSS 部分改读唯一真相源 PANEL_CSS（2026-11-09 合并后 content.js 里没有样式表了）；
-     行为部分（classList.toggle）仍在 content.js。 */
-  check('上限读的是变量，没写死回去', PANEL_CSS.includes('var(--rt-max-h, 46vh)'));
-  check('填 0（不限）靠一个类显式关掉，而不是把变量设成 none',
+  check('content.js prefs 初值包含 srcMaxHeight: 33 与 panelMaxHeight: 50',
+    /\bsrcMaxHeight:\s*33\b/.test(src) && /\bpanelMaxHeight:\s*50\b/.test(src));
+  check('原文区和结果区上限都走 CSS 变量，没写死回去',
+    PANEL_CSS.includes('var(--rt-src-max-h, 33vh)') && PANEL_CSS.includes('var(--rt-max-h, 50vh)'));
+  check('填 0（不限）靠类显式关掉，而不是把变量设成 none',
+    PANEL_CSS.includes('.rt-panel.no-src-max-h .rt-src { max-height: none; }') &&
     PANEL_CSS.includes('.rt-panel.no-max-h .rt-out { max-height: none; }') &&
+    src.includes("classList.toggle('no-src-max-h'") &&
     src.includes("classList.toggle('no-max-h'"));
 }
 
@@ -3386,10 +3387,12 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     /classList\.remove\('has-img'\)/.test(src));
 
   const css = PANEL_CSS;   // 唯一真相源在 lib/panel-core.js（2026-11-09 合并）
-  check('贴出来的图有比例缩放与动态视口上限（长截图不该把面板撑破）',
-    /\.rt-src \.rt-srcimg \{[\s\S]{0,400}max-height:\s*var\(--rt-img-max-h[\s\S]{0,120}object-fit:\s*contain/.test(css));
-  check('原文区有图时不参与收缩（避免译文或诊断挤压图片）',
-    /\.rt-src\.has-img \{[\s\S]{0,240}flex:\s*0 0 auto/.test(css));
+  check('贴出来的图按宽度等比例适配、不压缩强塞且与原文共享纵向滚动上限',
+    /\.rt-src \{[\s\S]{0,400}max-height:\s*calc\(var\(--rt-src-max-h, 33vh\)[\s\S]{0,120}overflow-y:\s*auto/.test(css) &&
+    /\.rt-src \.rt-srcimg \{[\s\S]{0,200}max-width:\s*100%;[\s\S]{0,80}max-height:\s*none/.test(css));
+  check('原文区和结果区在受限时均可收缩且结果区有最低保护高度',
+    /\.rt-src\.has-img \{[\s\S]{0,200}flex:\s*0 \d+ auto/.test(css) &&
+    /\.rt-panel:has\(\.rt-src:not\(\.hidden\)\) \.rt-out:not\(\.empty\) \{\s*min-height:/.test(css));
 }
 
 
@@ -4613,7 +4616,7 @@ await (async () => {
   {
     const storeSrc = readFileSync(new URL('../lib/store.js', import.meta.url), 'utf8');
     const contentSrcDefaults = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
-    const numKeys = ['triggerSize', 'triggerIdleSec', 'triggerLeaveSec', 'panelWidth', 'panelMaxHeight', 'fontSize', 'maxChars'];
+    const numKeys = ['triggerSize', 'triggerIdleSec', 'triggerLeaveSec', 'panelWidth', 'srcMaxHeight', 'panelMaxHeight', 'fontSize', 'maxChars'];
     for (const k of numKeys) {
       const a = (storeSrc.match(new RegExp(k + ':\\s*([\\d.]+)')) || [])[1];
       const b = (contentSrcDefaults.match(new RegExp(k + ':\\s*([\\d.]+)')) || [])[1];
@@ -4793,12 +4796,16 @@ await (async () => {
      而且 `|| 46` 把合法的 0（= 不限高度）吞成 46。 */
   {
     const optSrc = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+    const optHtmlSrc = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
     check('预览宽度兜底走 DEFAULT_SETTINGS（不写死 460）',
       !/Number\(s\.panelWidth\) \|\| 460/.test(optSrc) &&
         /Number\(s\.panelWidth\) \|\| DEFAULT_SETTINGS\.panelWidth/.test(optSrc));
-    check('预览高度不把合法的 0 吞成 46（用 isFinite 判，不用 ||）',
-      !/Number\(s\.panelMaxHeight\) \|\| 46/.test(optSrc) &&
-        /Number\.isFinite\(mhRaw\)/.test(optSrc));
+    check('预览与表单支持原文区和结果区任意整数高度且不把 0 吞成默认值',
+      !/Number\(s\.panelMaxHeight\) \|\| (?:46|50)/.test(optSrc) &&
+        /Number\.isFinite\(smhRaw\)/.test(optSrc) &&
+        /Number\.isFinite\(mhRaw\)/.test(optSrc) &&
+        /id="s-src-maxh"[^>]*step="1"/.test(optHtmlSrc) &&
+        /id="s-maxh"[^>]*step="1"/.test(optHtmlSrc));
   }
 
 /* ---- check 不许嵌套（第九版 §2 P2）----
@@ -5319,6 +5326,80 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
   const deeplFields = requestFields(customMap);
   const changedKey = updateRequestField(customMap, deeplFields, 'key', '{{deepLKey}}');
   eq('DeepL 编辑认证时保留语言映射及注释', changedKey, customMap.replace('{{apiKey}}', '{{deepLKey}}'));
+}
+
+/* 原文区 & 结果区最大高度：旧配置兼容、任意整数（含奇数 33/45/97）、0 不限高、导入导出。 */
+{
+  const { STORAGE_VERSION } = await import('../lib/store.js');
+  const originalGet = globalThis.chrome?.storage?.local?.get;
+  const originalSet = globalThis.chrome?.storage?.local?.set;
+  let mem = null;
+  globalThis.chrome.storage.local.get = async () => ({ state: mem });
+  globalThis.chrome.storage.local.set = async (o) => { mem = o.state || mem; };
+  try {
+    // 1. 旧配置缺少 srcMaxHeight 时补 33，同时保留已保存的自定义 panelMaxHeight（如 46 / 25）
+    mem = {
+      version: STORAGE_VERSION,
+      configs: DEFAULT_CONFIGS,
+      vars: [],
+      settings: { panelWidth: 320, panelMaxHeight: 46 },
+      ocr: {}
+    };
+    const compat = await loadState();
+    eq('旧配置缺少 srcMaxHeight 时默认补 33', compat.settings.srcMaxHeight, 33);
+    eq('旧配置自定义 panelMaxHeight (46) 不被默认值覆盖', compat.settings.panelMaxHeight, 46);
+
+    // 2. 任意整数（含奇数 33 / 45 / 97）与 0 正常保留；越界/非法值兜底
+    mem = {
+      version: STORAGE_VERSION,
+      configs: DEFAULT_CONFIGS,
+      vars: [],
+      settings: { panelWidth: 320, srcMaxHeight: 45, panelMaxHeight: 97 },
+      ocr: {}
+    };
+    const odd = await loadState();
+    eq('支持奇数 srcMaxHeight = 45', odd.settings.srcMaxHeight, 45);
+    eq('支持奇数 panelMaxHeight = 97', odd.settings.panelMaxHeight, 97);
+
+    mem = {
+      version: STORAGE_VERSION,
+      configs: DEFAULT_CONFIGS,
+      vars: [],
+      settings: { panelWidth: 320, srcMaxHeight: 0, panelMaxHeight: 0 },
+      ocr: {}
+    };
+    const zero = await loadState();
+    eq('保留 0 语义（srcMaxHeight = 0）', zero.settings.srcMaxHeight, 0);
+    eq('保留 0 语义（panelMaxHeight = 0）', zero.settings.panelMaxHeight, 0);
+
+    // 3. 导入配置：保留奇数与 0，缺失回落 33/50，越界钳到 [0, 100]
+    const importedOdd = importState(JSON.stringify({
+      kind: 'request-translate',
+      configs: DEFAULT_CONFIGS,
+      settings: { srcMaxHeight: 33, panelMaxHeight: 97 }
+    }));
+    eq('导入保留 srcMaxHeight = 33', importedOdd.settings.srcMaxHeight, 33);
+    eq('导入保留 panelMaxHeight = 97', importedOdd.settings.panelMaxHeight, 97);
+
+    const importedCompat = importState(JSON.stringify({
+      kind: 'request-translate',
+      configs: DEFAULT_CONFIGS,
+      settings: { panelMaxHeight: 27 }
+    }));
+    eq('导入旧配置缺失 srcMaxHeight 时用 33', importedCompat.settings.srcMaxHeight, 33);
+    eq('导入保留原自定义 panelMaxHeight = 27', importedCompat.settings.panelMaxHeight, 27);
+
+    const importedClamp = importState(JSON.stringify({
+      kind: 'request-translate',
+      configs: DEFAULT_CONFIGS,
+      settings: { srcMaxHeight: 150, panelMaxHeight: -5 }
+    }));
+    eq('导入超上限钳制到 100', importedClamp.settings.srcMaxHeight, 100);
+    eq('导入负数回落默认 50', importedClamp.settings.panelMaxHeight, 50);
+  } finally {
+    globalThis.chrome.storage.local.get = originalGet;
+    globalThis.chrome.storage.local.set = originalSet;
+  }
 }
 
 console.log('\n' + '='.repeat(46));

@@ -24,7 +24,8 @@
     triggerLeaveSec: 0.4,
     panelWidth: 320,
     panelHeight: 0,
-    panelMaxHeight: 46,
+    srcMaxHeight: 33,
+    panelMaxHeight: 50,
     fontSize: 16,
     theme: 'auto',
     showOriginal: true,
@@ -364,10 +365,16 @@
     return Math.max(80, Math.floor(viewportSize().height * zoom - 2 * EDGE));
   }
 
-  /** 自适应时正文区的上限（vh，0 = 不限）。认不出的值退回 46 —— 和改动前那条 CSS 一样 */
+  /** 自适应时原文区的上限（vh，0 = 不限） */
+  function srcMaxHeight() {
+    const v = Number(prefs.srcMaxHeight);
+    return Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 33;
+  }
+
+  /** 自适应时正文区的上限（vh，0 = 不限） */
   function panelMaxHeight() {
     const v = Number(prefs.panelMaxHeight);
-    return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 46;
+    return Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 50;
   }
 
   function applyPanelSize() {
@@ -385,22 +392,18 @@
       panel.classList.remove('fixed-h');
     }
 
-    const hasImg = Boolean(srcBox && srcBox.classList.contains('has-img') && !srcBox.classList.contains('hidden'));
-    const imgRatioCap = Math.round(panelCap * 0.42);
-    const imgReserveCap = panelCap - 210;
-    const imgMax = Math.max(88, Math.min(imgRatioCap, imgReserveCap));
-    panel.style.setProperty('--rt-img-max-h', imgMax + 'px');
-
-    if (hasImg && diagOpen) {
-      const imgRectH = Math.min(imgMax + 16, Math.max(88, srcBox.getBoundingClientRect().height || imgMax + 16));
-      const diagMax = Math.max(76, Math.min(Math.round(vpMax * 0.34), Math.floor(panelCap - imgRectH - 165)));
+    if (diagOpen) {
+      const diagMax = Math.max(80, Math.round(panelCap * 0.34));
       panel.style.setProperty('--rt-diag-max-h', diagMax + 'px');
     } else {
       panel.style.removeProperty('--rt-diag-max-h');
     }
 
-    // 只在自适应模式下有用（固定高度时上面那条 max-height: none 说了算）
+    // 仅在自适应模式（panelHeight === 0）下生效；固定高度由 .fixed-h 分配规则接管
+    const smh = srcMaxHeight();
     const mh = panelMaxHeight();
+    panel.classList.toggle('no-src-max-h', smh === 0);
+    panel.style.setProperty('--rt-src-max-h', smh + 'vh');
     panel.classList.toggle('no-max-h', mh === 0);
     panel.style.setProperty('--rt-max-h', mh + 'vh');
   }

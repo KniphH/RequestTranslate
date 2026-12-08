@@ -586,6 +586,10 @@
     "message": "面板高度设为 0 时生效。1 vh 等于视口高度的 1%。超出上限的结果可滚动查看，设为 0 则不限高。",
     "description": "设置页：各项说明"
   },
+  "opt_hint_src_maxh": {
+    "message": "面板高度设为 0 时生效。1 vh 等于视口高度的 1%。超出上限的文字或图片可滚动查看，设为 0 则不限高。",
+    "description": "设置页：各项说明"
+  },
   "opt_hint_ocr_direct": {
     "message": "截图交给选中的图片配置。图片配置列表为空时，截图翻译使用当前翻译配置。",
     "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
@@ -1316,6 +1320,10 @@
   },
   "opt_set_088": {
     "message": "结果区最大高度（vh）",
+    "description": "设置页：set 区域"
+  },
+  "opt_set_src_maxh": {
+    "message": "原文区最大高度（vh）",
     "description": "设置页：set 区域"
   },
   "opt_set_089": {

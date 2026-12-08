@@ -553,7 +553,7 @@ const SLOT_MAX = 4;
 const clampSlots = (v) => Math.min(SLOT_MAX, Math.max(SLOT_MIN, Math.round(Number(v)) || SLOT_MIN));
 
 /** 改这些设置会直接影响面板外观 → 触发预览重画 */
-const PREVIEW_KEYS = new Set(['fontSize', 'panelWidth', 'panelHeight', 'panelMaxHeight', 'panelCss']);
+const PREVIEW_KEYS = new Set(['fontSize', 'panelWidth', 'panelHeight', 'srcMaxHeight', 'panelMaxHeight', 'panelCss']);
 
 
 
@@ -3012,9 +3012,14 @@ const SETTING_MAP = [
     load: (v) => v, save: (el) => clampInputNumber(el, 0, 0, 2000)
   },
   {
-    // 缺席按 46 算 —— 这条是新加的，老存档里没有这个字段（46 就是原来写死的那个值）
+    sel: '#s-src-maxh', key: 'srcMaxHeight', kind: 'number',
+    load: (v) => v ?? DEFAULT_SETTINGS.srcMaxHeight,
+    save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.srcMaxHeight, 0, 100)
+  },
+  {
     sel: '#s-maxh', key: 'panelMaxHeight', kind: 'number',
-    load: (v) => v ?? 46, save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.panelMaxHeight, 0, 100)
+    load: (v) => v ?? DEFAULT_SETTINGS.panelMaxHeight,
+    save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.panelMaxHeight, 0, 100)
   },
   {
     sel: '#s-font', key: 'fontSize', kind: 'number',
@@ -3095,12 +3100,14 @@ const SETTING_MAP = [
  *   宽度   → .rt-panel 的 width
  *   字号   → --rt-fs（真面板也是直接写这个变量）
  *   面板高度 → max-height（不是定高），0 = 自适应
+ *   原文区 → --rt-src-max-h（vh），0 = 不限
  *   结果区 → --rt-max-h（vh），0 = 不限
  */
 
 
 const PV_SAMPLE_SRC =
-  "原文：This is a paragraph of source text that was selected on a web page, used here to show what the source area looks like.";
+  "原文：This is a paragraph of source text that was selected on a web page, used here to show what the source area looks like.\n\n" +
+  "第二段：如果原文较长，调整「原文区最大高度」后可以立刻看到原文区高度变化并在超出上限时内部滚动。";
 const PV_SAMPLE_OUT =
   "译文：这是选中的那段原文的译文示例。字号、行距、换行、滚动条都按真面板来 —— " +
   "因为它就是真面板。调整上面的宽度 / 字号 / 高度，这里会跟着变，和网页上的效果一致。" +
@@ -3154,7 +3161,10 @@ function renderPanelPreview() {
     /* 眼睛：切「显示原文」看得见效果，但不写回设置（预览里的操作不该改存档）。 */
     panel.querySelector('[data-act="src"]').addEventListener("click", () => {
       const src = host.shadowRoot.querySelector(".rt-src");
-      if (src) src.classList.toggle("hidden");
+      if (src) {
+        const hidden = src.classList.toggle("hidden");
+        panel.querySelector('[data-act="src"]')?.classList.toggle("on", !hidden);
+      }
     });
 
     pvBuilt = true;
@@ -3184,12 +3194,14 @@ function renderPanelPreview() {
   /* 宽度 / 字号 / 高度 / 主题：语义与 content.js 的 applyPanelSize / applyFontSize 一致。
      **不再有 maxWidth: 100% 和 transform 缩放** —— 真面板不会因为容器窄就缩自己，
      放不下就由用户拖走，这正是"和网页上一样"的含义。 */
-  /* 兜底值必须和 DEFAULT_SETTINGS 一致（320 / 46），不能写自己那一套 */
+  /* 兜底值必须和 DEFAULT_SETTINGS 一致（320 / 33 / 50），不能写自己那一套 */
   const w = Math.min(1600, Math.max(320, Number(s.panelWidth) || DEFAULT_SETTINGS.panelWidth));
-  /* **不能用 `|| 46`**：0 是合法值（= 不限高度），`||` 会把它吞成 46。
+  /* **不能用 `|| 50`**：0 是合法值（= 不限高度），`||` 会把它吞成默认值。
      判据是「是不是有限数字」，不是「真不真」。 */
+  const smhRaw = Number(s.srcMaxHeight);
+  const smh = Math.min(100, Math.max(0, Number.isFinite(smhRaw) ? Math.round(smhRaw) : DEFAULT_SETTINGS.srcMaxHeight));
   const mhRaw = Number(s.panelMaxHeight);
-  const mh = Math.min(100, Math.max(0, Number.isFinite(mhRaw) ? mhRaw : DEFAULT_SETTINGS.panelMaxHeight));
+  const mh = Math.min(100, Math.max(0, Number.isFinite(mhRaw) ? Math.round(mhRaw) : DEFAULT_SETTINGS.panelMaxHeight));
   /* 字号和固定高度（原来这两行的定义被我改没了，函数里引用 fs / h 直接 ReferenceError） */
   const fs = Math.min(32, Math.max(11, Number(s.fontSize) || DEFAULT_SETTINGS.fontSize));
   const h = Math.max(0, Number(s.panelHeight) || 0);
@@ -3203,6 +3215,8 @@ function renderPanelPreview() {
 
   panel.style.maxHeight = h > 0 ? h + "px" : "";
   panel.classList.toggle("fixed-h", h > 0);
+  panel.classList.toggle("no-src-max-h", smh === 0);
+  panel.style.setProperty("--rt-src-max-h", smh + "vh");
   panel.classList.toggle("no-max-h", mh === 0);
   panel.style.setProperty("--rt-max-h", mh + "vh");
 

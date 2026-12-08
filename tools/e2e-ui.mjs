@@ -1336,23 +1336,23 @@ try {
   check('改「结果面板高度」→ 真面板的 max-height 跟着变',
     hFixed && hFixed.maxH === '620px', hAuto && hAuto.maxH + ' → ' + (hFixed && hFixed.maxH));
 
-  // 结果区上限：--rt-max-h（vh）
+  // 结果区上限：--rt-max-h（vh）与原文区上限：--rt-src-max-h（vh）
   await setNum('#s-height', 0);
   await setNum('#s-maxh', 10);
   await opt.waitForTimeout(200);
   const c10 = await readPvPanel();
-  await setNum('#s-maxh', 46);
+  await setNum('#s-maxh', 50);
   await opt.waitForTimeout(200);
-  const c46 = await readPvPanel();
+  const c50 = await readPvPanel();
   check('改「结果区最大高度」→ 真面板的 --rt-max-h 跟着变',
-    c10 && c46 && c10.outCap === '10vh' && c46.outCap === '46vh',
-    (c10 && c10.outCap) + ' → ' + (c46 && c46.outCap));
+    c10 && c50 && c10.outCap === '10vh' && c50.outCap === '50vh',
+    (c10 && c10.outCap) + ' → ' + (c50 && c50.outCap));
 
   // 还原默认，别影响后面用例
-  await setNum('#s-width', 460);
+  await setNum('#s-width', 320);
   await setNum('#s-font', 20);
   await setNum('#s-height', 0);
-  await setNum('#s-maxh', 46);
+  await setNum('#s-maxh', 50);
   await opt.waitForTimeout(150);
   const v1 = await slotRowVisibility(1);
   check('显示 1 条时「新选配置放哪边」藏起来（两种放法都是切换，没意义）',
@@ -4099,13 +4099,15 @@ try {
         const box = root.querySelector('.rt-src');
         const img = box.querySelector('img.rt-srcimg');
         const r = img ? img.getBoundingClientRect() : null;
+        const cr = box.getBoundingClientRect();
         const pr = panel.getBoundingClientRect();
         return {
           has: !!img,
           src: img ? img.getAttribute('src') || '' : '',
           w: r ? Math.round(r.width) : 0,
           h: r ? Math.round(r.height) : 0,
-          limit: Math.ceil(parseFloat(getComputedStyle(panel).getPropertyValue('--rt-img-max-h')) || 240),
+          boxH: Math.round(cr.height),
+          limit: Math.ceil((parseFloat(getComputedStyle(panel).getPropertyValue('--rt-src-max-h')) || 33) * window.innerHeight / 100),
           panelBottom: Math.round(pr.bottom),
           vh: window.innerHeight,
           diag: root.querySelector('.rt-diag').textContent
@@ -4117,9 +4119,9 @@ try {
         `${srcShot.src.slice(0, 40)}…`);
       check('图真的渲染出来了（不是 0×0 空壳）', srcShot.w > 0 && srcShot.h > 0,
         `${srcShot.w}×${srcShot.h}`);
-      check('图被压在动态高度上限内且面板未超出视口',
-        srcShot.h <= srcShot.limit + 1 && srcShot.panelBottom <= srcShot.vh,
-        `${srcShot.h} ≤ ${srcShot.limit} ｜ bottom ${srcShot.panelBottom} ≤ ${srcShot.vh}`);
+      check('图区域受原文区最大高度约束且面板未超出视口',
+        srcShot.boxH <= srcShot.limit + 2 && srcShot.panelBottom <= srcShot.vh,
+        `${srcShot.boxH} ≤ ${srcShot.limit} ｜ bottom ${srcShot.panelBottom} ≤ ${srcShot.vh}`);
       check('请求详情中保留图片直传来源说明（图区不再混排长说明文字）',
         srcShot.diag.includes('图片直传'), srcShot.diag.slice(0, 80));
 
@@ -5831,8 +5833,8 @@ try {
     }, v);
 
   const mhDefault = await outShape();
-  check('默认封在 46% 视口高（和写死那个值一样，升级看不出变化）',
-    Math.abs(mhDefault.px - 0.46 * mhDefault.vh * mhDefault.zoom) <= 2,
+  check('默认封在 50% 视口高',
+    Math.abs(mhDefault.px - 0.50 * mhDefault.vh * mhDefault.zoom) <= 2,
     `${mhDefault.max}｜视口 ${mhDefault.vh}`);
 
   await setMaxH(30);
@@ -5843,7 +5845,7 @@ try {
     `${mh30.max}｜视口 ${mh30.vh}`);
   check('正文区真的跟着矮了（不是只改了个变量没生效）',
     mh30.clientH < mhDefault.clientH - 20,
-    `46vh 时 ${mhDefault.clientH}px → 30vh 时 ${mh30.clientH}px`);
+    `50vh 时 ${mhDefault.clientH}px → 30vh 时 ${mh30.clientH}px`);
   check('压到这个高度，内容还是长的（所以确实在滚动）',
     mh30.scrollH > mh30.clientH + 20, `视口 ${mh30.clientH} ｜ 内容 ${mh30.scrollH}`);
 

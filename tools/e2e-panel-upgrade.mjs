@@ -211,17 +211,23 @@ try {
       srcText: src.textContent.trim(),
       srcScrollH: src.scrollHeight,
       srcClientH: src.clientHeight,
+      srcScrollW: src.scrollWidth,
+      srcClientW: src.clientWidth,
+      srcBoxH: Math.round(src.getBoundingClientRect().height),
       imgW: r.width,
       imgH: r.height,
       natW: img.naturalWidth,
       natH: img.naturalHeight,
       ratioDiff: Math.abs((r.width / r.height) - (img.naturalWidth / img.naturalHeight)),
-      outText: sr.querySelector('.rt-out').innerText
+      outText: sr.querySelector('.rt-out').innerText,
+      vh: window.innerHeight
     };
   });
   assert.equal(beforeDiagMetrics.srcText, '', 'persistent direct OCR note must be removed from .rt-src');
   assert.ok(!beforeDiagMetrics.outText.includes('went straight') && !beforeDiagMetrics.outText.includes('没有走 OCR'), 'processing note must not mix into output');
-  assert.ok(beforeDiagMetrics.srcScrollH <= beforeDiagMetrics.srcClientH + 1, 'portrait image must not cause internal scrollbar in .rt-src');
+  assert.ok(beforeDiagMetrics.srcScrollW <= beforeDiagMetrics.srcClientW + 1, 'portrait image must not cause horizontal scrollbar in .rt-src');
+  assert.ok(beforeDiagMetrics.srcBoxH <= Math.ceil(beforeDiagMetrics.vh * 0.33) + 2, `portrait .rt-src exceeded 33vh: ${beforeDiagMetrics.srcBoxH}`);
+  assert.ok(beforeDiagMetrics.srcScrollH > beforeDiagMetrics.srcClientH, 'tall portrait image over 33vh must scroll vertically inside .rt-src');
   assert.ok(beforeDiagMetrics.ratioDiff < 0.05, `portrait ratio distorted: ${beforeDiagMetrics.ratioDiff}`);
   assert.ok(beforeDiagMetrics.imgH >= 150, `portrait image squished too small: ${beforeDiagMetrics.imgH}`);
 
@@ -352,7 +358,7 @@ try {
     };
   });
   assert.equal(shownSrc.hasClass, false);
-  assert.equal(shownSrc.display, 'flex');
+  assert.equal(shownSrc.display, 'block');
   assert.ok(shownSrc.imgH >= 150, `restored image height too small: ${shownSrc.imgH}`);
 
   // 2. Small (96x48) not upscaled, Ultra-tall (160x960) & Ultra-wide (1200x160) contained
@@ -373,13 +379,21 @@ try {
       return {
         w: ir.width, h: ir.height, natW: img.naturalWidth, natH: img.naturalHeight,
         srcScrollH: src.scrollHeight, srcClientH: src.clientHeight,
+        srcScrollW: src.scrollWidth, srcClientW: src.clientWidth,
+        srcBoxH: srr.height, vh: window.innerHeight,
         fitsSrcW: ir.width <= srr.width + 1,
         ratioDiff: Math.abs((ir.width / ir.height) - (img.naturalWidth / img.naturalHeight))
       };
     });
     assert.ok(m.w <= cw + 0.5 && m.h <= ch + 0.5, `${label} upscaled: ${m.w}x${m.h} vs ${cw}x${ch}`);
     assert.ok(m.fitsSrcW, `${label} overflowed .rt-src width`);
-    assert.ok(m.srcScrollH <= m.srcClientH + 1, `${label} caused scrollbar inside .rt-src`);
+    assert.ok(m.srcScrollW <= m.srcClientW + 1, `${label} caused horizontal scrollbar inside .rt-src`);
+    assert.ok(m.srcBoxH <= Math.ceil(m.vh * 0.33) + 2, `${label} .rt-src exceeded 33vh: ${m.srcBoxH}`);
+    if (label === 'tall') {
+      assert.ok(m.srcScrollH > m.srcClientH, 'tall image exceeding 33vh must scroll vertically without vertical compression');
+    } else {
+      assert.ok(m.srcScrollH <= m.srcClientH + 1, `${label} image under 33vh must not cause vertical scrollbar`);
+    }
     assert.ok(m.ratioDiff < 0.06, `${label} aspect ratio skewed: ${m.ratioDiff}`);
     report[label] = { w: Math.round(m.w), h: Math.round(m.h) };
   }
@@ -578,7 +592,147 @@ try {
   const slotCountAfterRemove = await web.evaluate(() => document.getElementById('request-translate-host').shadowRoot.querySelectorAll('.rt-slot').length);
   assert.equal(slotCountAfterRemove, 1);
 
-  console.log('E2E_PANEL_UPGRADE_OK', JSON.stringify({ ...report, lightTipBg: lightTip.tipBg, clampedPanelH: Math.round(clamped.panelH) }));
+  // 8. Unified src/out maxHeight rules: defaults 33/50, odd numbers (33/45/97), 0-limit, sum > 100, fixed-h, hide/restore & EN/ZH UI
+  await opt.bringToFront();
+  await opt.locator('[data-tab="settings"]').click();
+  await opt.locator('.settings-entry').filter({ hasText: '面板' }).first().click();
+  await opt.locator('#s-src-maxh').waitFor({ state: 'visible' });
+  await opt.locator('#btn-pv-open').click();
+  await opt.waitForFunction(() => Boolean(document.querySelector('#panel-preview')?.shadowRoot?.querySelector('.rt-panel.show')));
+
+  const fieldCheck = await opt.evaluate(() => {
+    const sSrc = document.getElementById('s-src-maxh');
+    const sOut = document.getElementById('s-maxh');
+    return {
+      srcStep: sSrc.getAttribute('step'),
+      outStep: sOut.getAttribute('step'),
+      srcHelp: sSrc.closest('.setting').querySelector('.card-label').dataset.settingHelp,
+      outHelp: sOut.closest('.setting').querySelector('.card-label').dataset.settingHelp
+    };
+  });
+  assert.equal(fieldCheck.srcStep, '1');
+  assert.equal(fieldCheck.outStep, '1');
+  assert.equal(fieldCheck.srcHelp, 'opt_hint_src_maxh');
+  assert.equal(fieldCheck.outHelp, 'opt_hint_maxh');
+
+  // Verify odd integers (45 / 97) validate cleanly, update preview CSS vars & sync live to webpage panel
+  await opt.evaluate(() => {
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      el.value = String(v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    setVal('s-src-maxh', 45);
+    setVal('s-maxh', 97);
+  });
+  await opt.waitForFunction(() => {
+    const pv = document.querySelector('#panel-preview')?.shadowRoot?.querySelector('.rt-panel');
+    return pv?.style.getPropertyValue('--rt-src-max-h') === '45vh' && pv?.style.getPropertyValue('--rt-max-h') === '97vh';
+  });
+  const oddValid = await opt.evaluate(() => ({
+    srcValid: document.getElementById('s-src-maxh').checkValidity?.() ?? true,
+    outValid: document.getElementById('s-maxh').checkValidity?.() ?? true
+  }));
+  assert.equal(oddValid.srcValid, true);
+  assert.equal(oddValid.outValid, true);
+
+  // Sum > 100 in 520px viewport with long source & long result must stay within viewport & keep action bar accessible
+  await web.bringToFront();
+  await web.setViewportSize({ width: 960, height: 520 });
+  await opt.evaluate(async () => {
+    const { loadState, saveState } = await import(chrome.runtime.getURL('lib/store.js'));
+    const st = await loadState();
+    st.settings.panelSlots = 1;
+    st.settings.slotConfigs = [];
+    st.settings.panelWidth = 420;
+    st.settings.panelHeight = 0;
+    st.settings.srcMaxHeight = 80;
+    st.settings.panelMaxHeight = 80;
+    await saveState(st);
+  });
+  const longText = Array.from({ length: 30 }, (_, i) => `Source paragraph ${i + 1}: verifying long content allocation`).join('\n');
+  await worker.evaluate(async ([p, txt]) => {
+    const [tab] = await chrome.tabs.query({ url: `http://127.0.0.1:${p}/page*` });
+    await chrome.tabs.sendMessage(tab.id, { type: 'rt-translate-selection', text: txt });
+  }, [port, longText]);
+  await web.waitForFunction(() => {
+    const sr = document.getElementById('request-translate-host')?.shadowRoot;
+    return sr?.querySelector('.rt-panel')?.style.getPropertyValue('--rt-src-max-h') === '80vh' && sr?.querySelector('.rt-slot')?.dataset.state === 'done';
+  });
+  const overSum = await web.evaluate(() => {
+    const sr = document.getElementById('request-translate-host').shadowRoot;
+    const p = sr.querySelector('.rt-panel');
+    const src = sr.querySelector('.rt-src');
+    const out = sr.querySelector('.rt-out');
+    const acts = sr.querySelector('.rt-slot .rt-acts');
+    return {
+      panelBottom: Math.round(p.getBoundingClientRect().bottom),
+      vh: window.innerHeight,
+      srcScrollH: src.scrollHeight, srcClientH: src.clientHeight,
+      outClientH: out.clientHeight,
+      actsH: Math.round(acts.getBoundingClientRect().height)
+    };
+  });
+  assert.ok(overSum.panelBottom <= overSum.vh, `panel overflowed 520px viewport: ${JSON.stringify(overSum)}`);
+  assert.ok(overSum.srcScrollH > overSum.srcClientH, 'long source should scroll when constrained by viewport');
+  assert.ok(overSum.outClientH >= 60 && overSum.actsH >= 28, `output/actions crowded out by source: ${JSON.stringify(overSum)}`);
+
+  // srcMaxHeight = 0 live sync on open panel (no re-translate), and fixed panelHeight ignores vh caps
+  await opt.evaluate(async () => {
+    const { loadState, saveState } = await import(chrome.runtime.getURL('lib/store.js'));
+    const st = await loadState();
+    st.settings.srcMaxHeight = 0;
+    st.settings.panelMaxHeight = 33;
+    await saveState(st);
+  });
+  await web.waitForFunction(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-panel').classList.contains('no-src-max-h'));
+  const zeroSrc = await web.evaluate(() => {
+    const sr = document.getElementById('request-translate-host').shadowRoot;
+    return {
+      srcMax: getComputedStyle(sr.querySelector('.rt-src')).maxHeight,
+      outClientH: sr.querySelector('.rt-out').clientHeight
+    };
+  });
+  assert.equal(zeroSrc.srcMax, 'none');
+  assert.ok(zeroSrc.outClientH >= 60, 'srcMaxHeight=0 must not starve translation output');
+
+  await opt.evaluate(async () => {
+    const { loadState, saveState } = await import(chrome.runtime.getURL('lib/store.js'));
+    const st = await loadState();
+    st.settings.panelHeight = 420;
+    st.settings.srcMaxHeight = 12;
+    st.settings.panelMaxHeight = 15;
+    await saveState(st);
+  });
+  await web.waitForFunction(() => document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-panel').classList.contains('fixed-h'));
+  const fixedCheck = await web.evaluate(() => {
+    const sr = document.getElementById('request-translate-host').shadowRoot;
+    const p = sr.querySelector('.rt-panel');
+    return {
+      panelH: Math.round(p.getBoundingClientRect().height),
+      srcH: Math.round(sr.querySelector('.rt-src').getBoundingClientRect().height),
+      outH: Math.round(sr.querySelector('.rt-out').getBoundingClientRect().height)
+    };
+  });
+  assert.ok(fixedCheck.panelH >= 400 && fixedCheck.srcH > Math.round(520 * 0.12) + 15 && fixedCheck.outH >= 150, `fixed-h should override 12vh/15vh limits: ${JSON.stringify(fixedCheck)}`);
+
+  // Restore defaults via backup subpage #btn-reset and verify 33 / 50 + EN UI strings
+  await opt.bringToFront();
+  await opt.locator('.settings-entry').filter({ hasText: '备份' }).first().click();
+  await opt.locator('#btn-reset').waitFor({ state: 'visible' });
+  await opt.locator('#btn-reset').click();
+  await opt.locator('#confirm-ok').waitFor({ state: 'visible' });
+  await opt.locator('#confirm-ok').click();
+  await opt.locator('.settings-entry').filter({ hasText: '面板' }).first().click();
+  await opt.waitForFunction(() => document.getElementById('s-src-maxh').value === '33' && document.getElementById('s-maxh').value === '50');
+  await opt.evaluate(async (rawEn) => {
+    const parsed = JSON.parse(rawEn);
+    await chrome.storage.local.set({ rt_i18n: { lang: 'en', strings: parsed.strings || parsed, fetchedAt: Date.now() } });
+  }, enPack);
+  await opt.waitForFunction(() => document.querySelector('label[for="s-src-maxh"]')?.textContent.includes('Maximum source height'));
+
+  console.log('E2E_PANEL_UPGRADE_OK', JSON.stringify({ ...report, lightTipBg: lightTip.tipBg, clampedPanelH: Math.round(clamped.panelH), oddValid, overSum, fixedCheck }));
 } finally {
   if (browser) await browser.close().catch(() => {});
   server.close();
