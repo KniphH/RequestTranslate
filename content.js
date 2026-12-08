@@ -339,7 +339,7 @@
   }
 
   function panelWidth() {
-    return Math.min(1600, Math.max(280, Number(prefs.panelWidth) || 320));
+    return Math.min(1600, Math.max(320, Number(prefs.panelWidth) || 320));
   }
 
   /** 面板 / 按钮与视口边缘的最小间距（物理像素，网页缩放后观感不变） */

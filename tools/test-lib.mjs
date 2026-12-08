@@ -4165,7 +4165,7 @@ await (async () => {
   globalThis.chrome.storage.local.set = async (o) => { box = o.state || box; };
 
   const OLD = { triggerSize: 45, triggerIdleSec: 5, triggerLeaveSec: 0.5, panelWidth: 460, fontSize: 20 };
-  const NEW = { triggerSize: 28, triggerIdleSec: 2, triggerLeaveSec: 0.4, panelWidth: 280, fontSize: 16 };
+  const NEW = { triggerSize: 28, triggerIdleSec: 2, triggerLeaveSec: 0.4, panelWidth: 320, fontSize: 16 };
 
   box = { version: 9, configs: [], vars: [], settings: { ...OLD }, ocr: {} };
   const a = await loadState();
@@ -4189,7 +4189,7 @@ await (async () => {
   eq('用户调过的字号(24)不会被冲掉', b.settings.fontSize, 24);
   eq('没调过的那三项照样跟着换',
     JSON.stringify([b.settings.triggerIdleSec, b.settings.triggerLeaveSec, b.settings.panelWidth]),
-    JSON.stringify([2, 0.4, 280]));
+    JSON.stringify([2, 0.4, 320]));
 
   globalThis.chrome.storage.local.get = original;
   globalThis.chrome.storage.local.set = originalSet;
@@ -5036,8 +5036,8 @@ section('批次 A 闭环：用户可见修复的行为断言');
     eq('数字下限：50 被钳到 100', clamp({ value: '50' }, 8000, 100, 200000), 100);
     eq('数字上限：300000 被钳到 200000', clamp({ value: '300000' }, 8000, 100, 200000), 200000);
     eq('清空输入框回默认值', clamp({ value: '' }, 8000, 100, 200000), 8000);
-    eq('非法数字回默认值', clamp({ value: 'abc' }, 320, 280, 1600), 320);
-    eq('保留合法窄自定义宽度', clamp({ value: '280' }, 320, 280, 1600), 280);
+    eq('非法数字回默认值', clamp({ value: 'abc' }, 320, 320, 1600), 320);
+    eq('低于下限的值被强制覆盖为 320', clamp({ value: '280' }, 320, 320, 1600), 320);
   }
 
   /* ARIA：四个页签和四个面板双向对应，键盘可切换。 */

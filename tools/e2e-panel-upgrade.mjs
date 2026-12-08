@@ -538,7 +538,7 @@ try {
   await opt.evaluate(async () => {
     const { loadState, saveState } = await import(chrome.runtime.getURL('lib/store.js'));
     const st = await loadState();
-    st.settings.panelWidth = 280;
+    st.settings.panelWidth = 320;
     st.settings.panelCss = '';
     st.settings.panelSlots = 2;
     st.settings.slotConfigs = ['vis-sse', 'vis-slow'];
