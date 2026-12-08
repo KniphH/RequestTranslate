@@ -6940,8 +6940,10 @@ try {
       await localeOptions.locator('#settings-search').getAttribute('placeholder') === 'Search settings' &&
       await localeOptions.locator('[data-category="selection"] [slot="description"]').textContent() === 'Trigger, shortcuts');
     await localeOptions.locator('#settings-categories [data-category="history"]').click();
-    check('翻译记录的重翻按钮也使用语言包',
-      await localeOptions.locator('.history-item [data-act="redo"]').first().textContent() === 'Translate again');
+    check('翻译记录的重翻按钮与清空按钮也使用语言包',
+      (await localeOptions.locator('.history-item [data-act="redo"]').first().getAttribute('aria-label') || '').startsWith('Re-translate with') &&
+      (await localeOptions.locator('.history-item [data-act="copy"]').first().getAttribute('aria-label')) === 'Copy this translation' &&
+      (await localeOptions.locator('#btn-clear-history').getAttribute('aria-label')) === 'Clear history');
 
     await localePopup.goto(`chrome-extension://${extId}/popup.html`);
     await localePopup.waitForFunction(() => document.querySelector('#source-heading')?.textContent?.trim() === 'Source text');

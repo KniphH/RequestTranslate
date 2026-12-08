@@ -4114,6 +4114,17 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
     /\[h\.src, h\.dst, h\.configName, h\.lang\]/.test(optSrc));
   check('翻译记录：重翻走 runRequest 并写回这条记录',
     /await runRequest\(/.test(optSrc) && /h\.dst = String\(r\.text\)/.test(optSrc));
+  check('翻译记录：数量展示、工具栏清空、空原文省略、图标操作与按需展开',
+    /id="history-count"/.test(optHtml) &&
+    /class="history-toolbar"[\s\S]{0,400}id="btn-clear-history"/.test(optHtml) &&
+    /clearBtn\.disabled = all\.length === 0/.test(optSrc) &&
+    /hasSrc\s*\?/.test(optSrc) &&
+    !/flashButton\(/.test(optSrc) &&
+    /String\(h\.dst \|\| ''\)/.test(optSrc) &&
+    /String\(h\.src \|\| ''\)/.test(optSrc));
+  check('翻译记录：弹性占高规则仅作用于 history 子页，不影响其余设置页',
+    /\.settings-detail:has\(> \.set-group\[data-category="history"\]:not\(\[hidden\]\)\)/.test(optCss) &&
+    !/max-height:\s*320px/.test(optCss));
 
   check('导入：不再用 confirm 做整体替换',
     !/confirm\(\s*$/.test(optSrc) && !/会被替换掉/.test(optSrc));
@@ -4277,7 +4288,9 @@ await (async () => {
     !acts.includes("title='x' onmouseover=") && !acts.includes("<span>x' onmouseover="));
   check('截图提示与设置页历史按钮也经过转义/白名单清洗',
     contentSrc.includes('window.RTPanelCore.esc(SHOT_TIP)') &&
-      optSrc2.includes("title=\"${escapeHtml(T('opt_copy_this_translation'"));
+      optSrc2.includes("escapeHtml(T('opt_copy_this_translation'") &&
+      optSrc2.includes('aria-label="${copyLabel}"') &&
+      optSrc2.includes('escapeHtml(redoHint(h))'));
   /* 两个 content script 都排在 i18n.js 后面 —— 顺序反了 panel-core 拿不到 T() */
   check('manifest 里 i18n.js 排在 panel-core 和 content.js 之前',
     (() => {

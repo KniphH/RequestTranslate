@@ -247,6 +247,7 @@ function ensureTabReady(tab) {
     settingsDir = bindSettingsDirectory(panel, key => T(key, ''), settingHelp, key => {
       if (key === 'translation') ensureLangMapReady();
       if (key === 'panel') renderPanelPreview();
+      if (key === 'history') updateHistoryExpanders();
     });
   }
   window.RTI18n?.applyI18n?.(panel, { onlyMissing: true });
@@ -3000,7 +3001,8 @@ const SETTING_MAP = [
   },
   {
     sel: '#s-historymax', key: 'historyMax', kind: 'number',
-    load: (v) => v, save: (el) => Math.max(0, Math.round(Number(el.value) || 0))
+    load: (v) => v, save: (el) => Math.max(0, Math.round(Number(el.value) || 0)),
+    after: () => renderHistory()
   },
   {
     sel: '#s-width', key: 'panelWidth', kind: 'number',
@@ -3496,6 +3498,31 @@ function renderSettings() {
  * 为什么重翻要走 runRequest 而不是「再翻一次网页选区」：记录里存的是**当时那段原文**，
  * 用户想用**当前配置**重试它 —— 和网页上选没选中文字无关。
  */
+function setIconBtnTip(btn, text) {
+  if (!btn) return;
+  const label = String(text || '');
+  btn.setAttribute('aria-label', label);
+  const tip = btn.closest('mdui-tooltip');
+  if (tip) tip.content = label;
+}
+
+function updateHistoryExpanders() {
+  const list = $('#history-list');
+  if (!list || list.closest('[hidden]')) return;
+  for (const block of list.querySelectorAll('.h-block')) {
+    const textEl = block.querySelector('.h-text');
+    const toggle = block.querySelector('.h-more');
+    if (!textEl || !toggle) continue;
+    const expanded = block.classList.contains('is-expanded');
+    const overflowing = expanded || textEl.scrollHeight > textEl.clientHeight + 1;
+    toggle.hidden = !overflowing;
+    if (overflowing) {
+      toggle.textContent = T(expanded ? 'opt_hist_collapse' : 'opt_hist_expand', expanded ? '收起' : '展开');
+      toggle.setAttribute('aria-expanded', String(expanded));
+    }
+  }
+}
+
 function renderHistory() {
   const list = $('#history-list');
   if (!list) return;
@@ -3510,6 +3537,15 @@ function renderHistory() {
           .some((v) => String(v || '').toLowerCase().includes(q))
       )
     : all;
+
+  const countEl = $('#history-count');
+  if (countEl) {
+    countEl.textContent = q && all.length
+      ? T('opt_history_count_match', '匹配 $1$ / 共 $2$ 条', [String(items.length), String(all.length)])
+      : T('opt_history_count_all', '$1$ 条', [String(all.length)]);
+  }
+  const clearBtn = $('#btn-clear-history');
+  if (clearBtn) clearBtn.disabled = all.length === 0;
 
   if (!all.length) {
     list.innerHTML = '<p class="hint">' + inline(T('opt_hist_empty', '暂无翻译记录。')) + '</p>';
@@ -3536,40 +3572,82 @@ function renderHistory() {
       : T('opt_redo_hint', '用当前配置重翻这条原文');
   };
 
+  const expandLabel = escapeHtml(T('opt_hist_expand', '展开'));
+  const copyLabel = escapeHtml(T('opt_copy_this_translation', '复制这条译文'));
+
+  for (const tip of list.querySelectorAll('mdui-tooltip')) {
+    if (tip.open) tip.open = false;
+  }
   list.innerHTML = items
-    .map((h, i) => {
+    .map((h) => {
       const idx = all.indexOf(h);
+      const metaParts = [
+        `<span class="h-time">${escapeHtml(fmt(h.ts))}</span>`,
+        h.configName ? `<span class="h-cfg" title="${escapeHtml(h.configName)}">${escapeHtml(h.configName)}</span>` : '',
+        h.lang ? `<span class="h-lang">${escapeHtml(h.lang)}</span>` : ''
+      ].filter(Boolean);
+      const srcText = String(h.src || '');
+      const hasSrc = srcText.trim().length > 0;
+      const srcHtml = hasSrc
+        ? `<div class="h-block h-src-block"><div class="h-text h-src">${escapeHtml(srcText)}</div>` +
+          `<button type="button" class="h-more" data-act="toggle-expand" aria-expanded="false" hidden>${expandLabel}</button></div>`
+        : '';
+      const dstHtml =
+        `<div class="h-block h-dst-block"><div class="h-text h-dst">${escapeHtml(h.dst)}</div>` +
+        `<button type="button" class="h-more" data-act="toggle-expand" aria-expanded="false" hidden>${expandLabel}</button></div>`;
+      const redoLabel = escapeHtml(redoHint(h));
       return (
-        '<div class="history-item" data-hi="' + idx + '">' +
-        `<div class="h-meta">${escapeHtml(fmt(h.ts))} · ${escapeHtml(h.configName || '')} · ${escapeHtml(h.lang || '')}</div>` +
-        `<div class="h-src">${escapeHtml(h.src)}</div>` +
-        `<div class="h-dst">${escapeHtml(h.dst)}</div>` +
+        `<div class="history-item" data-hi="${idx}">` +
+        `<div class="h-head">` +
+        `<div class="h-meta">${metaParts.join('<span class="h-sep" aria-hidden="true">·</span>')}</div>` +
         `<div class="h-acts">` +
-      `<mdui-button variant="text" class="h-act" data-act="copy" title="${escapeHtml(T('opt_copy_this_translation', '复制这条译文'))}">${inline(T('opt_copy_translation', '复制译文'))}</mdui-button>` +
-        `<mdui-button variant="text" class="h-act" data-act="redo" title="${escapeHtml(redoHint(h))}">${escapeHtml(T('panel_retry', '重新翻译'))}</mdui-button>` +
+        `<mdui-tooltip content="${copyLabel}"><mdui-button-icon class="h-act" data-act="copy" data-ui-icon="copy" aria-label="${copyLabel}"></mdui-button-icon></mdui-tooltip>` +
+        `<mdui-tooltip content="${redoLabel}"><mdui-button-icon class="h-act" data-act="redo" data-ui-icon="retry" aria-label="${redoLabel}"></mdui-button-icon></mdui-tooltip>` +
         `</div>` +
-        '</div>'
+        `</div>` +
+        srcHtml +
+        dstHtml +
+        `</div>`
       );
     })
     .join('');
+
+  prepareScope(list, { force: true });
+  requestAnimationFrame(() => updateHistoryExpanders());
 }
 
-/**
- * 临时把按钮文字换成提示，过一会儿换回来。
- * 为什么不用 toast：设置页里这些动作都是「就地反馈」性质（复制成功、翻译失败），
- * 弹一个浮层反而打断视线，改按钮自己的字最直观。
- */
-function flashButton(btn, text, restore, ms = 1400) {
-  const old = restore == null ? btn.textContent : restore;
-  btn.textContent = text;
-  setTimeout(() => {
-    btn.textContent = old;
-  }, ms);
-}
-/** 历史记录里的动作：复制译文 / 重翻。用事件委托，避免每次重渲染都绑定一遍 */
-async function onHistoryAction(e) {
-  const btn = e.target.closest('.h-act');
+/** 复制图标按钮就地反馈（保留图标并切到 check 状态，不破坏内部 SVG） */
+function flashHistoryCopyIcon(btn, ok) {
   if (!btn) return;
+  clearTimeout(btn._copyTimer);
+  const restoreLabel = T('opt_copy_this_translation', '复制这条译文');
+  btn.dataset.uiIcon = ok ? 'check' : 'copy';
+  fillUiIcons(btn);
+  btn.classList.toggle('is-done', ok);
+  setIconBtnTip(btn, T(ok ? 'opt_copied' : 'opt_copy_failed', ok ? '已复制' : '复制失败'));
+  btn._copyTimer = setTimeout(() => {
+    btn.dataset.uiIcon = 'copy';
+    fillUiIcons(btn);
+    btn.classList.remove('is-done');
+    setIconBtnTip(btn, restoreLabel);
+  }, 1400);
+}
+
+/** 历史记录里的动作：展开长文本 / 复制译文 / 重翻。用事件委托，避免每次重渲染都绑定一遍 */
+async function onHistoryAction(e) {
+  const expandBtn = e.target.closest('.h-more');
+  if (expandBtn) {
+    const block = expandBtn.closest('.h-block');
+    if (block) {
+      const expanded = block.classList.toggle('is-expanded');
+      expandBtn.textContent = T(expanded ? 'opt_hist_collapse' : 'opt_hist_expand', expanded ? '收起' : '展开');
+      expandBtn.setAttribute('aria-expanded', String(expanded));
+    }
+    return;
+  }
+
+  const btn = e.target.closest('.h-act');
+  if (!btn || btn.disabled) return;
   const item = btn.closest('.history-item');
   if (!item) return;
   const idx = Number(item.dataset.hi);
@@ -3579,10 +3657,11 @@ async function onHistoryAction(e) {
   if (btn.dataset.act === 'copy') {
     try {
       await navigator.clipboard.writeText(String(h.dst || ''));
-    flashButton(btn, T('opt_copied', '已复制'), T('opt_copy_translation', '复制译文'));
+      flashHistoryCopyIcon(btn, true);
       showSnackbar(T('opt_copied', '已复制'));
     } catch {
-    flashButton(btn, T('opt_copy_failed', '复制失败'), T('opt_copy_translation', '复制译文'));
+      flashHistoryCopyIcon(btn, false);
+      showSnackbar(T('opt_copy_failed', '复制失败'));
     }
     return;
   }
@@ -3590,9 +3669,10 @@ async function onHistoryAction(e) {
   if (btn.dataset.act === 'redo') {
     const cfg = getConfig(state, state.activeConfigId);
     if (!cfg) return;
-    const oldText = btn.textContent;
+    const oldLabel = btn.getAttribute('aria-label') || T('panel_retry', '重新翻译');
     btn.disabled = true;
-  btn.textContent = T('opt_translating', '翻译中…');
+    btn.loading = true;
+    setIconBtnTip(btn, T('opt_translating', '翻译中…'));
     try {
       const vars = buildVars(state, String(h.src || ''), {});
       const r = localizeResult(await runRequest({
@@ -3611,12 +3691,13 @@ async function onHistoryAction(e) {
         renderHistory();
         return;
       }
-    flashButton(btn, T('opt_failed_prefix', '失败：') + String((r && r.error) || T('opt_no_translation', '没有译文')).slice(0, 24), oldText, 2600);
+      showSnackbar(T('opt_failed_prefix', '失败：') + String((r && r.error) || T('opt_no_translation', '没有译文')).slice(0, 48));
     } catch (err) {
-    flashButton(btn, T('opt_failed_prefix', '失败：') + String(err && err.message || err).slice(0, 24), oldText, 2600);
+      showSnackbar(T('opt_failed_prefix', '失败：') + String(err && err.message || err).slice(0, 48));
     } finally {
+      btn.loading = false;
       btn.disabled = false;
-      if (btn.textContent !== oldText) btn.textContent = oldText;
+      setIconBtnTip(btn, oldLabel);
     }
   }
 }
@@ -3864,7 +3945,12 @@ function bindSettings() {
 
   /* 翻译记录：两个按钮用事件委托（记录会重渲染，逐个绑会漏） */
   const histList = $('#history-list');
-  if (histList) histList.addEventListener('click', onHistoryAction);
+  if (histList) {
+    histList.addEventListener('click', onHistoryAction);
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => updateHistoryExpanders()).observe(histList);
+    }
+  }
   /* 搜索框：输入即过滤。不防抖 —— 记录最多 200 条，同步过滤足够快 */
   const histSearch = $('#history-search');
   if (histSearch) {

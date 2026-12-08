@@ -450,11 +450,17 @@
               <div class="card-control"><mdui-text-field id="s-historymax" type="number" variant="outlined" end-aligned min="0" max="200" step="1"></mdui-text-field></div>
             </mdui-card>
 
-            <mdui-card variant="filled" class="setting card-wide">
-              <div class="card-label"><label data-i18n="opt_set_114">最近的记录</label></div>
-              <div class="card-control"><mdui-text-field id="history-search" type="search" variant="outlined" clearable placeholder="搜索原文、译文或配置名…" data-i18n-ph="opt_ph_212" autocomplete="off"><span slot="icon" data-ui-icon="search"></span><span slot="clear-icon" data-ui-icon="close"></span></mdui-text-field>
+            <mdui-card variant="filled" class="setting card-wide history-card">
+              <div class="card-label history-card-head"><label for="history-search" data-i18n="opt_set_114">最近的记录</label><span id="history-count" class="history-count" aria-live="polite"></span></div>
+              <div class="card-control">
+                <div class="history-toolbar">
+                  <mdui-text-field id="history-search" type="search" variant="outlined" clearable placeholder="搜索原文、译文或配置名…" data-i18n-ph="opt_ph_212" autocomplete="off"><span slot="icon" data-ui-icon="search"></span><span slot="clear-icon" data-ui-icon="close"></span></mdui-text-field>
+                  <mdui-tooltip content="清空翻译记录">
+                    <mdui-button-icon id="btn-clear-history" class="history-clear-btn" data-ui-icon="trash" data-ui-label="opt_set_115" aria-label="清空翻译记录" disabled></mdui-button-icon>
+                  </mdui-tooltip>
+                </div>
                 <div id="history-list" class="history-list"></div>
-                <div class="card-actions"><mdui-button id="btn-clear-history" variant="outlined" data-i18n="opt_set_115">清空翻译记录</mdui-button></div></div>
+              </div>
             </mdui-card>
 
           </div>

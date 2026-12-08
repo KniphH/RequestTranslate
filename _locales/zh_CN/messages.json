@@ -1404,6 +1404,35 @@
     "message": "清空翻译记录",
     "description": "设置页：set 区域"
   },
+  "opt_history_count_all": {
+    "message": "$1$ 条",
+    "description": "设置页：翻译记录总数",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_history_count_match": {
+    "message": "匹配 $1$ / 共 $2$ 条",
+    "description": "设置页：搜索后匹配与总条数",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    }
+  },
+  "opt_hist_expand": {
+    "message": "展开",
+    "description": "设置页：展开长文本记录"
+  },
+  "opt_hist_collapse": {
+    "message": "收起",
+    "description": "设置页：收起长文本记录"
+  },
   "opt_set_117": {
     "message": "恢复全部默认配置",
     "description": "设置页：set 区域"
