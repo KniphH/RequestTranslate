@@ -4524,6 +4524,12 @@ await (async () => {
     JSON.stringify([b.settings.triggerIdleSec, b.settings.triggerLeaveSec, b.settings.panelWidth]),
     JSON.stringify([2, 0.4, 320]));
 
+  const legacyWidth = { version: 9, configs: [{ id: 'legacy-width' }], vars: [], settings: { ...OLD, panelWidth: 305 }, ocr: {} };
+  box = legacyWidth;
+  eq('升级沿用原先保存的 305px 面板宽度', (await loadState()).settings.panelWidth, 305);
+  eq('导入沿用原先保存的 305px 面板宽度',
+    importState(JSON.stringify({ ...legacyWidth, kind: 'request-translate' })).settings.panelWidth, 305);
+
   globalThis.chrome.storage.local.get = original;
   globalThis.chrome.storage.local.set = originalSet;
 })();

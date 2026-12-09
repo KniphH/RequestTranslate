@@ -3011,8 +3011,8 @@ const SETTING_MAP = [
   },
   {
     sel: '#s-width', key: 'panelWidth', kind: 'number',
-    load: (v) => { const n = Number(v); return !Number.isFinite(n) || n < 320 ? DEFAULT_SETTINGS.panelWidth : n; },
-    save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.panelWidth, 320, 1600)
+    load: (v) => v,
+    save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.panelWidth, 280, 1600)
   },
   {
     sel: '#s-height', key: 'panelHeight', kind: 'number',
@@ -3203,7 +3203,7 @@ function renderPanelPreview() {
      **不再有 maxWidth: 100% 和 transform 缩放** —— 真面板不会因为容器窄就缩自己，
      放不下就由用户拖走，这正是"和网页上一样"的含义。 */
   /* 兜底值必须和 DEFAULT_SETTINGS 一致（320 / 33 / 50），不能写自己那一套 */
-  const w = Math.min(1600, Math.max(320, Number(s.panelWidth) || DEFAULT_SETTINGS.panelWidth));
+  const w = Math.min(1600, Math.max(280, Number(s.panelWidth) || DEFAULT_SETTINGS.panelWidth));
   /* **不能用 `|| 50`**：0 是合法值（= 不限高度），`||` 会把它吞成默认值。
      判据是「是不是有限数字」，不是「真不真」。 */
   const smhRaw = Number(s.srcMaxHeight);
