@@ -659,15 +659,22 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
    下拉列表整块盖住（kniph 2026-12-09 报的「被列表挡住」）。原因是层叠上下文 ——
    这个按钮在 mdui-top-app-bar 里（z-index:10，自成一层），而 mdui 的菜单弹层挂在
    body 下、层级更高，顶栏里塞什么都会被压住；加 z-index 也没用，只能换个地方放。
-   position:fixed + z-index:60 保证它在任何弹层之上；底距让开底部导航条与 FAB。 */
+   position:fixed + z-index:60 保证它在任何弹层之上。桌面落在右下角，窄屏抬到导航条上方。 */
 #ui-lang-status {
   position: fixed; inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
-  inset-block-end: calc(var(--bottom-nav-space, 96px) + 8px); z-index: 60;
+  inset-block-end: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 60;
   display: flex; align-items: center; gap: 6px; width: max-content;
   max-width: min(340px, calc(100vw - 32px)); background: var(--m3-surface-container-high);
   color: var(--brand-ink); padding: 8px 10px 8px 14px; border: 1px solid var(--line);
   border-radius: 12px; box-shadow: var(--mdui-elevation-level2, 0 2px 8px rgba(0,0,0,.18));
 }
+/* ≤640px 底部导航条才真的出现（桌面宽度下 .bottom-nav-shell 是 display:none），
+   只有这时才需要把提示条抬到它上方。--bottom-nav-space 也只在那一档定义，
+   在桌面写它的回退值会让提示条凭空悬在半空（kniph 2026-12-09 报的「既不上也不下」）。 */
+@media (max-width: 640px) {
+  #ui-lang-status { inset-block-end: calc(var(--bottom-nav-space) + 8px); }
+}
+
 /* display:flex 会盖掉 UA 的 [hidden]{display:none} —— 不补这条，空消息框会一直挂着。 */
 #ui-lang-status[hidden] { display: none; }
 #ui-lang-status.is-err { border-color: color-mix(in srgb, #ef4444 55%, var(--line)); }
