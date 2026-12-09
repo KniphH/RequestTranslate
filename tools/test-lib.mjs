@@ -3142,9 +3142,12 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
     bg.includes('{ ...vars, [mkey]: model }') && !bg.includes('{ ...vars, model }'));
   check('每次开始试一个都把 model 名带给面板（statusText）',
     bg.includes('statusText') && bg.includes('type: \'start\''));
-  check('面板接住 statusText 并拼进状态行（走 i18n）',
-    /T\('panel_requesting_with'[^)]*\[msg\.statusText\]/.test(
-      readContentSrc()));
+  /* 底栏那条「请求中…」已经退役（kniph 2026-12-09：配置名旁边本来就写着同一件事）。
+     statusText 改由**槽位标题**接住 —— 断言跟着搬到 slotStatus，别让这个能力
+     随底栏一起被删掉。 */
+  check('面板接住 statusText 并拼进槽位状态（走 i18n）',
+    /T\("panel_status_translating"[^)]*\)\s*\+\s*\(s\.statusText/.test(
+      readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8')));
 
   /* ---- 设置页那个「测试」也得逐个试 model（kniph 2026-10-14 报的）----
      原来只发第一个：第一个恰好挂了就报一片红，用户得出「这条配置坏了」——
