@@ -4341,11 +4341,9 @@ try {
       await cpage.waitForTimeout(500);
 
       lastTextRequest = '';
-      await csw.evaluate(async () => {
-        const tabs = await chrome.tabs.query({});
-        const t = tabs.find((x) => x.url && x.url.includes('127.0.0.1'));
-        if (t) await chrome.tabs.sendMessage(t.id, { type: 'rt-ocr-clipboard' });
-      });
+      // A previous retry test replaced the clipboard with a disposable image.
+      if (!setClipboard('image', shotPng)) throw new Error('未能写入图片配置切换测试的剪切板样本');
+      await fireClipboardOcr();
       const sawImgCfgReq = await waitForTextReq('"mode":"imgcfg"');
       await cpage
         .waitForFunction(
@@ -4628,11 +4626,8 @@ try {
           return { cls: d.className, title: d.title, msg: root.querySelector('.rt-msg').textContent };
         });
 
-      await csw.evaluate(async () => {
-        const tabs = await chrome.tabs.query({});
-        const t = tabs.find((x) => x.url && x.url.includes('127.0.0.1'));
-        if (t) await chrome.tabs.sendMessage(t.id, { type: 'rt-ocr-clipboard' });
-      });
+      if (!setClipboard('image', shotPng)) throw new Error('未能写入 OCR 状态灯测试的剪切板样本');
+      await fireClipboardOcr();
 
       // 等它真的进入「正在翻译」再采样 —— 固定睡多久都是在赌
       await cpage
@@ -4645,6 +4640,7 @@ try {
       check('请求还在飞的时候灯是紫的（正在翻译）',
         /(^|\s)on(\s|$)/.test(dotBusy.cls), `${dotBusy.cls}｜${dotBusy.msg}｜${lastPath}`);
       check('紫灯悬停给的是「正在翻译…」', dotBusy.title === '正在翻译…', dotBusy.title);
+      check('状态灯回归实际发出了 OCR 请求', await waitUntil(() => lastPath.startsWith('/slow')), lastPath);
 
       await cpage
         .waitForFunction(() => {
