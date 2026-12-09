@@ -57,6 +57,7 @@
 
   function refreshLiveI18n() {
     refreshShellText();
+    refreshShotTip();
     renderConfigOptions();
     renderLangOptions();
     if (outBox.classList.contains('empty')) {

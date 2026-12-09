@@ -100,13 +100,19 @@ function showResult(panel) {
 }
 
 let retryAction = run;
+let refreshFailure = null;
 
-function showFailure(message, details = '', onRetry = run) {
-  $('#error-message').textContent = message;
+function showFailure(message, details, onRetry = run) {
   const diagnostic = $('#diagnostic');
-  diagnostic.hidden = !details || details === message;
+  refreshFailure = () => {
+    const title = message();
+    const text = details?.() || '';
+    $('#error-message').textContent = title;
+    $('#diagnostic-text').textContent = text;
+    diagnostic.hidden = !text || text === title;
+  };
+  refreshFailure();
   setCollapseOpen(diagnostic, false);
-  $('#diagnostic-text').textContent = details;
   retryAction = typeof onRetry === 'function' ? onRetry : null;
   $('#btn-retry').hidden = !retryAction;
   showResult('failure');
@@ -191,9 +197,11 @@ let statusTimer = 0;
 /** run 序号：连点两次时，旧那轮恢复后不许再写界面 */
 let runSeq = 0;
 
-function setStatus(text, isErr = false) {
+let statusKey = '';
+function setStatus(key, isErr = false) {
+  statusKey = key;
   clearTimeout(statusTimer);
-  statusEl.textContent = text || '';
+  statusEl.textContent = key ? uiText(key) : '';
   statusEl.classList.toggle('error-text', isErr);
 }
 
@@ -305,7 +313,7 @@ let preferenceWrites = Promise.resolve();
 function updatePreference(apply) {
   preferenceWrites = preferenceWrites.then(async () => {
     state = await updateState(apply);
-  }).catch(error => showFailure(uiText('popup_check_config'), String(error.message || error)));
+  }).catch(error => showFailure(() => uiText('popup_check_config'), () => String(error.message || error)));
 }
 
 sel.addEventListener('change', () => {
@@ -328,6 +336,8 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     goLabel.textContent = uiText(controller ? 'popup_translating' : 'popup_translate');
     if (state) renderSelectors();
     if (lastDiagRender && !$('#translation').hidden) showRequestDetails(lastDiagRender.result, lastDiagRender.vars);
+    if (!$('#failure').hidden) refreshFailure?.();
+    if (statusKey) statusEl.textContent = uiText(statusKey);
   }
   if (!changes.state || !state) return;
   await preferenceWrites;
@@ -349,11 +359,11 @@ copyBtn.addEventListener('click', async () => {
   if (!out.textContent) return;
   try {
     await navigator.clipboard.writeText(out.textContent);
-    setStatus(uiText('popup_copied'));
+    setStatus('popup_copied');
     showSnackbar(uiText('popup_copied'));
     statusTimer = setTimeout(() => setStatus(''), 1500);
   } catch {
-    setStatus(uiText('popup_copy_failed'), true);
+    setStatus('popup_copy_failed', true);
   }
 });
 
@@ -409,7 +419,7 @@ async function triggerPageShortcut(type, button) {
       window.close();
       return;
     }
-    const fallbackError = uiText(
+    const fallbackError = () => uiText(
       'popup_shortcut_no_response',
       undefined,
       '扩展后台未响应快捷操作请求，请重试或重新加载扩展。'
@@ -423,12 +433,21 @@ async function triggerPageShortcut(type, button) {
       diagParts.push(`res=${res === undefined ? 'undefined' : JSON.stringify(res)}`);
     }
     showFailure(
-      (res && res.error) || fallbackError,
-      diagParts.join(' · '),
+      () => {
+        const error = res?.error;
+        switch (res?.reason) {
+          case 'unsupported-page': return uiText('popup_page_unsupported', undefined, error);
+          case 'need-refresh': return uiText('popup_page_refresh', undefined, error);
+          case 'no-tab': return uiText('popup_tab_unavailable', undefined, error);
+          case 'capture-failed': return uiText('popup_page_capture_failed', undefined, error);
+          default: return error || fallbackError();
+        }
+      },
+      () => diagParts.join(' · '),
       () => triggerPageShortcut(type, button)
     );
   } catch (error) {
-    const fallbackError = uiText(
+    const fallbackError = () => uiText(
       'popup_shortcut_no_response',
       undefined,
       '扩展后台未响应快捷操作请求，请重试或重新加载扩展。'
@@ -436,7 +455,7 @@ async function triggerPageShortcut(type, button) {
     const detail = String((error && error.message) || error || '').trim();
     showFailure(
       fallbackError,
-      detail || `type=${type} · tabId=${tab && typeof tab.id === 'number' ? tab.id : 'none'}`,
+      () => detail || `type=${type} · tabId=${tab && typeof tab.id === 'number' ? tab.id : 'none'}`,
       () => triggerPageShortcut(type, button)
     );
   } finally {
@@ -461,7 +480,7 @@ async function run() {
   }
   const cfg = state && getConfig(state, sel.value);
   if (!cfg) {
-    showFailure(uiText('popup_no_config'));
+    showFailure(() => uiText('popup_no_config'));
     return;
   }
 
@@ -497,14 +516,14 @@ async function run() {
     if (myRun !== runSeq) return;
     cancelStreamRender();
     if (!result.text || result.status >= 400) {
-      const diagnostic = result.errorCode ? uiText(result.errorCode, result.errorParams, result.error)
+      const diagnostic = () => result.errorCode ? uiText(result.errorCode, result.errorParams, result.error)
         : result.error || [result.status && 'HTTP ' + result.status, result.statusText].filter(Boolean).join(' · ');
-      const details = maskRequest({ body: diagnostic || '' }, diagnosticVars).body.slice(0, 1200);
-      const reason = result.status === 401 || result.status === 403
+      const details = () => maskRequest({ body: diagnostic() || '' }, diagnosticVars).body.slice(0, 1200);
+      const reason = () => result.status === 401 || result.status === 403
         ? uiText('popup_auth_failed')
         : result.status >= 400 ? 'HTTP ' + result.status + (result.statusText ? ' · ' + result.statusText : '')
           : uiText('popup_check_config');
-      showFailure(maskRequest({ body: reason }, diagnosticVars).body, details);
+      showFailure(() => maskRequest({ body: reason() }, diagnosticVars).body, details);
       return;
     }
 
@@ -515,7 +534,7 @@ async function run() {
   } catch (error) {
     if (myRun !== runSeq) return;
     cancelStreamRender();
-    showFailure(uiText('popup_check_config'), maskRequest({ body: String(error.message || error) }, diagnosticVars).body);
+    showFailure(() => uiText('popup_check_config'), () => maskRequest({ body: String(error.message || error) }, diagnosticVars).body);
   } finally {
     if (myRun === runSeq) {
       controller = null;
@@ -525,4 +544,4 @@ async function run() {
   }
 }
 
-init().catch((error) => showFailure(uiText('popup_init_failed'), String(error.message || error)));
+init().catch((error) => showFailure(() => uiText('popup_init_failed'), () => String(error.message || error)));

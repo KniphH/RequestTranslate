@@ -919,7 +919,7 @@ mdui-card.detail-card {
   border-color: color-mix(in srgb, var(--m3-error) 45%, var(--line));
 }
 .settings-detail .card-inline {
-  min-height: calc(var(--setting-control-height) + 28px);
+  min-height: calc(var(--setting-control-height) + 32px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto);
   align-items: center;
@@ -943,8 +943,21 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   min-height: var(--setting-control-height); height: var(--setting-control-height); padding: 0 8px 0 12px;
 }
 .settings-detail .card-inline .card-control > mdui-select::part(text-field__input) { padding-block: 8px; }
-.settings-detail .card-control > mdui-text-field[type=number],
-.param-inline .card-control > mdui-text-field[type=number] { width: var(--setting-number-width); }
+.settings-detail .numeric-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 16px;
+}
+.numeric-row > .card-label { flex: 1 1 min(128px, 100%); }
+.numeric-row > .card-control {
+  flex: 0 1 var(--setting-number-width);
+  width: var(--setting-number-width);
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.numeric-row mdui-text-field[type=number] { width: 100%; min-width: 0; }
 .settings-detail mdui-text-field[type=number]::part(container) {
   height: var(--setting-control-height); min-height: var(--setting-control-height); padding: 0 12px;
 }
@@ -987,30 +1000,21 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 .setting-chevron { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
 .setting-chevron .icon { width: 18px; height: 18px; }
 
+.settings-detail .setting-group-card { container: settings-card / inline-size; }
 .settings-detail .setting-group-card > .card-control { gap: 12px; }
 .param-divider { margin: 2px 0; }
 .param-grid-2 {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 14px 16px;
-  min-width: 0;
 }
-.param-field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 6px;
-  min-width: 0;
+@container settings-card (min-width: 456px) {
+  .param-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .param-grid-2 > .numeric-row { column-gap: 12px; }
+  .param-grid-2 > .numeric-row > .card-label { flex-basis: 92px; }
 }
-.param-inline {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px 16px;
-  min-height: 40px;
-}
-.param-inline > .card-control { display: grid; justify-items: end; min-width: 0; }
+.param-field { min-width: 0; }
 .param-field > .card-label {
   font-size: 13px;
   font-weight: 500;
@@ -1068,10 +1072,8 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
     padding-inline: 8px;
   }
 }
-@container content-pane (max-width: 460px) {
-  .param-grid-2 { grid-template-columns: minmax(0, 1fr); }
-}
 @container content-pane (max-width: 420px) {
+  .numeric-row { --setting-number-width: 104px; }
   .settings-detail mdui-segmented-button-group[full-width] {
     display: flex;
     flex-direction: column;
@@ -1278,7 +1280,7 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   .detail-card > .var-form { margin-top: 14px; }
   .detail-card .file-picker { background: var(--surface); }
   .detail-card .result:not(:has(.badge.ok)):not(:has(.badge.err)) { background: var(--panel); }
-  .settings-detail { --setting-select-width: 148px; --setting-number-width: 104px; }
+  .settings-detail { --setting-select-width: 148px; }
   .settings-detail .setting { padding: 12px 14px; }
   .settings-detail .card-inline { min-height: calc(var(--setting-control-height) + 24px); }
   .image-config-picker:not([hidden]) { display: grid !important; margin-bottom: 12px; }

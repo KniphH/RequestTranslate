@@ -443,6 +443,7 @@
     "opt_exported_shared_cleared": "Shareable copy exported ($1$ secret value(s) removed)",
     "opt_exported_shared_clean": "Shareable copy exported (no secret values found)",
     "opt_import_failed": "Import failed: ",
+    "opt_export_failed": "Export failed: ",
     "opt_import_no_config": "Import failed: the file has no configs",
     "opt_import_done_n": "Import complete ($1$ config(s))",
     "opt_save_failed": "Save failed: ",

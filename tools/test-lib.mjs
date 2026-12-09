@@ -2023,7 +2023,8 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   check('「测试图片配置」传的是**条目**（runImageTranslate 要 imageRequest / path）',
     opt.includes('await runImageTranslate({ config: item || target,'));
   check('测到的是后备那条时把它名字也报出来（不然不知道是谁成的）',
-    opt.includes('const label = item && !item.main ? `${target.name} · ${item.name}` : target.name;'));
+    /target\.fallbacks\?\.findIndex\(fallback => fallback\.id === item\?\.id\)/.test(opt) &&
+    /localizedTextHtml\('opt_ui_fallback_index', '后备 \$1\$', \[fallbackIndex \+ 1\]\)/.test(opt));
 
   /* runImageTranslate 认的是**条目**的 path。原来读 `c.responsePath` —— 配置上压根
      没这个字段（提取路径在顶层叫 path），所以那条一直是 undefined（等于没指定路径）。 */
@@ -2073,9 +2074,10 @@ section('15f. 设置页的「图片配置」那条线也认后备');
 
   /* 测试结果的徽章：原来的「按顺序试 2 条」会被读成「2 条都会发」，而实际拿到译文就停。 */
   check('徽章说「链上共 N 条请求」，不再写「按顺序试 N 条」',
-    /T\('opt_chain'/.test(opt) && /String\(chain\.length\)/.test(opt) && !/按顺序试 \$\{/.test(opt));
+    /localizedTextHtml\('opt_chain', [^,]+, \[chain\.length\]\)/.test(opt) && !/按顺序试 \$\{/.test(opt));
   check('成功徽章报清「第几条成的 / 后面几条没跑」（走 i18n）',
-    /T\('opt_attempt_n'/.test(opt) && /T\('opt_left_queued'/.test(opt));
+    /localizedTextHtml\('opt_attempt_n', [^,]+, \[i \+ 1\]\)/.test(opt) &&
+    /localizedTextHtml\(rotating \? 'opt_left_rotating' : 'opt_left_queued', '', \[left\]\)/.test(opt));
 
   /* ---- 两段模板共用一套骨架（kniph 2026-10-14：「完全是两套布局结构，明明可以复用一套代码」）----
      原来是：一条 `.field` + `<label>` + 裸 textarea，另一条 `<details>` + `<summary>` + `.fold-body`，
@@ -2924,7 +2926,8 @@ section('23. 框选截图：覆盖层不铺位图，滚动条只在裁的那一�
     !src.includes('paintShot') && !src.includes('shotSrcW') && !src.includes('painted') &&
     !src.includes('hostEl.classList.add(\'loading\')'));
   check('覆盖层只剩挖洞那层 .sel（+ 提示条），没有 .img',
-    src.includes('const SHOT_TIP =') && src.includes('<div class="sel"></div>') &&
+    src.includes('<div class="tip"></div>') && src.includes('refreshShotTip(root);') &&
+    src.includes('<div class="sel"></div>') &&
     !src.includes('class="img"'));
   check('挖洞 = 超大 box-shadow（这是「页面压暗、框里透亮」的唯一手法）',
     src.includes('box-shadow: 0 0 0 100000px rgba(0, 0, 0, .45)'));
@@ -3152,10 +3155,11 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
   check('测试里覆盖的也是**命中的键名**（和后台同一处规矩）',
     optSrc.includes('{ ...vars, [mkey]: model }'));
   check('不轮换时徽章文案走 i18n（第 i 条拿到译文，后面 N 条没跑）',
-    /T\('opt_left_queued'/.test(optSrc) && /T\('opt_attempt_n'/.test(optSrc));
+    /localizedTextHtml\(rotating \? 'opt_left_rotating' : 'opt_left_queued', '', \[left\]\)/.test(optSrc) &&
+    /localizedTextHtml\('opt_attempt_n', [^,]+, \[i \+ 1\]\)/.test(optSrc));
   check('轮换时明说「最多发几次」+「第几个 model 成的」',
-    /T\('opt_tryall'/.test(optSrc) && /String\(total\)/.test(optSrc) &&
-    /T\('opt_attempt_n_m'/.test(optSrc));
+    /localizedTextHtml\('opt_tryall', [^,]+, \[total\]\)/.test(optSrc) &&
+    /localizedTextHtml\('opt_attempt_n_m', [^,]+, \[i \+ 1, j \+ 1\]\)/.test(optSrc));
   check('轮换时每块自带 model 徽章（好几块长得一样，得分得清哪块是哪个）',
     optSrc.includes('function testItemHtml(item, r, opts = {})') &&
       optSrc.includes('if (opts.model) badges.unshift'));
@@ -4611,8 +4615,9 @@ await (async () => {
     !shell.includes("title='x' onmouseover=") && shell.includes('&#39;'));
   check('操作按钮：属性和文本两处都转义',
     !acts.includes("title='x' onmouseover=") && !acts.includes("<span>x' onmouseover="));
-  check('截图提示与设置页历史按钮也经过转义/白名单清洗',
-    contentSrc.includes('window.RTPanelCore.esc(SHOT_TIP)') &&
+  check('截图提示作为纯文本写入，设置页历史按钮属性经过转义',
+    contentSrc.includes("tip.textContent = T('panel_shot_tip'") &&
+      !contentSrc.includes('tip.innerHTML =') &&
       optSrc2.includes("escapeHtml(T('opt_copy_this_translation'") &&
       optSrc2.includes('aria-label="${copyLabel}"') &&
       optSrc2.includes('escapeHtml(redoHint(h))'));

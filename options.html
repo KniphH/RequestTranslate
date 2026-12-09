@@ -83,7 +83,7 @@
             <h2 data-i18n="opt_translate_test_heading">翻译测试</h2>
             <div class="test-row">
               <mdui-text-field id="test-text" variant="outlined" label="测试原文" data-i18n-label="opt_ui_test_text" placeholder="默认为 Hello, world!" data-i18n-ph="opt_test_text_ph" autocomplete="off"></mdui-text-field>
-              <mdui-button id="btn-test" variant="filled"><span slot="icon" data-ui-icon="send"></span><span data-i18n="opt_set_013">发送</span></mdui-button>
+              <mdui-button id="btn-test" variant="filled"><span slot="icon" data-ui-icon="send"></span><span id="btn-test-label" data-i18n="opt_set_013">发送</span></mdui-button>
             </div>
 
             <mdui-collapse class="preview-collapse" accordion>
@@ -156,7 +156,7 @@
                 <mdui-button-icon variant="standard" data-file-clear data-ui-icon="close" data-ui-label="opt_ui_clear_file" hidden></mdui-button-icon>
                 <span class="file-full-name" id="ocr-full-file-name" hidden></span>
               </div>
-              <mdui-button id="btn-ocr-test" variant="filled"><span slot="icon" data-ui-icon="play"></span><span data-i18n="opt_set_012">测试</span></mdui-button>
+              <mdui-button id="btn-ocr-test" variant="filled"><span slot="icon" data-ui-icon="play"></span><span id="btn-ocr-test-label" data-i18n="opt_set_012">测试</span></mdui-button>
             </div>
             <p class="hint" id="ocr-test-hint" data-i18n-html="opt_hint_ocr_test">未选文件时读取剪贴板中的第一张图片。</p>
             <p class="hint" id="image-test-unavailable" data-i18n="opt_image_test_unavailable" hidden>填写图片请求模板后可测试。</p>
@@ -286,7 +286,7 @@
               <div class="card-control"><span class="setting-chevron" data-ui-icon="right" aria-hidden="true"></span></div>
             </mdui-card>
 
-            <mdui-card variant="filled" class="setting card-inline">
+            <mdui-card variant="filled" class="setting card-inline numeric-row">
               <div class="card-label" data-setting-help="opt_max_chars_help"><label for="s-max" data-i18n="opt_set_055">单次最多发送字数</label></div>
               <div class="card-control"><mdui-text-field id="s-max" type="number" variant="outlined" end-aligned min="100" max="200000" step="100"></mdui-text-field></div>
             </mdui-card>
@@ -309,19 +309,19 @@
             <mdui-card variant="filled" class="setting card-wide setting-group-card">
               <div class="card-label"><span data-i18n="opt_trigger_params_group">按钮参数</span></div>
               <div class="card-control">
-                <div class="param-inline param-field">
+                <div class="param-field numeric-row">
                   <div class="card-label"><label for="s-trigsize" data-i18n="opt_set_073">按钮大小</label></div>
                   <div class="card-control"><mdui-text-field id="s-trigsize" type="number" variant="outlined" end-aligned suffix="px" min="20" max="96" step="1"></mdui-text-field></div>
                 </div>
                 <mdui-divider class="param-divider"></mdui-divider>
                 <div class="param-grid param-grid-2">
-                  <div class="param-field">
+                  <div class="param-field numeric-row">
                     <div class="card-label" data-setting-help="opt_hint_trigidle"><label for="s-trigidle" data-i18n="opt_set_074">按钮自动消失</label></div>
-                    <mdui-text-field id="s-trigidle" type="number" variant="outlined" end-aligned suffix="s" min="0" max="60" step="1"></mdui-text-field>
+                    <div class="card-control"><mdui-text-field id="s-trigidle" type="number" variant="outlined" end-aligned suffix="s" min="0" max="60" step="1"></mdui-text-field></div>
                   </div>
-                  <div class="param-field">
+                  <div class="param-field numeric-row">
                     <div class="card-label" data-setting-help="opt_hint_trigleave"><label for="s-trigleave" data-i18n="opt_set_075">鼠标移开后消失</label></div>
-                    <mdui-text-field id="s-trigleave" type="number" variant="outlined" end-aligned suffix="s" min="0" max="10" step="0.1"></mdui-text-field>
+                    <div class="card-control"><mdui-text-field id="s-trigleave" type="number" variant="outlined" end-aligned suffix="s" min="0" max="10" step="0.1"></mdui-text-field></div>
                   </div>
                 </div>
               </div>
@@ -379,27 +379,27 @@
               <div class="card-label"><span data-i18n="opt_panel_size_group">面板尺寸</span></div>
               <div class="card-control">
                 <div class="param-grid param-grid-2">
-                  <div class="param-field">
+                  <div class="param-field numeric-row">
                     <div class="card-label"><label for="s-width" data-i18n="opt_set_086">面板宽度</label></div>
-                    <mdui-text-field id="s-width" type="number" variant="outlined" end-aligned suffix="px" min="280" max="1600" step="10"></mdui-text-field>
+                    <div class="card-control"><mdui-text-field id="s-width" type="number" variant="outlined" end-aligned suffix="px" min="280" max="1600" step="10"></mdui-text-field></div>
                   </div>
-                  <div class="param-field">
+                  <div class="param-field numeric-row">
                     <div class="card-label" data-setting-help="opt_height_detail"><label for="s-height" data-i18n="opt_set_087">面板高度</label></div>
-                    <mdui-text-field id="s-height" type="number" variant="outlined" end-aligned suffix="px" min="0" max="2000" step="20"></mdui-text-field>
+                    <div class="card-control"><mdui-text-field id="s-height" type="number" variant="outlined" end-aligned suffix="px" min="0" max="2000" step="20"></mdui-text-field></div>
                   </div>
-                  <div class="param-field">
+                  <div class="param-field numeric-row">
                     <div class="card-label" data-setting-help="opt_hint_src_maxh"><label for="s-src-maxh" data-i18n="opt_set_src_maxh">原文区最大高度</label></div>
-                    <mdui-text-field id="s-src-maxh" type="number" variant="outlined" end-aligned suffix="vh" min="0" max="100" step="1"></mdui-text-field>
+                    <div class="card-control"><mdui-text-field id="s-src-maxh" type="number" variant="outlined" end-aligned suffix="vh" min="0" max="100" step="1"></mdui-text-field></div>
                   </div>
-                  <div class="param-field">
+                  <div class="param-field numeric-row">
                     <div class="card-label" data-setting-help="opt_hint_maxh"><label for="s-maxh" data-i18n="opt_set_088">结果区最大高度</label></div>
-                    <mdui-text-field id="s-maxh" type="number" variant="outlined" end-aligned suffix="vh" min="0" max="100" step="1"></mdui-text-field>
+                    <div class="card-control"><mdui-text-field id="s-maxh" type="number" variant="outlined" end-aligned suffix="vh" min="0" max="100" step="1"></mdui-text-field></div>
                   </div>
                 </div>
               </div>
             </mdui-card>
 
-            <mdui-card variant="filled" class="setting card-inline">
+            <mdui-card variant="filled" class="setting card-inline numeric-row">
               <div class="card-label"><label for="s-font" data-i18n="opt_set_089">面板字号</label></div>
               <div class="card-control"><mdui-text-field id="s-font" type="number" variant="outlined" end-aligned suffix="px" min="11" max="48" step="1"></mdui-text-field></div>
             </mdui-card>
@@ -461,7 +461,7 @@
           <mdui-top-app-bar class="settings-title" data-mobile-app-bar variant="small"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_113">翻译记录</h1></mdui-top-app-bar-title></mdui-top-app-bar>
           <div class="set-group-body">
 
-            <mdui-card variant="filled" class="setting card-inline">
+            <mdui-card variant="filled" class="setting card-inline numeric-row">
               <div class="card-label" data-setting-help="opt_set_067"><label for="s-historymax" data-i18n="opt_set_066">翻译记录条数</label></div>
               <div class="card-control"><mdui-text-field id="s-historymax" type="number" variant="outlined" end-aligned min="0" max="200" step="1"></mdui-text-field></div>
             </mdui-card>
@@ -471,7 +471,7 @@
               <div class="card-control">
                 <div class="history-toolbar">
                   <mdui-text-field id="history-search" type="search" variant="outlined" clearable placeholder="搜索原文、译文或配置名…" data-i18n-ph="opt_ph_212" autocomplete="off"><span slot="icon" data-ui-icon="search"></span><span slot="clear-icon" data-ui-icon="close"></span></mdui-text-field>
-                  <mdui-tooltip content="清空翻译记录">
+                  <mdui-tooltip>
                     <mdui-button-icon id="btn-clear-history" class="history-clear-btn" data-ui-icon="trash" data-ui-label="opt_set_115" aria-label="清空翻译记录" disabled></mdui-button-icon>
                   </mdui-tooltip>
                 </div>

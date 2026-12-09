@@ -679,6 +679,10 @@
     "message": "导入失败：",
     "description": "设置页"
   },
+  "opt_export_failed": {
+    "message": "导出失败：",
+    "description": "设置页"
+  },
   "opt_import_no_config": {
     "message": "导入失败：文件里没有配置",
     "description": "设置页"
