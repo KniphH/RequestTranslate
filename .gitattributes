@@ -1,0 +1,4 @@
+# Generated assets are checked byte-for-byte against their local sources.
+lib/ui-icons.generated.js text eol=lf
+lib/vendor/mdui.global.js text eol=lf
+lib/vendor/mdui.css text eol=lf

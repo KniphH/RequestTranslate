@@ -10,11 +10,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { contentParts, locateContentLine } from './content-src.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const DEFAULT_TARGETS = [
-  'content.js',
+  /* content.js 不在这里：它和拆出来的 lib/content-*.js 是 manifest 里同一条注入，
+     共享全局词法作用域，必须**拼起来**当一个单元查（见文件末尾的分组检查）。 */
   'background.js',
   'offscreen.js',
   'popup.js',
@@ -29,6 +31,13 @@ const DEFAULT_TARGETS = [
   'lib/clipboard.js',
   'lib/ocr.js',
   'lib/requests.js',
+  'lib/request-fields.js',
+  'lib/localize.js',
+  'lib/redact.js',
+  'lib/m3-palettes.js',
+  'lib/m3-theme.js',
+  'lib/ui-icons.js',
+  'lib/options-navigation.js',
   /* 2026-11-09 补：这几个一直没被静态检查覆盖。panel-core 是普通脚本（挂 window.RTPanelCore，
      样式表也搬进去了），panel-styles 已退役成空壳但仍留在此处做「不该再有 export」的对照，
      crypto / clipboard-read 是 lib 里唯二没被扫过的，frame-bridge 是独立 IIFE（实测不误报）。 */
@@ -247,15 +256,11 @@ function isMethodShorthand(src, match) {
 let problems = 0;
 let checked = 0;
 
-for (const rel of TARGETS) {
-  const full = path.isAbsolute(rel) ? rel : path.join(ROOT, rel);
-  const label = path.isAbsolute(rel) ? path.relative(ROOT, rel) || rel : rel;
-  if (!fs.existsSync(full)) {
-    console.log(`  SKIP ${label}（不存在）`);
-    continue;
-  }
-
-  const raw = fs.readFileSync(full, 'utf8');
+/**
+ * 一个检查单元：单文件，或 content_scripts[0] 那几份拼起来的一组。
+ * locate 给出来时，报错行号换算回「文件:行」（拼接后的行号对不上任何一份源码）。
+ */
+function scanUnit(label, raw, locate) {
   const src = stripComments(raw);
   /* 声明从原文收集：剥离器遇到新写法的正则时曾把后半文件误吞，导致整片函数被误报。
      调用仍只在剥离后的正文里找，注释里的例子不会被当成调用。 */
@@ -275,20 +280,45 @@ for (const rel of TARGETS) {
   checked += 1;
   if (missing.size === 0) {
     console.log(`  ok   ${label}`);
-  } else {
-    problems += missing.size;
-    console.log(`  FAIL ${label}`);
-    for (const [name, line] of missing) {
-      console.log(`         第 ${line} 行：${name}() 没有定义`);
-    }
+    return;
   }
+  problems += missing.size;
+  console.log(`  FAIL ${label}`);
+  for (const [name, line] of missing) {
+    const at = locate ? locate(line) : null;
+    console.log(at
+      ? `         ${at.file} 第 ${at.line} 行：${name}() 没有定义`
+      : `         第 ${line} 行：${name}() 没有定义`);
+  }
+}
+
+/* content_scripts[0] 那几份是**一组**：同一数组里的经典脚本在同一个 isolated world 里
+   依次执行，顶层声明共享，跨文件调用是合法的 —— 逐文件独立检查会把它们误报成「没有定义」。
+   只在默认全量检查时做（指定了文件就不掺进来）。 */
+if (!cliArgs.length) {
+  const parts = contentParts();
+  if (parts.length) {
+    const raw = parts.map((rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')).join('\n');
+    scanUnit(`content_scripts[0]（${parts.join(' + ')}）`, raw, locateContentLine);
+  }
+}
+
+for (const rel of TARGETS) {
+  const full = path.isAbsolute(rel) ? rel : path.join(ROOT, rel);
+  const label = path.isAbsolute(rel) ? path.relative(ROOT, rel) || rel : rel;
+  if (!fs.existsSync(full)) {
+    console.log(`  SKIP ${label}（不存在）`);
+    continue;
+  }
+
+  scanUnit(label, fs.readFileSync(full, 'utf8'), null);
 }
 
 console.log('');
 if (problems === 0) {
-  console.log(`检查了 ${checked} 个文件，没有发现未定义的函数调用。`);
+  console.log(`检查了 ${checked} 个单元（文件 / content_scripts 分组），没有发现未定义的函数调用。`);
   process.exit(0);
 } else {
-  console.log(`检查了 ${checked} 个文件，发现 ${problems} 处可疑调用。`);
+  console.log(`检查了 ${checked} 个单元（文件 / content_scripts 分组），发现 ${problems} 处可疑调用。`);
   process.exit(1);
 }

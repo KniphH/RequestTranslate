@@ -15,8 +15,9 @@ import {
   dropIndex,
   canTranslateImage,
   mergeConfigs,
-  PANEL_OWNED_SETTING_KEYS,
-  adoptPanelOwned,
+  resetState,
+  clearHistory,
+  updateHistoryEntry,
   getConfig,
   DEFAULT_SETTINGS,
   normalizeSlots,
@@ -25,7 +26,7 @@ import {
 /* 两个样式表都由 lib/panel-core.js 提供（普通脚本、挂在 window.RTPanelCore 上，
    options.html 里它在 options.js 之前加载）。以前是 import 两个 module，现在一处。
    原因见 lib/panel-core.js 头注：content script 不能 import，样式表必须能两边共用。 */
-const { BRAND_MARK_SVG, TRIGGER_CSS, PANEL_CSS } = window.RTPanelCore;
+const { BRAND_MARK_SVG, TRIGGER_CSS, PANEL_CSS, formatBytes } = window.RTPanelCore;
 
 /* 文案查表。lib/i18n.js 是普通脚本、在 options.html 里排在 options.js 之前；
    万一没加载，回落成中文原文 —— 设置页不能因为少一个文件就显示成 key。 */
@@ -64,8 +65,9 @@ function inline(html) {
 }
 /* 「主请求 + 后备」那套链函数住在 lib/requests.js —— 配置和 OCR 供应商共用
    （store.js 和 ocr.js 都 import 它，谁也不用反过来依赖谁）。 */
-import { uid, allRequests, requestChain, requestTemplateFor } from './lib/requests.js';
+import { uid, allRequests, requestChain, requestTemplateFor, planRequestAttempts } from './lib/requests.js';
 import { runRequest, previewRequest } from './lib/engine.js';
+import { localizeResult } from './lib/localize.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
 import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
@@ -93,12 +95,12 @@ import {
 let state = null;
 let editingId = '';
 let editingOcrId = '';
-let activeConfigChanged = false;
 let saveTimer = null;
 /** 保存序号：async persist 会交错，落盘前比对，过期放弃 */
 let saveSeq = 0;
-/** 这次会话里**用户在设置页改过**的那几个「面板也会写」的键（见 adoptPanelOwned） */
-const panelTouched = new Set();
+let pendingSaves = 0;
+let externalStatePending = false;
+let externalStateReading = false;
 /** OCR 测试要用的那张本地图片（没选就用剪切板里的） */
 let ocrTestFile = null;
 /** 最后一处获得焦点的模板输入框（文字 / 图片两个框共用一排标签） */
@@ -181,19 +183,6 @@ function warnText(w) {
     return text + (w.shape || '');
   }
   return String(w == null ? '' : w);
-}
-
-/** result 里的 error / warnings 按当前语言渲染一次（background 走同一套逻辑）。 */
-function localizeResult(r) {
-  if (!r) return r;
-  if (Array.isArray(r.problems) && r.problems.length) {
-    r.error = r.problems.map((p) => T(p.code, p.text, p.params || [])).join('；');
-  } else if (r.errorCode) {
-    r.error = T(r.errorCode, r.error, r.errorParams || []);
-  }
-  r.warnings = (r.warnings || []).map((w) =>
-    (w && typeof w === 'object' && w.code) ? T(w.code, w.text, w.params || []) : w);
-  return r;
 }
 
 function escapeHtml(s) {  return String(s ?? '')
@@ -416,6 +405,11 @@ async function init() {
   bindSettings();
   bindImportExport();
   bindUiLang();
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.state) return;
+    externalStatePending = true;
+    syncExternalState();
+  });
 
   renderConfigList();
   renderEditor();
@@ -539,18 +533,6 @@ function bindFilePicker(input) {
 
 /* ---- 配置列表 ---- */
 
-
-/**
- * 预览的缩放比与假想视口高度。
- *
- * 真面板宽度可以到 1600px，塞不进设置页 —— 整体乘一个统一的比例缩下来，
- * **所有量共用同一个比例**，这样预览里「宽 460 : 字号 20」的比值和真面板一致。
- * 以前三个量各乘各的（0.45 / 0.75 / …），所以看着对不上（kniph 2026-10-17）。
- */
-const PV_SCALE = 0.42;
-/** 换算 vh 用的假想视口高度（真面板按浏览器窗口算，预览没窗口可用） */
-const PV_VIEWPORT_H = 800;
-
 /** 「面板显示条数」的取值范围（1~4）。**只在这里写一次** ——
  *  原来这个夹取散在 6 处（store 归一化 / 设置页读 / 写 / 两处业务判断 / 预览），
  *  改上限时漏一处就会打架（kniph 2026-10-17 通读时指出）。 */
@@ -560,8 +542,6 @@ const clampSlots = (v) => Math.min(SLOT_MAX, Math.max(SLOT_MIN, Math.round(Numbe
 
 /** 改这些设置会直接影响面板外观 → 触发预览重画 */
 const PREVIEW_KEYS = new Set(['fontSize', 'panelWidth', 'panelHeight', 'srcMaxHeight', 'panelMaxHeight', 'panelCss']);
-
-
 
 /**
  * 「配置变了」之后的统一收尾：重画左栏 + 重画编辑器 + 落盘。
@@ -1184,7 +1164,6 @@ function selectConfig(id) {
   flushEditor();
   editingId = id;
   state.activeConfigId = id;
-  activeConfigChanged = true;
   refreshConfigViews();
   openOptionsDetail(els.editor.closest('.tabpanel'));
 }
@@ -1615,7 +1594,6 @@ function bindConfigList() {
     state.configs.push(cfg);
     editingId = cfg.id;
     state.activeConfigId = cfg.id;
-    activeConfigChanged = true;
     refreshConfigViews();
     openOptionsDetail(els.editor.closest('.tabpanel'));
     els.name.focus();
@@ -1733,7 +1711,6 @@ $('#btn-duplicate').addEventListener('click', () => {
     state.configs.splice(idx + 1, 0, copy);
     editingId = copy.id;
     state.activeConfigId = copy.id;
-  activeConfigChanged = true;
     refreshConfigViews();
   });
 
@@ -1751,7 +1728,6 @@ $('#btn-duplicate').addEventListener('click', () => {
     state.configs.splice(idx, 1);
     editingId = state.configs[Math.max(0, idx - 1)].id;
     state.activeConfigId = editingId;
-    activeConfigChanged = true;
     /* 删掉的这条如果还在对比名单里，**两份都要摘** ——
        不然面板会拿到一个不存在的 id（图片那一屏尤其：槽还在、配置没了）。 */
     state.settings.slotConfigs = sortByConfigOrder(slotConfigIds().filter((x) => x !== cfg.id));
@@ -1969,12 +1945,7 @@ async function runTest() {
 
   /* 先把整条链要发什么排出来：每条请求自己的模板 / 管模型的变量 / 候选列表。
      **在循环外一次算好**，这样徽章里的「一共几次」和实际发出去的次数是同一份数。 */
-  const plan = chain.map((item) => {
-    const requestText = requestTemplateFor(item, {});
-    const mkey = modelVarFor(requestText, vars);
-    const models = modelCandidates(requestText, vars);
-    return { item, requestText, mkey, attempts: models.length ? models : [null] };
-  });
+  const plan = chain.map((item) => ({ item, ...planRequestAttempts(item, vars, {}) }));
   const total = plan.reduce((n, p) => n + p.attempts.length, 0);
   const rotating = total > plan.length;
 
@@ -2009,7 +1980,7 @@ async function runTest() {
       } catch (err) {
         result = { ok: false, status: 0, ms: 0, text: '', error: String(err && err.message), warnings: [], raw: '' };
       }
-      result = localizeResult(result);
+      result = await localizeResult(result, T);
       sent += 1;
       els.testResult.insertAdjacentHTML(
         'beforeend',
@@ -2149,13 +2120,6 @@ function testItemHtml(item, r, opts = {}) {
 
 /* ---- 变量 ---- */
 
-/**
- * 把一个值输入框按内容撑高（先归零再按 scrollHeight 长；到上限由 CSS 出滚动条）。
- *
- * **面板藏着的时候不能量**：`display:none` 的元素 `scrollHeight` 是 0，硬写就把高度写成
- * 0px，切到「变量」标签后扁成一条缝（kniph 报过）。所以不可见时直接跳过 ——
- * 等真正显示了再量（切标签时 `growVarValues` 会补一次）。
- */
 let editingVarIdx = -1;
 let revealVariable = false;
 let selectedVariable;
@@ -2488,7 +2452,6 @@ function renderImageConfigList() {
 
 function selectImageConfig(id) {
   state.ocr.imageConfigId = id;
-  panelTouched.add('imageConfigId');
   renderImageConfigList();
   renderOcrPreview();
   els.ocrTestResult.hidden = true;
@@ -2816,22 +2779,6 @@ function bindOcr() {
 /* 和配置栏那个「测试」同构：发一次真请求，把结果摊开看。
    区别只在输入 —— 那边是一段文本，这边是一张图片：默认拿**剪切板里的第一张图**
    （就是你平时右键要翻的那张），也可以先挑一张本地图片再点。 */
-
-/**
- * 字节数 → 人能读的大小。
- *
- * ⚠️ **这个函数有两份**：这份是设置页的，`content.js` 里那份是面板的
- * （content script 不能 import，只能手抄 —— 和 TRIGGER_CSS / PANEL_CSS 同一个处境）。
- * 两份**必须逐字一致**：它们显示的是同一个量（截图 / 响应的大小），
- * 各写各的就会出现「设置页说 49 KB、面板说 48.8 KB」（kniph 2026-10-18 通读发现，
- * 原来两份的小数位规则就不一样）。test-lib 有一条断言逐值比对两边的输出。
- */
-function formatBytes(n) {
-  const b = Math.max(0, Number(n) || 0);
-  if (b < 1024) return b + ' B';
-  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
-  return (b / 1024 / 1024).toFixed(1) + ' MB';
-}
 
 function truncateText(s, n) {
   const t = String(s ?? '');
@@ -3751,19 +3698,20 @@ async function onHistoryAction(e) {
     setIconBtnTip(btn, T('opt_translating', '翻译中…'));
     try {
       const vars = buildVars(state, String(h.src || ''), {});
-      const r = localizeResult(await runRequest({
+      const r = await localizeResult(await runRequest({
         requestText: requestTemplateFor(cfg, {}),
         adapter: cfg.adapter,
         vars,
         path: cfg.path,
         responseMode: cfg.responseMode,
-      }));
+      }), T);
       if (r && r.text) {
-        /* 把新结果写回这条记录，并记下这次用的是哪条配置 */
-        h.dst = String(r.text).slice(0, 5000);
-        h.configName = cfg.name;
-        h.ts = Date.now();
-        await saveState(state);
+        /* 只改匹配到的那条记录；翻译记录可能同时被后台追加，不能整份数组覆盖。 */
+        await updateHistoryEntry(
+          h.id ? { id: h.id } : { ts: h.ts, src: h.src, configName: h.configName },
+          { dst: String(r.text).slice(0, 5000), configName: cfg.name, ts: Date.now() },
+          state
+        );
         renderHistory();
         return;
       }
@@ -3865,11 +3813,20 @@ function ensurePreviewRoot(preview) {
   return root;
 }
 
+/* 一张卡画哪个图标：Logo 没有 svg 字段，它的图标就是品牌标；自定义画的是
+   用户自己那段（没填就空着，别拿示例图标顶着 —— 那会让人以为自定义长这样）。
+   ⚠️ 用户那段只能进「自定义」这一张卡：它写进 state 后对所有卡片都可见，谁先读到谁就画错。 */
+function previewIcon(style, customSvg) {
+  if (style.id === 'custom') return customSvg;
+  return style.svg || BRAND_MARK_SVG;
+}
+
 function renderPreview() {
   if (!state) return;
   const light = document.documentElement.dataset.theme === 'light';
   const size = clampTriggerSize(state.settings.triggerSize);
-  const custom = parseTriggerSvg(state.settings.triggerSvg).svg;
+  // 非法的那段会被 parseTriggerSvg 拦成空串，于是自定义卡片空着、页面按钮回落到预设
+  const customSvg = parseTriggerSvg(state.settings.triggerSvg).svg;
   for (const preview of document.querySelectorAll('.trig-preview')) {
     const s = getTriggerStyle(preview.dataset.previewStyle);
     const root = ensurePreviewRoot(preview);
@@ -3878,15 +3835,13 @@ function renderPreview() {
     el.style.setProperty('--rt-tr-size', size + 'px');
     el.style.setProperty('--rt-tr-radius', s.round ? (size * 0.29).toFixed(2) + 'px' : '50%');
     el.style.setProperty('--rt-tr-font', (size * 0.47).toFixed(2) + 'px');
-    const fallback = s.id === 'custom' ? TRIGGER_SVG_SAMPLE : BRAND_MARK_SVG;
-    root.querySelector('.rt-ico').innerHTML = custom || s.svg || fallback;
+    root.querySelector('.rt-ico').innerHTML = previewIcon(s, customSvg);
   }
 }
 
 
 const colorSeeds = {purple:'#6750A4',blue:'#415F91',green:'#386A5D',warm:'#984715',rose:'#984061',gray:'#676767'};
 const colorNames = {purple:['opt_palette_purple','紫色'],blue:['opt_palette_blue','蓝色'],green:['opt_palette_green','绿色'],warm:['opt_palette_warm','暖色'],rose:['opt_palette_rose','玫红色'],gray:['opt_palette_gray','中性灰']};
-let colorTouched = false;
 function updatePaletteLabels() {
   document.querySelectorAll('#palette-menu button').forEach(button => {
     const spec = colorNames[button.dataset.color];
@@ -3913,7 +3868,6 @@ function bindPalette() {
     button.setAttribute('aria-label', button.title);
     button.addEventListener('click', () => {
       state.settings.themeColor = name;
-      colorTouched = true;
       applyTheme();
       dropdown.open = false;
       persist(false);
@@ -3937,15 +3891,6 @@ function bindPalette() {
   dropdown.addEventListener('closed', (e) => {
     if (e.target !== dropdown) return;
     if (tip) tip.disabled = false;
-  });
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !changes.state || !state || colorTouched) return;
-    const settings = changes.state.newValue?.settings;
-    if (!settings) return;
-    state.settings.themeColor = settings.themeColor || 'purple';
-    state.settings.theme = settings.theme || 'auto';
-    setSingleValue($('#s-theme'), state.settings.theme);
-    applyTheme();
   });
   updatePalette();
 }
@@ -4041,8 +3986,6 @@ function bindSettings() {
     el.addEventListener(isChangeDriven ? 'change' : 'input', () => {
       if (isSingleChoice && !keepSingleValue(el, String(row.load(state.settings[row.key])))) return;
       state.settings[row.key] = row.save(el);
-      // 用户亲自动的，保存时以页面为准（别被存档里面板写的那份盖掉）
-      if (PANEL_OWNED_SETTING_KEYS.includes(row.key)) panelTouched.add(row.key);
       scheduleSave();
       if (row.after) row.after();
       /* 影响面板外观的那几项，改一下就把预览重画一遍 ——
@@ -4103,10 +4046,13 @@ function bindSettings() {
   $('#btn-clear-history').addEventListener('click', async () => {
     if (!await confirmAction(T('opt_clear_history_action', '清空翻译记录'),
       T('opt_confirm_clear_history', '清空全部翻译记录？不可恢复。'))) return;
-    state.history = [];
-    await persist();
-    renderHistory();
-    setSaveStatus(T('opt_history_cleared', '已清空翻译记录'));
+    try {
+      await clearHistory(state);
+      renderHistory();
+      setSaveStatus(T('opt_history_cleared', '已清空翻译记录'));
+    } catch (err) {
+      setSaveStatus(T('opt_save_failed', '保存失败：') + String(err.message || err).slice(0, 60), true);
+    }
   });
 
   $('#btn-reset').addEventListener('click', async () => {
@@ -4115,10 +4061,7 @@ function bindSettings() {
     clearTimeout(saveTimer);
     saveTimer = null;
     ++saveSeq;
-    panelTouched.clear();
-    activeConfigChanged = false;
-    await chrome.storage.local.remove('state');
-    state = await loadState();
+    state = await resetState();
     editingId = state.activeConfigId;
     editingOcrId = state.ocr.activeId;
     /* 编辑态的下标是指向旧列表的 —— 恢复默认后还带着的话，会把新列表同下标那条
@@ -4726,13 +4669,9 @@ function bindImportExport() {
         normalizeSlots(state.settings, state.configs);
       }
       editingId = state.activeConfigId = state.configs[0].id;
-      activeConfigChanged = true;
       editingOcrId = state.ocr.activeId;
       refreshReadyTabs();
-      for (const k of PANEL_OWNED_SETTING_KEYS) panelTouched.add(k);
-      panelTouched.add('imageConfigId');
       await persist();
-      panelTouched.clear();
       setSaveStatus(T('opt_import_done_n', '导入完成（$1$ 条配置）', [String(state.configs.length)]));
     } catch (err) {
       await showActionDialog(T('opt_set_110', '导入'), T('opt_import_failed', '导入失败：') + (err && err.message));
@@ -4741,6 +4680,61 @@ function bindImportExport() {
 }
 
 /* ---- 保存 ---- */
+
+function renderStateChanges(before) {
+  const changed = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+  const configsChanged = changed(before.configs, state.configs);
+  const ocrChanged = changed(before.ocr, state.ocr);
+  const varsChanged = changed(before.vars, state.vars);
+  const settingsChanged = changed(before.settings, state.settings);
+  if (configsChanged) {
+    if (!currentConfig()) editingId = state.activeConfigId;
+    const previous = before.configs.find(config => config.id === editingId);
+    if (changed(previous, currentConfig())) renderEditor();
+  }
+  if (configsChanged || before.settings.panelSlots !== state.settings.panelSlots ||
+      changed(before.settings.slotConfigs, state.settings.slotConfigs)) renderConfigList();
+  if (readyTabs.has('ocr') && (configsChanged || ocrChanged)) {
+    if (!currentOcrProvider()) editingOcrId = state.ocr.activeId;
+    renderOcrList();
+    renderOcrEditor();
+  }
+  if (varsChanged && readyTabs.has('vars')) renderVars();
+  if (settingsChanged && readyTabs.has('settings')) {
+    fillTargetLangOptions();
+    renderSettings();
+  } else if (settingsChanged) {
+    applyTheme();
+  } else if (readyTabs.has('settings') && changed(before.history, state.history)) {
+    renderHistory();
+  }
+  if (varsChanged || settingsChanged) {
+    updatePreview();
+    if (readyTabs.has('ocr')) renderOcrPreview();
+  }
+}
+
+async function syncExternalState() {
+  if (!externalStatePending || externalStateReading || saveTimer || pendingSaves) return;
+  externalStatePending = false;
+  externalStateReading = true;
+  const generation = saveSeq;
+  try {
+    const saved = await loadState();
+    if (generation !== saveSeq || saveTimer || pendingSaves) {
+      externalStatePending = true;
+      return;
+    }
+    const before = state;
+    state = saved;
+    renderStateChanges(before);
+  } catch {
+    // A subsequent storage change can retry synchronizing the options page.
+  } finally {
+    externalStateReading = false;
+    if (externalStatePending) syncExternalState();
+  }
+}
 
 function scheduleSave() {
   clearTimeout(saveTimer);
@@ -4765,34 +4759,22 @@ async function persist(showStatus = true) {
   // 存之前把两个编辑器都收一遍：谁在打字谁就得落盘
   collectEditor();
   collectOcrEditor();
-  /* 面板也会写几个键（`showOriginal` / `targetLang` / `ocr.imageConfigId`），
-     而这里是**整份 state 覆盖写**。页面没动过的那几个键先以存档为准。 */
-  try {
-    const saved = (await chrome.storage.local.get('state')).state;
-    /* **比对必须在 await 之后**：上面全同步，在这儿之前比恒真。
-       过期说明已有更新的保存发起 —— 直接放弃，别拿旧 state 覆盖新写入。 */
-    if (mySave !== saveSeq) return;
-    adoptPanelOwned(state, saved, panelTouched);
-    if (!colorTouched && saved?.settings) state.settings.themeColor = saved.settings.themeColor || 'purple';
-    if (!activeConfigChanged && saved?.activeConfigId && state.configs.some(config => config.id === saved.activeConfigId)) {
-      state.activeConfigId = saved.activeConfigId;
-    }
-  } catch {
-    /* 读不到就按本地的写，和以前一样 */
-  }
-  /* **写盘也要兜住**：存储配额满 / 隐私模式禁写时 saveState 会抛，
-     而 persist 的调用方有二三十处，很多没有 try/catch ——
-     一个未捕获的 rejection 会把整条交互链断在那儿（第八版 §2 指出）。 */
+  /* saveState 只提交相对加载快照的补丁，后台串行应用到最新存档；
+     面板、popup 同时写入的字段不会因为这里没改过而被旧快照顶回去。 */
+  const before = structuredClone(state);
+  pendingSaves += 1;
   try {
     await saveState(state);
+    if (mySave === saveSeq) {
+      renderStateChanges(before);
+      if (showStatus) flashSaved();
+    }
   } catch (err) {
-    setSaveStatus(T('opt_save_failed', '保存失败：') + String((err && err.message) || err).slice(0, 60), true);
-    return;
+    if (mySave === saveSeq) setSaveStatus(T('opt_save_failed', '保存失败：') + String((err && err.message) || err).slice(0, 60), true);
+  } finally {
+    pendingSaves -= 1;
+    syncExternalState();
   }
-  if (mySave === saveSeq) colorTouched = false;
-  if (mySave !== saveSeq) return;   // 落盘后才变旧：不闪「已保存」，免得误导
-  activeConfigChanged = false;
-  if (showStatus) flashSaved();
 }
 function syncImageConfigUi(hasConfigs) {
   const direct = state.ocr.disabled;
@@ -4870,7 +4852,6 @@ function renderTargetLang() {
 
 function setTargetLang(value) {
   state.settings.targetLang = value;
-  panelTouched.add('targetLang'); // 面板顶栏那个下拉也写它，页面动过就以页面为准
   scheduleSave();
   updatePreview();
   renderPanelPreview();

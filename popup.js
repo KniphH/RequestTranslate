@@ -2,7 +2,7 @@
  * popup：配置快切 + 手动翻译
  */
 
-import { loadState, saveState, buildVars, getConfig } from './lib/store.js';
+import { loadState, updateState, buildVars, getConfig } from './lib/store.js';
 import { orderedLangCodes, langDisplayName } from './lib/template.js';
 import { maskRequest, runRequest } from './lib/engine.js';
 import { requestFields } from './lib/request-fields.js';
@@ -27,13 +27,7 @@ const $ = (s) => document.querySelector(s);
 const sel = $('#sel');
 const langSel = $('#lang');
 
-/**
- * popup 没有 T()（那套只在 content/options 里有），但**不能只查 chrome.i18n**：
- * chrome.i18n 读的是 _locales/，而语言包是运行时从 GitHub 下载的（rt_i18n）——
- * 只查 chrome.i18n 的话，用户装了英文包 popup 仍然全中文（第十一版 §1 指出）。
- *
- * 顺序和 lib/i18n.js 的 t() 一致：**下载包 → chrome.i18n → key**。
- */
+/** popup 没有 content/options 那套 T()，这里保持「下载包 → chrome.i18n → fallback」。 */
 let packStrings = null;
 
 async function loadPopupPack() {
@@ -65,11 +59,7 @@ function uiText(key, params, fallback = key) {
   }
   return out;
 }
-/** 语言代码在当前语言下该显示成什么（用户改过的名字优先） */
-/**
- * 把带 data-i18n / -title / -ph 的静态节点填上文案。
- * 和 lib/i18n.js 的 applyI18n 同一套语义（那个是给普通脚本用的，popup 是 ESM，不能直接 import）。
- */
+
 function applyPopupI18n(root) {
   const scope = root || document;
   for (const el of scope.querySelectorAll('[data-i18n]')) {
@@ -94,6 +84,7 @@ function langNameOf(code) {
   const names = (state && state.settings && state.settings.targetNames) || {};
   return names[code] || langDisplayName(code, uiText);
 }
+
 const txt = $('#txt');
 const out = $('#out');
 const outText = $('#out-text');
@@ -193,7 +184,6 @@ function setBusy(busy) {
   goLabel.textContent = uiText(busy ? 'popup_translating' : 'popup_translate');
 }
 
-
 let state = null;
 let controller = null;
 let lastDiagRender = null;
@@ -217,9 +207,7 @@ function setOut(text) {
 }
 
 /* ---- 流式渲染节流（同 content.js） ---- */
-
 const RENDER_INTERVAL = 50;
-
 let pendingOut = null;
 let outTimer = 0;
 let outLastFlush = 0;
@@ -235,10 +223,8 @@ function cancelStreamRender() {
 function applyOut() {
   outTimer = 0;
   outLastFlush = performance.now();
-
   const text = pendingOut === null ? '' : pendingOut;
   pendingOut = null;
-
   if (text) {
     showResult('translation');
     copyBtn.disabled = false;
@@ -256,7 +242,6 @@ function queueOut(text) {
   else outTimer = setTimeout(applyOut, RENDER_INTERVAL - gap);
 }
 
-/** popup 也跟随设置里的主题 */
 function applyTheme() {
   const t = (state && state.settings && state.settings.theme) || 'auto';
   let dark = true;
@@ -266,7 +251,7 @@ function applyTheme() {
     dark = q ? !q.matches : true;
   }
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  window.RTM3Theme.apply(document.documentElement, state?.settings?.themeColor, dark ? 'dark' : 'light');
+  window.RTM3Theme?.apply?.(document.documentElement, state?.settings?.themeColor, dark ? 'dark' : 'light');
 }
 
 async function init() {
@@ -278,7 +263,6 @@ async function init() {
   applyTheme();
   renderSelectors();
 
-  // 带上页面里选中的文字
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab && tab.id != null) {
@@ -292,9 +276,7 @@ async function init() {
         txt.value = selected.slice(0, limit);
       }
     }
-  } catch {
-    /* Certain pages do not allow the selection script. */
-  }
+  } catch { /* 某些页面取不到选区，忽略 */ }
 
   updateClearButton();
   if (txt.value.trim()) txt.focus();
@@ -307,12 +289,7 @@ function renderSelectors() {
     state.activeConfigId
   );
 
-  /* 目标语言：和设置页 / 面板顶栏同一个值（settings.targetLang，存的是代码）。
-     显示名优先取用户在「语言代码表」里改过的那个。 */
   if (langSel) {
-    /* **顺序要和设置页 / 面板同源**：都走 orderedLangCodes（langOrder 打头
-       → 未提到的按内置序 → 去重）。以前这里用 TARGET_PRESETS.slice()，
-       用户在语言表里排的顺序在 popup 里完全看不到（第八版 §1 指出）。 */
     const codes = orderedLangCodes(state.settings && state.settings.langOrder);
     const curLang = String(state.settings.targetLang || '');
     if (curLang && !codes.includes(curLang)) codes.unshift(curLang);
@@ -327,10 +304,7 @@ function renderSelectors() {
 let preferenceWrites = Promise.resolve();
 function updatePreference(apply) {
   preferenceWrites = preferenceWrites.then(async () => {
-    const latest = await loadState();
-    apply(latest);
-    await saveState(latest);
-    state = latest;
+    state = await updateState(apply);
   }).catch(error => showFailure(uiText('popup_check_config'), String(error.message || error)));
 }
 
@@ -364,7 +338,6 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
 
 goBtn.addEventListener('click', run);
-
 txt.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
@@ -505,9 +478,9 @@ async function run() {
   lastDiagRender = null;
   $('#request-details').replaceChildren();
   showResult('loading');
-  const vars = buildVars({...state, settings: {...state.settings, targetLang: langSel.value}}, text, { url: 'popup', title: document.title });
+  const vars = buildVars({ ...state, settings: { ...state.settings, targetLang: langSel.value } }, text, { url: 'popup', title: document.title });
   const key = requestFields(cfg.request)?.fields.find(field => field.secret)?.value;
-  const diagnosticVars = key ? {...vars, requestApiKey: key} : vars;
+  const diagnosticVars = key ? { ...vars, requestApiKey: key } : vars;
 
   try {
     const result = await runRequest({
@@ -526,12 +499,12 @@ async function run() {
     if (!result.text || result.status >= 400) {
       const diagnostic = result.errorCode ? uiText(result.errorCode, result.errorParams, result.error)
         : result.error || [result.status && 'HTTP ' + result.status, result.statusText].filter(Boolean).join(' · ');
-      const details = maskRequest({body: diagnostic || ''}, diagnosticVars).body.slice(0, 1200);
+      const details = maskRequest({ body: diagnostic || '' }, diagnosticVars).body.slice(0, 1200);
       const reason = result.status === 401 || result.status === 403
         ? uiText('popup_auth_failed')
         : result.status >= 400 ? 'HTTP ' + result.status + (result.statusText ? ' · ' + result.statusText : '')
           : uiText('popup_check_config');
-      showFailure(maskRequest({body: reason}, diagnosticVars).body, details);
+      showFailure(maskRequest({ body: reason }, diagnosticVars).body, details);
       return;
     }
 
@@ -542,7 +515,7 @@ async function run() {
   } catch (error) {
     if (myRun !== runSeq) return;
     cancelStreamRender();
-    showFailure(uiText('popup_check_config'), maskRequest({body: String(error.message || error)}, diagnosticVars).body);
+    showFailure(uiText('popup_check_config'), maskRequest({ body: String(error.message || error) }, diagnosticVars).body);
   } finally {
     if (myRun === runSeq) {
       controller = null;

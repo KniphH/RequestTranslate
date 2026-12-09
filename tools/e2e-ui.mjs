@@ -1102,8 +1102,8 @@ try {
   );
   check(
     '字号 11 时操作栏保持单行',
-    Math.abs(mSmall.toolbar.h - m2b.toolbar.h) < 2,
-    `11→${fmt(mSmall.foot.h)}px，16→${fmt(m2b.foot.h)}px`
+    Math.abs(mSmall.actions.h - m2b.actions.h) < 2,
+    `11→${fmt(mSmall.actions.h)}px，16→${fmt(m2b.actions.h)}px`
   );
   check(
     '字号 32 时顶栏控件高度稳定',
@@ -1112,14 +1112,14 @@ try {
   );
   check(
     '字号 32 时操作栏保持单行',
-    Math.abs(mBig.toolbar.h - m2b.toolbar.h) < 2,
-    `32→${fmt(mBig.foot.h)}px`
+    Math.abs(mBig.actions.h - m2b.actions.h) < 2,
+    `32→${fmt(mBig.actions.h)}px`
   );
 
   console.log(
-    `     顶栏 / 底栏：字号 14 → ${fmt(mSmall.head.h)} / ${fmt(mSmall.foot.h)}px｜字号 20 → ${fmt(
+    `     顶栏 / 操作栏：字号 11 → ${fmt(mSmall.head.h)} / ${fmt(mSmall.actions.h)}px｜字号 16 → ${fmt(
       m2b.head.h
-    )} / ${fmt(m2b.foot.h)}px｜字号 32 → ${fmt(mBig.head.h)} / ${fmt(mBig.foot.h)}px`
+    )} / ${fmt(m2b.actions.h)}px｜字号 32 → ${fmt(mBig.head.h)} / ${fmt(mBig.actions.h)}px`
   );
 
   await setFontSize(20);
@@ -1391,7 +1391,8 @@ try {
   const ocrInfoText = await confirmDesc.textContent();
   check('图片直传 Info 弹窗包含“配置页编辑图片请求模板”说明',
     ocrInfoText.includes('配置') && ocrInfoText.includes('图片请求模板'), ocrInfoText);
-  await opt.locator('#confirm-ok').click();
+  await opt.locator('#confirm-cancel').click();
+  await opt.locator('#confirm-action').waitFor({state: 'hidden'});
   await opt.evaluate(state => chrome.storage.local.set({state}), hintFixture);
   await opt.reload();
   await opt.locator('#cfg-list .cfg-item').first().waitFor();
@@ -1585,23 +1586,33 @@ try {
     await opt.waitForTimeout(1300);
   };
 
+  const originalGlobe = await opt.locator('[data-preview-style=globe] .rt-ico svg').evaluate(el => el.outerHTML);
   await setTriggerSvg(CUSTOM_SVG);
 
   const afterSvg = await opt.evaluate(async () => {
-    const root = document.querySelector('[data-preview-style=globe]').shadowRoot;
-    const p = root.querySelector('.rt-trigger .rt-ico svg path');
+    const icon = (id) =>
+      document.querySelector(`[data-preview-style=${id}]`).shadowRoot.querySelector('.rt-trigger .rt-ico');
     const msg = document.getElementById('s-trigsvg-msg');
     const { state } = await chrome.storage.local.get('state');
     return {
       saved: state.settings.triggerSvg,
-      pathD: p ? p.getAttribute('d') : '',
+      custom: !!icon('custom').querySelector('svg path'),
+      customPathD: icon('custom').querySelector('svg path').getAttribute('d'),
+      badgePathD: icon('badge').querySelector('svg path').getAttribute('d'),
+      globeSvg: icon('globe').querySelector('svg')?.outerHTML,
+      globeHasCustomPath: !!icon('globe').querySelector('svg path[d="M4 12h16"]'),
       msgHidden: msg.hidden,
       msgCls: msg.className,
       msgText: msg.textContent.trim()
     };
   });
   check('自定义 SVG 写进了存储', afterSvg.saved === CUSTOM_SVG, JSON.stringify(afterSvg.saved));
-  check('预览里换成了自己填的图标', afterSvg.pathD === 'M4 12h16', afterSvg.pathD);
+  check('「自定义」那张卡画的是自己填的图标', afterSvg.custom && afterSvg.customPathD === 'M4 12h16', afterSvg.customPathD);
+  check(
+    '填了自定义图标也不许盖掉别的预设',
+    afterSvg.badgePathD !== 'M4 12h16' && afterSvg.globeSvg === originalGlobe && !afterSvg.globeHasCustomPath,
+    `badge=${afterSvg.badgePathD}｜globeUnchanged=${afterSvg.globeSvg === originalGlobe}｜globeCustom=${afterSvg.globeHasCustomPath}`
+  );
   check(
     '合法时给个「用上了」的绿色确认',
     afterSvg.msgHidden === false && /ok/.test(afterSvg.msgCls) && afterSvg.msgText.includes('用上了'),
@@ -1611,20 +1622,16 @@ try {
   // 换一段会被拦下来的（带 onload）：不能生效，而且要说明为什么
   await setTriggerSvg('<svg onload="alert(1)"></svg>');
   const badSvg = await opt.evaluate(() => {
-    const root = document.querySelector('[data-preview-style=globe]').shadowRoot;
+    const root = document.querySelector('[data-preview-style=custom]').shadowRoot;
     const msg = document.getElementById('s-trigsvg-msg');
-    const path = root.querySelector('.rt-trigger .rt-ico svg path');
     return {
       hidden: msg.hidden,
       text: msg.textContent.trim(),
-      hasCircle: !!root.querySelector('.rt-trigger .rt-ico svg circle'),
-      pathD: path ? path.getAttribute('d') || '' : ''
+      empty: !root.querySelector('.rt-trigger .rt-ico svg')
     };
   });
   check('不合法时会给出提示', !badSvg.hidden && badSvg.text.includes('没用上'), badSvg.text);
-  check('不合法时回落到预设（恢复内置地球图标，不再保留自定义 SVG）',
-    badSvg.hasCircle === true || (badSvg.pathD.startsWith('M8.125') && badSvg.pathD !== 'M4 12h16'),
-    JSON.stringify(badSvg));
+  check('不合法时「自定义」卡片空着（不拿示例图标冒名顶替）', badSvg.empty === true);
 
   await setTriggerSvg(CUSTOM_SVG);
 
@@ -1644,7 +1651,7 @@ try {
   );
 
   /* 「自定义」预设：不给底座，整块就是自己那段 SVG。
-     两个分支都要走 —— 填了图标 / 没填图标（没填时用示例图标顶着，不能是个空按钮）。 */
+     两个分支都要走 —— 填了图标 / 没填图标（没填时这张卡空着；顶着示例图标的是页面按钮）。 */
   await opt.locator('#trig-styles mdui-segmented-button[value=custom]').click();
   await opt.waitForTimeout(1300);
 
@@ -1676,30 +1683,28 @@ try {
 
   await setTriggerSvg('');
   const customEmpty = await opt.evaluate(() => {
+    const badgeRoot = document.querySelector('[data-preview-style=badge]').shadowRoot;
     const root = document.querySelector('[data-preview-style=custom]').shadowRoot;
     const el = root && root.querySelector('.rt-trigger');
-    const p = root.querySelector('.rt-trigger .rt-ico svg path');
     const msg = document.getElementById('s-trigsvg-msg');
     return {
       cls: el ? el.className : '',
-      pathD: p ? p.getAttribute('d') : '',
+      svg: !!root.querySelector('.rt-trigger .rt-ico svg'),
+      badgePathD: badgeRoot.querySelector('.rt-trigger .rt-ico svg path').getAttribute('d'),
       noteHidden: msg.hidden,
       noteCls: msg.className,
       note: msg.textContent.trim()
     };
   });
-  check(
-    '清空图标后按钮不会变空 —— 用示例图标顶着',
-    customEmpty.pathD === 'M3.5 7.5h11M3.5 12h7.5M3.5 16.5h9',
-    customEmpty.pathD
-  );
+  check('清空图标后「自定义」卡片空着（页面上顶着示例图标的是那个按钮，不是这张卡）', customEmpty.svg === false);
+  check('同一时刻 Logo 那张卡照旧是品牌标', customEmpty.badgePathD.startsWith('M4.4 6.5h7'), customEmpty.badgePathD);
   check(
     '而且会直说「还没填图标」（不做静默回退）',
     customEmpty.noteHidden === false && /warn/.test(customEmpty.noteCls) &&
       customEmpty.note.includes('示例图标'),
     `${customEmpty.noteCls}｜${customEmpty.note}`
   );
-  check('样式没变，只是图标换成了占位的', /s-custom/.test(customEmpty.cls), customEmpty.cls);
+  check('样式没变，只是卡片里没图标了', /s-custom/.test(customEmpty.cls), customEmpty.cls);
 
   await setTriggerSvg(CUSTOM_SVG);
   await page.keyboard.press('Escape');
@@ -6876,7 +6881,7 @@ try {
     const url = route.request().url();
     languagePackRequests.push(url);
     const file = localeFiles.find(name => url.endsWith('/' + name));
-    if (!url.startsWith('https://raw.githubusercontent.com/ayyyyano/RequestTranslate/main/')) {
+    if (!url.startsWith('https://raw.githubusercontent.com/KniphH/RequestTranslate/main/')) {
       return route.fulfill({status: 404});
     }
     return route.fulfill({path: path.join(ROOT, 'i18n', file), contentType: 'application/json'});

@@ -13,8 +13,8 @@
 ```
 manifest.json          MV3 清单
 THIRD_PARTY_LICENSES.md 第三方依赖开源许可声明（MDUI / Iconify）
-background.js          请求转发、流式推送、右键菜单、快捷键、读剪切板 + 调 OCR
-content.js             划词小圆点 + Shadow DOM 原生结果面板（不含 MDUI 运行时）
+background.js          请求转发、流式推送、右键菜单、读剪切板 + 调 OCR
+content.js             content 侧启动入口（读设置 → applyState → 挂载）；其余逻辑在 lib/content-*.js
 frame-bridge.js        iframe 内选区上报桥接脚本
 offscreen.html/js      临时的 offscreen 文档：只为读剪切板（读完即关）
 popup.html/js          工具栏弹窗（MDUI 2 + Iconify）：快切配置 + 快捷操作 + 手动翻译
@@ -27,24 +27,37 @@ lib/
   extract.js           响应路径提取与自动探测
   engine.js            发请求 + 读响应（SSE / NDJSON / JSON / 纯文本），读响应只有 readResponseBody 一处
   adapters.js          内置适配器（Bing 两步流程），返回结构和 engine 一致
-  trigger-styles.js    翻译按钮样式表与预设（content.js 镜像并由测试比对）
+  trigger-styles.js    翻译按钮预设与 SVG 守卫（面板侧保留同形镜像，测试会比对）
   clipboard.js         剪切板图片：认 MIME（含按魔数猜）、转 data URL
   clipboard-read.js    剪切板图片读取共用逻辑（offscreen / Firefox 后台复用）
   ocr.js               OCR 供应商状态、内置三条、请求体、取文字、报错文案
-  redact.js            日志与诊断信息脱敏规则
+  requests.js          主请求 + 后备链、请求模板选择、候选 model 规划
+  request-fields.js    内置请求模板的严格字段识别与安全定点编辑
+  localize.js          引擎结果 error / warnings 的本地化（后台与设置页共用）
+  redact.js            展示用打码的唯一实现：请求 / 预览 / 报错文案 / 诊断信息共用
+  clipboard-read.js    从剪切板读一张图（offscreen 文档与火狐事件页共用同一套）
+  i18n.js              界面文案查表入口（挂 window.RTI18n）：先查本地 / 下载的语言包，查不到回落 chrome.i18n
+  i18n-msg.js          给 ES module 用的单条文案查表（background 这类 module 上下文用）
+  panel-core.js        面板 CSS / 骨架 / 插槽渲染 / formatBytes（普通脚本挂 window）
+  panel-styles.js      已退役的空壳（样式表搬进 panel-core.js 后只剩说明），留在静态检查里当对照
+  m3-palettes.js/json   六套 Material 3 角色色板（由 tools/generate-m3-palettes.mjs 生成）
+  m3-theme.js           M3 角色色应用到扩展页面与面板 Shadow host
+  ui.css                扩展页面共享控件与 M3 语义变量
+  popup-ui.css          popup 专用布局
+  ui-icons.js           共享 SVG 图标
+  options-navigation.js 设置页响应式导航、分类与搜索
   store.js             配置存储、内置示例、导入导出、版本迁移
-  i18n.js / i18n-msg.js 运行时多语言包读取、缓存、富化与后台消息本地化
-  m3-palettes.js/.json 6 套 M3 动态色板构建产物（由 npm run colors 生成）
-  m3-theme.js          Options / Popup / 悬浮窗共用 M3 主题切换与状态同步
   mdui-helpers.js      MDUI 2 选择器/菜单自适应/提示框/折叠组件辅助封装
-  options-navigation.js 设置页桌面 Tabs 与移动端抽屉导航逻辑
-  panel-core.js        悬浮窗 M3 色板、Iconify 静态图标读取与共享工具
-  ui.css               Options MDUI 主题映射、响应式卡片布局与选择器视觉规则
-  popup-ui.css         Popup MDUI 双 Card、Top App Bar 与自适应选择器规则
-  ui-icons.js          Options / Popup / Panel 静态 SVG 图标渲染入口
   ui-icons.generated.js 由 @iconify-json/* 构建期生成的 39 个离线 SVG 图标清单
-  ua-rules.json        Chromium Declarative Net Request 静态请求头改写规则
   vendor/              MDUI 2.1.5 本地 JS/CSS（mdui.global.js / mdui.css）
+  crypto.js            导出文件的口令加密（Web Crypto，口令派生密钥、不落盘）
+  ua-rules.json        声明式 User-Agent 改写规则（declarativeNetRequest 的 ruleset）
+  content-state.js     content 侧：模块级状态、T() 查表、SVG 守卫与按钮预设
+  content-dom.js       content 侧：宿主节点 + Shadow DOM、外观、缩放补偿、定位、面板开关
+  content-panel.js     content 侧：busy / 失败骨架、原文开关、诊断、端口通信、流式节流
+  content-slots.js     content 侧：结果渲染与归档、OCR 消息、对比槽位、翻译入口
+  content-shot.js      content 侧：框选截图、划词监听、iframe 选区桥接的接收端
+  content-actions.js   content 侧：面板交互、译文尾部操作条、右键菜单指令
 tools/
   sync-mdui.mjs        同步 node_modules/mdui 到 lib/vendor 并校验完整性
   generate-icons.mjs   Iconify 本地数据集静态 SVG 图标构建与校验脚本
@@ -59,12 +72,45 @@ tools/
   check-dom.mjs        静态检查：JS 里引用的 id / class 是否真实存在
   test-lib.mjs         解析/转义/提取/适配器/OCR/主题/图标的单元测试
   test-engine.mjs      起本地假 API 跑端到端（含 Bing 两步流程的假接口）
-  e2e-ui.mjs           在真实 Edge 中加载扩展跑 UI 回归
+  test-strip.mjs       注释剥离器的自测（剥完再验语法 / 行号守恒）
+  test-pack-fixture.mjs 拿 tools/fixtures 里那个真旧包喂 verify-pack.py，断言它必须报错（证明检查没失效）
+  test-summary.mjs     读各层自己写的 .test-counts.json，打一行带时间戳的汇总（数字由此绑定到某次运行）
+  content-src.mjs      content.js 与 lib/content-*.js 的统一读取口（静态检查和源码断言必须把它们当一份看）
+  mutation-test.py     变异测试：故意改坏源码看测试抓不抓得住（跑完 git checkout -- 还原，要先清干净工作区）
+  generate-m3-palettes.mjs 由生成器输入产出 lib/m3-palettes.js/json（npm run colors）
+  e2e-ui.mjs           真的开一个 Edge 加载扩展跑 UI 回归
+  e2e-m3.mjs           可选：M3 主题与色板回归（npm run test:m3）
+  e2e-panel-redesign.mjs 可选：网页面板重设计回归（npm run test:panel）
+  e2e-scrollbar-theme.mjs 可选：滚动条与主题回归（npm run test:scrollbar）
+  e2e-security-redaction.mjs 可选：诊断遮蔽 UI 回归（npm run test:security-ui）
   e2e-popup-toolbar.mjs / e2e-hotfix.mjs / e2e-panel-upgrade.mjs / e2e-mdui-components.mjs
                        Toolbar Popup、热修、悬浮窗升级、MDUI 控件专项浏览器 E2E
   e2e-stage02-firefox.mjs Firefox XPI 扩展包验证脚本
   perf-probe.mjs       量主线程任务时间 + 采样进程 CPU，四档负载做布局归因
 ```
+
+`tools/` 里还有两类**不进 `npm test` 的脚本**，各自有 npm 脚本，按需手跑：
+
+- **可选回归**（`test:m3` / `test:panel` / `test:scrollbar` / `test:security-ui`）：都是 headless Edge 加载
+  本目录，但各自要专属夹具（命中不了定制 `::picker(select)` 就 SKIP、要造 400 带密钥的假接口…），
+  混进默认链路只会把「跳过」算成「通过」，反而模糊了信号。
+- **一次性 / 实验脚本**（`e2e-stage02*.mjs`、`e2e-approved-design.mjs`、`e2e-*-toolbar.mjs`、
+  `e2e-firefox.py`、`esbuild-minify.mjs`、`pack-source.py` 等）：依赖 `.design-flow` / XPI / **有头**浏览器
+  （`e2e-popup-toolbar.mjs` 是 `headless: false`），或是当时对比方案留下的。
+
+跑之前先看文件头。**默认链路不碰它们。**
+
+---
+
+## Material 3 主题与共享 UI
+
+`lib/m3-palettes.js` 是预生成数据，`lib/m3-theme.js` 把角色色写到宿主元素的 `--m3-*` 变量上。网页面板写在 Shadow host，设置页和 popup 写在 `document.documentElement`；`lib/ui.css` 再把它们映射为 `--surface` / `--brand` / `--text` 等共享语义变量。
+
+改配色只改 `tools/generate-m3-palettes.mjs` 顶那张 `seeds`（每个色系一个种子色，走 `SchemeTonalSpot`）再跑 `npm run colors`，**不要手改 `m3-palettes.js/json`** —— 两个文件都是它写的。生成器自己要用 esbuild 把 `@material/material-color-utilities` 打成临时 cjs 再跑，所以那两个是**开发依赖**；运行时仍然零依赖。
+
+两个设置项：`settings.themeColor`（六选一：`purple` / `blue` / `green` / `warm` / `rose` / `gray`，默认 `purple`）和 `settings.theme`（`auto` / `light` / `dark`，默认 `auto`）—— **白名单校验只在 `lib/store.js` 的 `normalizeThemeAndCss()` 一处**，色板里没有的名字一律回落 `purple`（`RTM3Theme.apply()` 里还有一层 `Object.hasOwn` 兜底，但那只是防手抖，别当校验用）。
+
+**扩展页面开局先隐身再上色**：`lib/m3-theme.js` 在 `-extension:` 协议下一页进来就把 `documentElement.style.visibility` 设成 `hidden`，等 `chrome.storage.local.get('state')` 回来上好色再恢复 —— 否则会看见一帧默认色的闪烁。读存档失败就按 `auto` + `purple` 上色，`finally` 里无论如何都要恢复可见（漏了就是白屏）。这条只在扩展页面生效，网页面板走 Shadow host 自己那条路。
 
 ---
 
@@ -146,8 +192,8 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 - **翻过的**切回来原样放回（连灯、诊断），**一个请求都不发**
 - **没翻过的**当场就翻一次，不能只清空等用户点 ↻
 - 「↻」= **重发同一条请求**
-- 作废是**数据驱动的**：`translate` 里拿 `cacheKey`（文字原文；截图直传用「长度 + 尾部 64 字符」）比上次，一变就 `resultCache.clear()`
-- 归档用 `pendingConfigId`（发请求时那一个）；`pendingConfigId !== currentConfigId` 时 `start` / `delta` 必须直接丢
+- 作废是**数据驱动的**：`translate` 里拿 `cacheKey`（文字原文；截图直传用多段采样指纹）比上次，一变就 `resultCache.clear()`；配置内容或变量值变化也会在 `applyState` 里清缓存
+- 归档按消息里的 `configId` 定位槽位；`pendingConfigId` 只是没有 `configId` 时的兜底。`start` / `delta` / `done` / `fatal` 都属于当前显示槽时才更新界面，否则只归档、不改 UI
 
 渲染收口在 `renderResult(r, ocr, action, fatal)` 一处。
 
@@ -170,16 +216,43 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 
 ---
 
+## 端口协议与请求生命周期
+
+端口名固定为 `rt-translate`。消息不引入常量层，字段语义以本节为唯一说明。
+
+| 方向 | 类型 | 关键字段 | 语义 |
+|---|---|---|---|
+| page → bg | `hello` | — | 建立连接后拉取配置、设置和目标语言候选 |
+| page → bg | `translate` | `text`、`configIds`、`configId`、`context`、`partial` | `configIds` 是本轮要跑的槽；`partial=true` 表示单条重试/临时新增，只替换这些配置，其它在途请求继续 |
+| page → bg | `abort` | 可选 `configId` | 不带 id = 整批中止并作废 OCR；带 id = 只中止该配置，不影响其它槽和 OCR |
+| page → bg | `ocr` | `dataUrl?`、`reuse?` | 截图识别或图片直传；`reuse` 表示重发上一次截图 |
+| bg → page | `ready` | `configs`、`activeConfigId`、`imageConfigId`、`settings`、`targetLangs` | 连接存活，刷新面板候选 |
+| bg → page | `start` / `delta` / `done` / `fatal` | `configId`、`result?`、`text?` | 按 `configId` 落槽；旧批次、已替换配置或已删除槽的回包不能改当前 UI |
+| bg → page | `ocr-status` / `ocr-text` / `ocr-image` / `ocr-error` | `text?`、`dataUrl?`、`message?` | OCR 阶段状态与结果 |
+
+**生命周期判据**：整批请求看 `runBatch`，单条请求还看 `runVersions`、controller identity 和 `signal.aborted`。任何一项过期都不再发回包，避免 abort 边界上的旧结果覆盖新状态。
+
+**state 写入**：页面侧的 `state` 写入统一经后台 `rt-state-write` 消息进入 `store.js` 的串行队列，后台自身也复用同一条队列。设置页保存时按加载快照计算补丁，只提交实际改动的字段；popup 与面板也提交补丁。只有导入和恢复默认使用全量替换，翻译记录追加/单条重试有独立操作，避免旧快照覆盖并发写入。
+
+---
+
 ## 翻译按钮（`lib/trigger-styles.js`）
 
 - 预设全压成 `.rt-trigger:where(.s-xxx)`（`:where()` 优先级贡献 0），所以以后想叠加样式直接写 `.rt-trigger { … }` 就压得住，不用 `!important`。
 - `custom` 预设带 `bare: true`，CSS 里 `background / border / box-shadow` **显式清零** + `.rt-ico { padding: 0 }`（显式清零，不是「不写」）。
-- `custom` **故意没有 `svg` 字段** —— 设置页那张卡片画的就是你实际会用的图标，没填就空着；预览和页面按钮则用 `TRIGGER_SVG_SAMPLE`（三线 + 箭头）占位。**删字段会牵动预览**，动这份数据结构前先把「谁在拿它兜底」列一遍。
+- `custom` **故意没有 `svg` 字段** —— 设置页那张卡片画的就是你实际会用的图标，没填就空着。占位图标 `TRIGGER_SVG_SAMPLE`（三线 + 箭头）只有**页面按钮**用：预览画的是「你会用到的图标」，页面按钮顶着的才是「现在真长这样」。
+- **每张卡片按自己的预设取图标**（`previewIcon()`）：Logo 取 `BRAND_MARK_SVG`、地球取 `s.svg`、自定义取用户那段。用户那段对三张卡都可见，写成 `custom || s.svg || fallback` 一条链会让它把前两张盖掉 —— 表现是三张卡画着同一个图标，只有底座不同（kniph 2026-12-08 报的就是这个）。
 - 老存档里的 `nib` 要归一化：`loadState` 里认不出就 `→ DEFAULT` 并置 `migrated = true` 写回。**这不吃 `STORAGE_VERSION`**（没加字段、没改默认值），所以 version 已最新的存档同样要过这关。
 
 **为什么 SVG 是「整段拒绝」而不是「剔除危险标签」**：content script 能碰到 `chrome.*`，放进来一段能执行的东西代价太大；而「剔除」太容易漏 —— 大小写、`xlink:` 命名空间、`<use>` 引用外部符号…… 漏一个就等于没防。判据在 `SVG_GUARDS`（形状要求 + 命中即拒绝，靠 `negate` 区分语义）。
 
-**content script 不能 `import`** → CSS / 预设 SVG / `SVG_GUARDS` 在 `content.js` 里手抄一份，必须配逐字比对测试（`test-lib.mjs` 第 17 节用 `fs` 读 `content.js` 比）。**坑**：比对拿的是**文件原文**，带换行的 SVG 要写成**模板字符串**（`'\n'` 在原文里是「反斜杠 + n」，squash 空白也对不上）。
+**content script 不能 `import`** → CSS / 面板骨架由 `lib/panel-core.js` 通过普通脚本挂到 `window.RTPanelCore`，content 侧直接复用；预设 SVG 与 `SVG_GUARDS` 的唯一来源在 `lib/trigger-styles.js`，面板侧保留同形镜像并配断言。**坑**：源码断言拿的是**文件原文**，带换行的 SVG 要写成**模板字符串**（`'\n'` 在原文里是「反斜杠 + n」，squash 空白也对不上）。
+
+**content 侧自己也拆成了 7 份**（2026-12-05）：`manifest.json` 的 `content_scripts[0].js` 是一个**有序经典脚本数组**（`lib/i18n.js` → `lib/panel-core.js` → `lib/content-state.js` → `lib/content-dom.js` → `lib/content-panel.js` → `lib/content-slots.js` → `lib/content-shot.js` → `lib/content-actions.js` → `content.js`）。同一数组里的脚本在同一个 isolated world 里依次执行、**共享全局词法作用域**，所以这 7 份**不包 IIFE、不 import**，顶层 `let` / `const` / `function` 互相可见。由此带来三条硬约束：
+
+- **顶层声明保持两空格缩进**（不是笔误）：`tools/test-lib.mjs` 的 `cut()` 靠 `'\n  function NAME('` 抠源码真跑，缩进一改那 13 处断言当场失效。
+- **保持 `let` / `const`，别改成 `var`**：顶层 `let` / `const` 在第二次注入时整个文件 SyntaxError、一行都不执行 —— 比以前的 early-return 守卫更硬。
+- **静态检查与源码断言要把这 7 份当一份看**：只读其中一份会静默漏掉跨文件的调用与计数。统一走 `tools/content-src.mjs`（按 manifest 顺序 `join('\n')`，并能把拼接后的行号换算回「文件:行」）。M3 主题、i18n 与 panel-core 是自足 IIFE，不参与拼接，分别单独检查。
 
 ---
 
@@ -224,7 +297,7 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
   - **整块必须在 `renderTemplate` 里被吃掉、不进输出** —— 原始 HTTP 报文风格把「空行之后的全部」当 body（`request-parser.js` 的 `parseRawHttp`），尾巴上的声明块不剥就会被**吞进请求体**（只有 JSON 解析失败时才靠 `repairJsonBody` 剥 `#` 行抢救，不能依赖）。剥掉之后位置就自由了，所以放末尾当附录是安全的。渲染时剥还有个副作用是好的：设置页预览里看到的就是真发出去的那份。
   - **`TARGET_LANG_CODES` 删不掉**，它的身份是「**Bing 适配器专用 + 兜底**」：Bing 配置的 `request` 是空串、`runRequest` 里有 adapter 就忽略 `requestText`（`engine.js`），适配器只拿到 `vars`（只有语言名）—— 那条路上**根本没有请求文本可以写 `#@lang`**。另外「没写表的配置」也靠它兜底，否则 `{{targetCode}}` 会变空串（`missing` 只在「key 不在表里」时记，塞个空串进去就是静默失败）。README「配置怎么写」里有完整表可抄。
 - 一条配置带两段模板：`config.request` 翻文字、`config.imageRequest` 翻图。挑哪段只认 `requestTemplateFor(item, context)`，别在别处再判一次。`{{imagePart}}` 是「一段模板两用」的备选，必须裸写、只能放最后。**参数是「请求条目」不是 config** —— 主请求和后备同形（见下面那条）。
-- 挑**哪条配置**只认 `pickRequestConfig(state, configId, hasImage)`（紧跟 `requestTemplateFor` 之后）：文字走传进来的 / 存档里 `activeConfigId` 那条；图片在勾了「禁用外置 OCR」时优先看 `state.ocr.imageConfigId`，**那条能翻图（`canTranslateImage`）才改道**，否则回退。`background.js` 就这一个入口（它 import 里已经没有 `getConfig` 了）。单测在 `test-lib` 第 15d 节。
+- 挑**哪条配置**只认 `pickRequestConfig(state, configId, hasImage, multiSlot)`（紧跟 `requestTemplateFor` 之后）：文字走传进来的 / 存档里 `activeConfigId` 那条；图片在勾了「禁用外置 OCR」时优先看 `state.ocr.imageConfigId`，**那条能翻图（`canTranslateImage`）才改道**，否则回退；`multiSlot` 决定图片模式是每条槽各用自己的配置，还是统一走 `imageConfigId`。`background.js` 就这一个入口（它 import 里已经没有 `getConfig` 了）。单测在 `test-lib` 第 15d 节。
 - **后备请求**（一个配置里挂几条请求，主请求挂了按顺序往下试）：主请求那几个字段仍躺在配置**顶层**（`adapter` / `request` / `imageRequest` / `path` / `responseMode`），后备躺在 `config.fallbacks[]`，每条都是**完整的一条请求**（自己的 `id` / `enabled` + 同名字段，**没有 `name`**），另加 `config.mainEnabled`（默认 true）。**老存档没这两个字段 = 行为一个字节都不变。**
   - 三个出口在 `lib/store.js`：`mainRequest(config)` 把顶层字段包成和后备**同形**的条目（`main: true`）、`allRequests(config)` 返回「主 + 全部后备（不管勾没勾）」（设置页按它画块）、`requestChain(config)` 只返回**勾上的**；**一条都没勾时退回主请求** —— 一条配置存在却什么都不发是个没人看得懂的死状态。
   - **后备没有名字这个字段**：它叫什么由**它在链里的位置**决定，`allRequests` 里现算 `name: \`后备 ${i + 1}\``（所以调序后名字跟着变）。让用户改名就得处理重名 / 空名，而这个名字只出现在状态行和块头上，改它没有任何价值（kniph 2026-10-13 定的）。
@@ -244,9 +317,10 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 - **v7→v8 是模板化之后第一次改内置供应商的默认模板**（硅基流动补 `<image>\n` 提示词前缀、百度补 `language_type=auto_detect`），判据还是「逐字还等于老默认值」：`lib/store.js` 里那两段老模板是**冻死的字面量**（不能从 `OCR_PROVIDERS` 反推，那个早改过了）。**这里不能像 `configs` 那样把字段 `delete` 掉** —— `request` 一没，`normalizeOcrState` 会把它当成「老形状」走 `ocrProviderToTemplate`，拿空 endpoint 重新拼一段废模板出来；要显式写上新默认值。用户自己钉了 `language_type=JAP` 的那种，一个字节都不能动。
 - 新增设置项 `{...默认, ...stored}` 合并即可，不用迁移；但**改已有字段的默认值**要迁移。**改已有字段的「类型 / 形状」**（例：`ocrHintHidden` boolean → `hiddenHints` 数组）也**不是**迁移，而是在 `loadState` / `importState` 里读一次映射（见 `store.js` 的 `normalizeHiddenHints`）—— 老键要 `delete` 掉，别留在存档里当残渣。
 - **导出 / 导入**：`kind` / `version` / `exportedAt` 三个元字段必须写在 `...state` **之后** —— 顺序反了导进来的旧 `exportedAt` 会顶掉这次新写的（`version` 是**文件格式**版本，不是 `STORAGE_VERSION`）。`importState` 返回的 `exportedAt` 在 `options.js` 里用解构单独拎出来，别 spread 进 state。
-- **API Key 会在三个地方露脸**：变量栏的值（**名字里含 key 的才默认打码**，点眼睛才看）、配置 / OCR 的请求预览与「测试」结果（`lib/engine.js` 的 `maskRequest`）、以及**请求模板原文本身**（那是一整段可编辑文本，写死在里面的 key 没法打码，只能提醒用户）。变量栏打码走 `-webkit-text-security: disc`，**不用 `<input type="password">`** —— 后者会招来密码管理器的保存提示，还有 Edge 自带那个原生眼睛（跟我们这个按钮重复）。注意这是**防肩窥**不是加密：值仍是明文存的，导出文件里也照样有。
-- **变量栏每条变量占两行：名字一行、值一行**（`renderVars` 里的 `.var-row` > 两条 `.var-line` + `.var-k` 小标签，kniph 2026-10-14：「自定义变量一排下来实在太局促了」）。原来是一张表（名字 | 值 | 眼睛 ✕）：表格自动布局把名字列压到一百来像素（`SILICONFLOW_CN_API_KEY` 这种 21 字的名字当场截掉），值也只剩四百来像素 —— 而值才是唯一会长的那栏（多行的 model 列表 / 长 key / 提示词）。改完之后名字框定宽 `260px`（放得下长名字）、值独占整行（实机 602px），眼睛贴着它管的那一栏、`✕` 收在块尾。**内置变量那张只读表不动**（`.vars.builtin`，名字列 170px）。
-  - 值还是 `textarea` + JS 按 `scrollHeight` 撑高（`growTextarea` / `growVarValues` 只认 `#vars-body` 里的 `[data-kind="value"]`，跟行是 `tr` 还是 `div` 无关）。
+- **API Key 会在三个地方露脸**：变量栏的值（**名字里含 key 的才默认打码**，点眼睛才看）、配置 / OCR 的请求预览与「测试」结果（`maskRequest`）、以及**请求模板原文本身**（那是一整段可编辑文本，写死在里面的 key 没法打码，只能提醒用户）。变量栏打码是**把值本身换成 `••••••`**（`renderVarValue` 换值 + 置 `readOnly`，左栏摘要 `varValueSummary` 直接给一串点），**不用 `<input type="password">`** —— 后者会招来密码管理器的保存提示，还有 Edge 自带那个原生眼睛（跟我们这个按钮重复）。注意这是**防肩窥**不是加密：值仍是明文存的，导出文件里也照样有。
+- **变量栏：上面一条行是「挑哪一条」，下面一块表单是「改这一条」**。行在 `.list-body` 里（`renderVariableList` 用三处左栏共用的 `sortableRow`，副标题就是值的摘要 `varValueSummary`：多行只给首行 + 「共 N 行」，密钥直接给一串点），点在行上只切换选中，**没有「点一下才变成输入框」那一层**。
+  - 编辑区是 `.var-form` 一块固定表单：`input#var-name`（名字）+ `textarea#var-value.variable-value`（值，`min-height: 142px`、**`resize: vertical` 交给浏览器拉**，不再用 JS 按 `scrollHeight` 撑高）+ `button#var-eye`（密钥的眼睛，挂在 `.var-value-heading` 那一条上）三件，名字下面 `p#var-validation` 报重名 / 空名。历史：更早是一张表（名字 | 值 | 眼睛 ✕），表格自动布局把名字列压到一百来像素（`SILICONFLOW_CN_API_KEY` 这种 21 字的名字当场截掉）；后来改成一变量两行（`.var-row` + `.var-line`）也只是把「列挤」换成「行挤」。现在这种「列表 + 单条表单」是三处左栏同形的做法，也省掉了逐行撑高那套 JS。
+  - **内置变量是另一张只读表**（`.vars.builtin` / `renderBuiltinVariables`，`<details>` 折叠 + 一键复制 `{{占位符}}`），和自定义变量不共用渲染。
 - **打码跟着变量走，不跟着字段名走**（kniph 2026-10-13 定的）：判据是变量名里含 `key`（不区分大小写，`isSecretVar`），命中的那些值的**每一处出现**都换掉 —— 地址查询串（`?key=…`）、任意请求头、请求体，一次全覆盖。老实现只认 `Authorization` 头，URL 里的 key 一直明文摆着（他贴过来的 `...streamGenerateContent?alt=sse&key=AQ.Ab8RN6..` 就是这么漏的）。三处细节：
   - **值替换 + 头部兜底两步走**：先按变量扫值，再对 `Authorization` 兜一次（key 写死没走变量的那种）。第二步前会看有没有 `…（已隐藏）` 记号，**打完的不能再打** —— 否则叠成两层后缀。
   - **太短的值不替换**（< 4 字符）：一个 2 字符的「密钥」会把预览里所有同名片段都涂掉，反而看不清。
@@ -285,24 +359,35 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 
 ---
 
-## 两栏右栏的头部：一份函数画两个（+ 固定占位的说明槽）
+## 三处右栏的头部：同一套结构，写在 HTML 里
 
-**右栏头部 = 一句说明 → 名称 → 一句说明**，由 `options.js` 的 `editorHeadHtml()` **一处渲染**，
-两栏各调一次（容器是 HTML 里的 `#cfg-head` / `#ocr-head`）。kniph 2026-10-14 报的「强迫症」：
-原来两栏各写一份，于是补丁也各打各的（配置栏靠多加一句话、OCR 栏靠给备注 `min-height`），
-「顾头不顾尾」，请求块差 76px（140 vs 216），切页签整块上下跳。
+**头部 = 返回键 → 标题（可编辑时是一只输入框）→ 保存状态，右边一列图标动作**。配置 / OCR / 变量三处各写一块、
+结构逐字同形（`options.html` 里三段 `class="editor-title"`）：
 
-- **改一处两边一起变**，想让它们不齐都做不到。e2e 里钉着：把 id 和文案抹掉之后，
-  两栏头部的 `innerHTML` 必须**逐字相同**（`#cfg-head` vs `#ocr-head`）。
-- 每一段说明待在一个**固定占位的槽**里（`.hint-slot { min-height: 39px }`，槽内 `.hint` 去掉
-  下外边距）。为什么非得是槽：说明**能被用户收掉**（`.hint-off` = `display: none`）、备注
-  **时有时无**（自建那条为空）—— 靠文字的自然高度凑，一点「不再显示」行数就不对称了。
-- 上面那槽可以放**互斥**的几句（OCR 栏是 `#o-hint` / `#imgcfg-hint` 二选一），同一槽 ⇒ 换哪句都不动位置。
-- ⚠️ 头部那几个输入框（`#f-name` / `#o-name` / `#o-note` / `#imgcfg-hint`）是**画完才取的**
-  （`els.cfgHead.querySelector('#f-name')`）。**别在别处按 id 直接取** —— `check-dom.mjs` 认的是
-  「HTML 里写死的 id」，脚本拼出来的它认不到（class 那边倒是认），会报「HTML 里没有这个 id」。
-- **已知边界**：槽只是下限（不是定死高度）。窗口窄到让说明换行、或者备注本身超过一行时，
-  仍会差一行（~21px）。要彻底消掉只能把头部区定死高度 + 裁字，不值得。
+```html
+<div class="editor-title">
+  <div class="editor-heading">
+    <button class="icon-btn ghost heading-back" data-list-back …></button>
+    <div class="editor-heading-copy"><h1 id="cfg-editor-title"><input id="f-name" class="editor-name"></h1><span id="save-status" class="save-status" role="status"></span></div>
+  </div>
+  <div class="actions"><button id="btn-duplicate" …></button><button id="btn-delete" …></button></div>
+</div>
+```
+
+- **为什么从「一份函数画两个」改回「HTML 里各写一块」**：函数版是为了让两栏头部**逐字相同**（当时两栏各写一份，
+  补丁各打各的，请求块差 76px —— 140 vs 216，切页签整块上下跳）。现在三处结构已经同形到这个程度，共用的是
+  **`.editor-title` / `.editor-heading` / `.editor-heading-copy` / `.heading-back` / `.save-status` 这一套类**，
+  对齐由 CSS 保证而不是由「同一个函数」保证 —— 少一层 JS 拼串，`check-dom` 也能直接看见这些 id。
+- **`h1` 里套可编辑的 `input.editor-name`**：标题和名字是同一个东西（改名就是改标题），`#var-title` 是纯文本 +
+  名字挪到下面的 `input#var-name`（变量的名字和值是一组，不该分居两处）。
+- **`.heading-back` 平时 `display:none`**，只在窄屏（`options.css` 的 `button.heading-back{display:inline-flex}`）
+  出现 —— 那是「点它回列表」的返回键，宽屏下列表一直在旁边，用不上。
+- **`.save-status`** 是 `role="status"` 的实时状态（`.saved` 时染 `--ok` 绿），变量那块是常驻的「已保存」。
+- **图片直传模式（`.is-imgcfg`）**：把 `.editor-title .actions` 和 `#ocr-head`（「请求管理」那个小标题）藏掉，
+  留下名称和返回键 —— 直传只配图片模板，没有复制 / 删除这一说。
+- ⚠️ 头部**只有 `#o-note` 还是脚本画的**（`options.js` 里 `createElement('p')` + `.id = 'o-note'`，插在 `#ocr-blocks`
+  之后），因为它要跟着 OCR 供应商有无而出现 / 消失。其余 id 全在 HTML 里写死，`check-dom.mjs` 认的就是这些；
+  **新加的 id 也写进 HTML，别脚本拼**（脚本拼出来的 class 它认、id 不认，会报「HTML 里没有这个 id」）。
 
 ## 设置页左栏：条目必须 `width: 100%`
 
@@ -326,14 +411,23 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 
 **`to` 的口径要分清**：「配置」栏给的是完整数组下标；「图片配置」是 `state.configs` 的**过滤视图**，给的是过滤视图下标，得再过一层 `moveVisibleItem(all, visibleIds, from, to)` 换算成完整数组上的落点。**排序动的一定是 `state.configs` 本身**（另存一份顺序就是第二个真相源），副作用是「配置」栏的先后跟着一起变 —— 同一份数据，预期内的，所以两个列表都要重画。
 
-## 说明文字的「不再显示」
+## 说明文字：收进「设置索引」，只留一条能收的
 
-设置页的说明文字很多，每条都能自己收掉（kniph 2026-10-14：「这种注释太多了」）。
+设置页的说明文字很多，kniph 2026-10-14 说「这种注释太多了」。现在的做法**不是**逐条给「不再显示」按钮，
+而是把长说明收进一个**可搜索的说明目录**，页面上只留标题。
 
-- HTML 里给说明加 `data-hint="<稳定 id>"`，**按钮由 `applyHintHides()` 统一补**（十几处各贴一遍按钮既啰嗦又迟早漏一处）。id 要**稳定**：它进存档（`settings.hiddenHints`），按位置自动编号会在加一条说明之后错位。
-- 收起用 **`.hint-off` 类**（`display: none !important`），**不用 `hidden` 属性** —— 有几条说明的 `hidden` 是**模式逻辑**在管的（OCR ↔ 图片直传的测试说明），一个属性两个主人迟早打架。
-- 状态存 `settings.hiddenHints`（数组）。老存档里那个 boolean `ocrHintHidden`（那时候只有 OCR 栏顶那一句能收）在 `store.js` 的 `normalizeHiddenHints()` 里读一次映射成 `['ocr']` 并抹掉老键 —— **这不是版本迁移**，是「改字段类型」的兼容读取（`{...默认, ...stored}` 救不了）。
-- **没做恢复入口**（他只要「点了不再显示」）：要恢复就清 `hiddenHints`。别在没确认之前加「恢复全部」按钮。
+- 设置项的长说明写成 `data-setting-help="<一个或多个 key>"`（挂在 `.card-label` 上，**空格分隔多个 key**），
+  页面不直接显示；`bindSettingHelp()`（`options.js`）给每个这样的标签补一颗 ⓘ，点开走 `showActionDialog()`
+  弹出来。取文案的是 `settingHelp(keys)` —— `split(' ')` 后逐条 `T()`、顺手剥掉 `<code>` 标签，多条之间换行。
+- **搜索也读同一份文案**：`lib/options-navigation.js` 的 `bindSettingsDirectory()` 把每个 `.setting` 的标题、
+  控件别名（`aliases`）和 `data-setting-help` 的内容一起拼成检索串 ——「凭据」「合并」这种词能搜到对应设置项，
+  靠的就是说明文字入了索引。**新加说明只写 `data-setting-help`，别另起一套**。
+- **全站只剩一条能收的说明**：图片直传那块页脚的 `#imgcfg-foot`（`data-hint="imgcfg-foot"`）。它进存档
+  `settings.hiddenHints`，旁边那颗 `#btn-dismiss-image-hint`（「不再显示」）收掉它，收掉之后 OCR 栏顶上
+  出现 `#btn-restore-hints`（「恢复提示」）可以再放回来 —— `syncImageConfigUi()` 一起管这三者的显隐。
+  `hiddenHints` 仍是数组（老存档里那个 boolean `ocrHintHidden` 由 `store.js` 的 `normalizeHiddenHints()` 读一次
+  映射成 `['ocr']` 并抹掉老键 —— **这不是版本迁移**，是「改字段类型」的兼容读取）。
+- 那条能收的说明用 **`hidden` 属性**管显隐，且**只有一个主人**：`syncImageConfigUi()` 一次算「直传模式 + 有图片配置 + 没被收掉」三个条件，写 `#imgcfg-foot` / `#btn-restore-hints` 的 `hidden`。**别在别处再碰这两个属性** —— 一个属性两个主人迟早打架（原来 `.hint-off` 类和模式逻辑各管一半，就是这么翻车的）。
 
 `moveItem` / `moveVisibleItem` 的 `to` 都是「**移除之后**」的坐标，往下挪时和「移除之前」差一位（经典 off-by-one）。两者算下来没动就**返回原数组引用**，调用方靠 `next === arr` 跳过重渲染。
 
@@ -374,11 +468,11 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 | --- | --- |
 | `lib/*.js` | `npm run test:lib`（改了 `engine.js` / `adapters.js` 再加 `npm run test:engine`） |
 | `options.js` / `options.html` / `options.css` | `npm run test:ui`（+ `npm run check`，选择器和类名对不上它先报） |
-| `content.js` / `popup.js` | `npm run test:ui` + `npm run check` |
-| 准备打包 / 发版 | **`npm test` 全量**（四项都跑） |
+| `content.js` / `lib/content-*.js` / `popup.js` | `npm run test:ui` + `npm run check` |
+| 准备打包 / 发版 | **`npm test` 全量**（静态检查 + 各层测试，一层不落） |
 
 ```bash
-npm test              # 全量：静态检查 + test-lib + test-engine + test-strip + e2e + pack-fixture
+npm test              # 全量：两项静态检查 + test-lib + test-engine + test-strip + e2e + pack-fixture + 汇总
                       # 数字不在文档手抄：以末尾「全量汇总」和 .test-counts.json 留档为准
 
 # 打包（会先跑一遍全量测试）
@@ -387,7 +481,13 @@ python tools/pack.py --xpi    # 顺便出一个内容完全相同的 .xpi（火�
 npm run check         # 静态检查与离线图标一致性校验
 npm run test:lib      # 解析器 / 模板 / 提取
 npm run test:engine   # 本地 mock 服务器，验证各类响应格式
+npm run test:strip    # 注释剥离器的自测（打包那条链路的单测）
 npm run test:ui       # 开真实 Edge 加载扩展，量 DOM 实际尺寸
+npm run test:m3       # 可选：M3 主题与色板回归
+npm run test:panel    # 可选：网页面板重设计回归
+npm run test:scrollbar # 可选：滚动条与主题回归
+npm run test:security-ui # 可选：诊断遮蔽 UI 回归
+npm run test:fixture  # 打包夹具：拿工具里那个真旧包喂验包脚本，断言它必须报红
 npm run perf          # 量性能：主线程任务时间 + 进程 CPU，四档流式负载对照
 npm run icons         # 重新生成扩展图标
 npm run icons:ui      # 从本地 @iconify-json/* 重新生成 lib/ui-icons.generated.js
@@ -421,6 +521,7 @@ npm run pack          # 跑 npm test → 剥注释出包 → 验包（语法 / �
    （看不出是缺 node）。
 2. **`PYTHONIOENCODING=utf-8`** —— 打包脚本的提示语里有 `✓` 这类字符，Windows 控制台默认 GBK
    会直接 `UnicodeEncodeError: 'gbk' codec can't encode character '\u2713'` 崩在半路。
+   （`tools/test-pack-fixture.mjs` 自己会给验包子进程带上这个变量，不用靠环境；跑打包脚本本身仍需自己设。）
 3. **playwright-core**（仅 `test:ui` 需要）—— e2e 不下载浏览器，直接用系统 Edge；
    模块从 `~/.workbuddy/binaries/node/workspace/node_modules/playwright-core` 找。
 
@@ -482,7 +583,7 @@ export PYTHONIOENCODING=utf-8
 
 - **必须词法地剥，不能用正则**：`"https://a.com"` 里的 `//`、正则字面量 `/a\/b/`、模板串 `${x} // 文本` 都会被正则误伤。`tools/strip-comments.mjs` 是一个逐字符的词法器（区分代码/行注释/块注释/字符串/正则/模板串），`tools/test-strip.mjs` 是它的自测（19 项，重点全在「该留的留住了」）。
   `check-globals.mjs` 里也有一个词法器，但那个把**字符串内容也抹了**（它只想看代码结构），打包不能用。
-- esbuild 压缩后**行号不再守恒**（包内 content.js 34 行、background.js 1 行）——线上排查请按函数名/字符串定位，或对照仓库源码。只剥注释那一步仍保留换行，行号守恒。
+- esbuild 压缩后**行号不再守恒**（包内 content 侧那几份各只剩几十行、background.js 1 行）——线上排查请按函数名/字符串定位，或对照仓库源码。只剥注释那一步仍保留换行，行号守恒。
 - **剥完当场验语法**：每个 `.js` 都过一遍 `node --check`，剥坏了直接退出非零 —— 装上才发现面板打不开就晚了。
 - **`tools/verify-pack.py` 验三件事**：① 包内所有 `.js`（含 `lib/vendor`）全过 `node --check`；② 未压缩文件行数与仓库一致；③ **幂等** 且不含 `node_modules` / `@iconify` / `.map` / `.d.ts` / 在线字体与图标外链。
   第三条是唯一站得住的「剥干净了」判据。**别用「仓库里有的字样包里也得有」**：注释里举的例子（`{{变量}}`、`https://x`）本来就该消失，这么判会误报一串（真踩过）。
@@ -504,15 +605,15 @@ export PYTHONIOENCODING=utf-8
 
 - **收好了但没人用的字段**：`parseCurl` 的 `warnings` 原来一次都没 push 过，`engine` 也从没读过它 —— 于是「`-d @file` 会原样发出去」这种事**闷着不吭声**。现在解析期提示会一路带到面板的「…」和设置页预览里（`runRequest` / `previewRequest` / `buildOcrRequest` 三处都要并进去）。
 
-- **读改写要排队**：`chrome.storage` 的「读→改→写」中间隔着 `await`，并发时后来者读到的是别人还没写回去的那份。两处踩过：`background.js` 写翻译记录（一次对比并发跑 2~4 条 → 只剩 1 条）、`content.js` 的 `mutateState`（连点两下开关）。修法都是**用 promise 串成队列** —— `clipboardRead` / `saveChain` / `historyQueue` 三个是同一套写法。
+- **跨上下文读改写必须收口到一个写者**：各页面各自的 promise 队列只能防本页面并发，挡不住 popup、设置页、内容脚本、后台之间读旧快照互相覆盖。现在所有 `state` 写入都通过 `rt-state-write` 消息交给后台，由 `store.js` 的一条队列串行读取最新状态、应用操作、写回。
 
-- **两个写者 + 整份覆盖 = 互相顶掉**：面板按单键 RMW 写 `showOriginal` / `targetLang` / `ocr.imageConfigId`，而设置页是**整份 state 覆盖写**。设置页保存前要 `adoptPanelOwned()` 把「面板也会写、且页面没动过」的键以存档为准。**面板也会写的键要加进 `PANEL_OWNED_SETTING_KEYS`**。
+- **普通保存用补丁，不用整份覆盖**：`loadState()` 记下每个返回对象的快照，`saveState()` 只提交 `diffState(快照, 当前对象)`；后台用 `mergeStatePatch()` 应用到最新存档。导入/恢复默认才走 `replace`，翻译记录追加和单条重试用专门操作，避免数组整份替换吞掉并发结果。
 
 - **SSE 的 `\r\n` 会被 TCP 切开**：归一化不能逐块做，也不能「先把上一块的 `\r` 塞回 buffer 再处理本块」—— 塞回去的那 `\r` 不在本块的 replace 范围里，buffer 会留下 `\n\r\n`（本该 `\n\n`），事件切不开、整条流被末尾兜底拼成一段。做法是**把结尾那个 `\r` 扣下来**（`carryCr`），下一块来了拼回去**一起**归一。`test-lib` 里有五种切法（含「每个字节一块」）的断言。
 
 - **`postMessage` 本身会抛**：端口「存在但已断开」时抛 `Attempting to use a disconnected port object`。`content.js` 的 `postOrFail` 原来是这个文件里唯一漏了 try/catch 的发送点（另两处裸 abort 和后台的 `safePost` 都包了）。
 
-- **跨文件手抄的那一份要配逐字/逐值断言**：`formatBytes` 两份实现的小数位规则原来不同，同一张图在设置页是「49 KB」、面板是「48.8 KB」。两份面板 CSS 同理（`content.js` 内联 vs `lib/panel-styles.js`）。
+- **跨文件纯逻辑优先收成单一来源**：`formatBytes` 现在只在 `lib/panel-core.js` 定义一份，面板与设置页都从 `window.RTPanelCore` 取；`localizeResult` 收在 `lib/localize.js`，后台与设置页按同步/异步翻译函数复用；**打码只有 `lib/redact.js` 一份**（`maskRequest` / `maskDiagnosticText` / `maskResultDiagnostics` / `redactErrorText` / `maskAuthHeaders` / `maskSecretOccurrences`），`engine.js` 与 `adapters.js` 从它 import，`ocr.js`、`popup.js` 再经 `engine.js` 转出，**别在别处再写一套**。判据（哪个变量算密钥）只有 `lib/template.js` 的 `isSecretVar`（名字里含 `key`，不区分大小写）。测试直接调用真实现锁行为，不再锁两份源码形状。
 
 - **加了用户设置就别在别处写死默认值**：`frame-bridge.js` 原来写死 `slice(0, 8000)`，于是「单次最多发送字数」调到 8000 以上的用户，iframe 里的选区被静默砍到 8000。执行点只留一处（`content.js` 的 `translate()`）。
 

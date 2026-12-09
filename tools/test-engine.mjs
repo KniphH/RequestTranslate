@@ -449,7 +449,7 @@ console.log('\n14.5 错误回显里的密钥必须打码');
     !JSON.stringify(r.errorParams || []).includes('sk-test-123'), r.errorParams);
 }
 
-console.log('\n14.5 敏感变量的错误回显');
+console.log('\n14.6 敏感变量的错误回显');
 {
   const r = await runRequest({ requestText: curlFor('/echo-secret'), vars, responseMode: 'json' });
   check('请求错误文案不回显密钥', !String(r.error || '').includes(vars.apiKey));
@@ -466,7 +466,7 @@ console.log('\n14.5 敏感变量的错误回显');
   check('查询参数中的令牌不会在错误响应中回显', !String(query.error || '').includes(vars.apiKey) && !String(query.raw || '').includes(vars.apiKey));
   const token = await runRequest({requestText:`curl ${base}/echo-secret`,vars:{accessToken:vars.apiKey},responseMode:'json'});
   check('名称含 token 的变量也会遮蔽', !String(token.error || '').includes(vars.apiKey) && !String(token.raw || '').includes(vars.apiKey));
-  const quotedSecret = 'fixture\"secret/encoded';
+  const quotedSecret = 'fixture"secret/encoded';
   const escaped = JSON.stringify(quotedSecret).slice(1,-1);
   check('JSON 转义形式的敏感值会遮蔽', !maskDiagnosticText(escaped,{apiKey:quotedSecret}).includes(escaped));
   const encoded = encodeURIComponent(quotedSecret);
@@ -489,7 +489,7 @@ console.log('\n14.5 敏感变量的错误回显');
   }
 }
 
-console.log('\n14.6 内置适配器错误回显');
+console.log('\n14.7 内置适配器错误回显');
 {
   setBingBase(base);
   for (const text of ['SECRET_ERROR', 'SECRET_BADJSON']) {

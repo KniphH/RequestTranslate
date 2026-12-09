@@ -263,6 +263,14 @@
     "message": "测试图片配置",
     "description": "OCR 栏：图片直传模式下的测试"
   },
+  "ocr_test_title_img": {
+    "message": "用的是左边选中那条「图片配置」的图片请求模板",
+    "description": "OCR 栏：图片直传模式下的测试"
+  },
+  "ocr_test_title_none": {
+    "message": "还没有配置填过「图片请求模板」，去「配置」栏给能看图的那条填上",
+    "description": "OCR 栏：图片直传模式下的测试"
+  },
   "opt_adapter_prefix": {
     "message": "内置适配器：",
     "description": "内置适配器条目的前缀"
@@ -295,14 +303,6 @@
   "opt_cfg_004": {
     "message": "配置",
     "description": "设置页：cfg 区域"
-  },
-  "opt_cfg_intro": {
-    "message": "照着内置那条改：换地址、模型名、提示词，<b>占位符别动</b>。",
-    "description": "设置页 JS 动态文案"
-  },
-  "opt_cfg_requests": {
-    "message": "一条配置能挂好几条请求：<b>主请求</b>先发，它挂了就按顺序试勾上的<b>后备请求</b>。",
-    "description": "设置页 JS 动态文案"
   },
   "opt_cfg_title_prefixed": {
     "message": "翻译接口：$1$",
@@ -374,18 +374,6 @@
     "message": "页面地址",
     "description": "占位符/响应格式标签的说明"
   },
-  "opt_click_to_edit": {
-    "message": "点开编辑",
-    "description": "设置页"
-  },
-  "opt_collapse": {
-    "message": "收起",
-    "description": "设置页"
-  },
-  "opt_collapse_hint": {
-    "message": "收起这一条（点名字再摊开）",
-    "description": "设置页"
-  },
   "opt_compare": {
     "message": "对比 $1$ 条",
     "description": "底栏保存状态：正在对比几条",
@@ -449,10 +437,6 @@
     "message": "填写 SVG 前，网页上的翻译按钮使用示例图标。",
     "description": "设置页"
   },
-  "opt_default_lang_name": {
-    "message": "简体中文",
-    "description": "设置页"
-  },
   "opt_del_confirm_a": {
     "message": "确定删除「",
     "description": "设置页：测试/轮换/配置操作"
@@ -472,10 +456,6 @@
   "opt_down": {
     "message": "下移",
     "description": "设置页 JS 动态文案"
-  },
-  "opt_drag_hint": {
-    "message": "按住拖动，调整顺序",
-    "description": "设置页：列表/变量/拖动"
   },
   "opt_editing": {
     "message": "编辑中…",
@@ -617,6 +597,11 @@
     "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
     "html": true
   },
+  "opt_hint_vars": {
+    "message": "这里定义的值可在模板里用 <code>{{名字}}</code> 引用；同名时以下面的为准。",
+    "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
+    "html": true
+  },
   "opt_hist_empty": {
     "message": "暂无翻译记录。",
     "description": "设置页：翻译记录空态"
@@ -739,10 +724,6 @@
     "message": "名称",
     "description": "设置页 JS 动态文案"
   },
-  "opt_label_path": {
-    "message": "响应提取路径（留空自动识别）",
-    "description": "设置页 JS 动态文案"
-  },
   "opt_lang_map_add": {
     "message": "加一行",
     "description": "语言代码表"
@@ -753,6 +734,13 @@
   },
   "opt_lang_map_dup": {
     "message": "这个代码已经在表里了。",
+    "description": "语言代码表"
+  },
+  "opt_export_share_hardcoded": {
+    "message": "请求模板正文里像是写死了密钥。分享版只能清空变量里的值，无法安全改模板；仍要导出吗？"
+  },
+  "opt_lang_map_bad_code": {
+    "message": "语言代码只能用字母开头，由字母、数字、- 或 _ 组成。",
     "description": "语言代码表"
   },
   "opt_lang_map_hint": {
@@ -779,9 +767,9 @@
     "message": "Simplified Chinese",
     "description": "目标语言：显示名编辑"
   },
-  "opt_lang_other": {
-    "message": "其他（自己填）",
-    "description": "目标语言：显示名编辑"
+  "opt_lang_samehint": {
+    "message": "划词面板顶栏也有一个，两边是同一个值，想临时换一门语言不用特意回这儿。",
+    "description": "设置页：目标语言下方的说明"
   },
   "opt_lang_title_prefixed": {
     "message": "目标语言：$1$",
@@ -817,14 +805,6 @@
   "opt_main_request": {
     "message": "主请求",
     "description": "设置页"
-  },
-  "opt_misc_002": {
-    "message": "译",
-    "description": "设置页：misc 区域"
-  },
-  "opt_misc_003": {
-    "message": "配置就是一段请求，参数怎么摆你说了算",
-    "description": "设置页：misc 区域"
   },
   "opt_missing_vars": {
     "message": "未填变量 $1$",
@@ -879,15 +859,6 @@
     "message": "上移",
     "description": "设置页：列表/变量/拖动"
   },
-  "opt_n_items": {
-    "message": "$1$ 项",
-    "description": "设置页",
-    "placeholders": {
-      "1": {
-        "content": "$1"
-      }
-    }
-  },
   "opt_need_one_cfg": {
     "message": "至少要留一条配置。",
     "description": "设置页：测试面板/诊断/配置操作"
@@ -936,10 +907,6 @@
     "message": "OCR 配置",
     "description": "设置页"
   },
-  "opt_ocr_direct_intro": {
-    "message": "现在是<b>图片直传</b>：截图不过 OCR，直接交给左边选中那条的<b>「图片请求模板」</b>去翻。",
-    "description": "设置页：OCR 栏头部说明（含内联标签）"
-  },
   "opt_ocr_intro": {
     "message": "<b>「翻译剪切板中的截图」</b>和<b>「框选截图翻译」</b>都先用这里<b>选中</b>的配置把图转成文字，再交给「配置」翻译。",
     "description": "设置页：OCR 栏头部说明（含内联标签）"
@@ -960,14 +927,6 @@
     "message": "点号 + 下标，例如 <code>data.translations[0].translatedText</code>。留空时会依次尝试各家常见的返回结构。",
     "description": "响应提取路径下方说明（文本）"
   },
-  "opt_ph_209": {
-    "message": "测试用的原文，默认为 Hello, world!",
-    "description": "设置页 ph 区域"
-  },
-  "opt_ph_210": {
-    "message": "填语言名或代码，比如「粤语」/ YUE",
-    "description": "设置页 ph 区域"
-  },
   "opt_ph_211": {
     "message": "/* 例： #rt-panel { border-radius: 8px } */",
     "description": "设置页 ph 区域"
@@ -983,14 +942,6 @@
   "opt_ph_214": {
     "message": "再输一遍",
     "description": "设置页 ph 区域"
-  },
-  "opt_ph_cfgname": {
-    "message": "例如：DeepSeek 翻译 / 本地 Ollama",
-    "description": "设置页 JS 动态文案"
-  },
-  "opt_ph_ocrname": {
-    "message": "例如：硅基流动",
-    "description": "设置页 JS 动态文案"
   },
   "opt_pick_at_least_one": {
     "message": "至少勾一条",
@@ -1060,15 +1011,6 @@
     "message": "保存失败：",
     "description": "设置页"
   },
-  "opt_saved_at": {
-    "message": "已保存 $1$",
-    "description": "设置页",
-    "placeholders": {
-      "1": {
-        "content": "$1"
-      }
-    }
-  },
   "opt_send": {
     "message": "发送",
     "description": "设置页：测试面板/诊断/配置操作"
@@ -1083,22 +1025,6 @@
   },
   "opt_set_007": {
     "message": "配置列表",
-    "description": "设置页：set 区域"
-  },
-  "opt_set_008": {
-    "message": "可拖动排序",
-    "description": "设置页：set 区域"
-  },
-  "opt_set_009": {
-    "message": "＋ 新建配置",
-    "description": "设置页：set 区域"
-  },
-  "opt_set_010": {
-    "message": "＋ 加一条后备请求",
-    "description": "设置页：set 区域"
-  },
-  "opt_set_011": {
-    "message": "这次会发出去的请求（Key 已打码）",
     "description": "设置页：set 区域"
   },
   "opt_set_012": {
@@ -1124,14 +1050,6 @@
   "opt_set_017": {
     "message": "左边新建一条配置开始吧",
     "description": "设置页：set 区域"
-  },
-  "opt_set_018": {
-    "message": "OCR 配置",
-    "description": "设置页：set 区域"
-  },
-  "opt_set_028": {
-    "message": "禁用外置 OCR（仅模型具有多模态时使用）",
-    "description": "OCR 栏：那个开关的标签"
   },
   "opt_set_033": {
     "message": "左边新建一条 OCR 配置开始吧",
@@ -1177,16 +1095,8 @@
     "message": "打开浏览器快捷键设置",
     "description": "设置页：set 区域"
   },
-  "opt_set_046": {
-    "message": "三条快捷键都在那一个页面里改；重载扩展后显示「未设置」的，去那里设一次就好。",
-    "description": "设置页：set 区域"
-  },
   "opt_set_047": {
     "message": "iframe 划词",
-    "description": "设置页：set 区域"
-  },
-  "opt_set_048": {
-    "message": "在网页内嵌的小页面（iframe，比如一些评论框和编辑器）里也支持划词。桥接脚本只上报选区，按钮和面板仍只有一份。",
     "description": "设置页：set 区域"
   },
   "opt_set_049": {
@@ -1250,10 +1160,6 @@
     "message": "最上面",
     "description": "设置页：set 区域"
   },
-  "opt_set_065": {
-    "message": "这个位置用于面板里的临时对比组合。默认名单在“配置”页管理。",
-    "description": "设置页：set 区域"
-  },
   "opt_set_066": {
     "message": "翻译记录条数",
     "description": "设置页：set 区域"
@@ -1268,10 +1174,6 @@
   },
   "opt_set_069": {
     "message": "按钮样式",
-    "description": "设置页：set 区域"
-  },
-  "opt_set_070": {
-    "message": "预览",
     "description": "设置页：set 区域"
   },
   "opt_set_073": {
@@ -1566,9 +1468,13 @@
     "message": "测试中…",
     "description": "设置页"
   },
-  "opt_title_201": {
-    "message": "按住左侧的手柄上下拖动，或者点右侧的 ↑ ↓",
-    "description": "设置页 title 区域"
+  "opt_tpl_hint_ocr": {
+    "message": "除占位符外原样发出；提示词直接写在文本里，不是占位符。",
+    "description": "请求模板下方的说明（OCR）"
+  },
+  "opt_tpl_hint_text": {
+    "message": "curl 或原始报文都行，除占位符外原样发出；JSON 里换行写 <code>\\n</code>。",
+    "description": "请求模板下方的说明（文本翻译）"
   },
   "opt_tpl_not_filled": {
     "message": "(还没填请求模板)",
@@ -1672,10 +1578,6 @@
     "message": "未命名供应商",
     "description": "设置页"
   },
-  "opt_unnamed_quoted": {
-    "message": "「未命名」",
-    "description": "设置页"
-  },
   "opt_untitled": {
     "message": "未命名",
     "description": "设置页：测试/轮换/配置操作"
@@ -1688,21 +1590,9 @@
     "message": "上移（越靠前越先试）",
     "description": "设置页 JS 动态文案"
   },
-  "opt_value_one_per_line": {
-    "message": "值（一行一个）",
-    "description": "设置页"
-  },
   "opt_var_005": {
     "message": "变量",
     "description": "设置页：var 区域"
-  },
-  "opt_var_click_edit": {
-    "message": "点开编辑",
-    "description": "设置页：列表/变量/拖动"
-  },
-  "opt_var_empty": {
-    "message": "空",
-    "description": "设置页：列表/变量/拖动"
   },
   "panel_all_fail_n": {
     "message": "$1$ 条都失败了",
@@ -2162,6 +2052,10 @@
     "message": "正在翻译…",
     "description": "小圆点提示：翻译中"
   },
+  "trigger_hint_badge": {
+    "message": "紫色渐变圆角方块，中间一个「译」字。默认样式",
+    "description": "触发按钮预设的说明"
+  },
   "trigger_hint_custom": {
     "message": "没有底座，粘进来的 SVG 就是按钮本身",
     "description": "触发按钮预设的说明"
@@ -2169,6 +2063,10 @@
   "trigger_hint_globe": {
     "message": "正圆底 + 线描地球（带经纬线）",
     "description": "触发按钮预设的说明"
+  },
+  "trigger_style_badge": {
+    "message": "译字方块",
+    "description": "触发按钮的三个预设名"
   },
   "trigger_style_custom": {
     "message": "自定义",
@@ -2280,6 +2178,36 @@
   },
   "bing_not_json": {
     "message": "Bing 返回的不是 JSON：$1$",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "bing_http_error": {
+    "message": "Bing 返回 HTTP $1$ $2$ —— $3$",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      }
+    }
+  },
+  "bing_no_translation": {
+    "message": "Bing 没返回译文，响应结构：$1$",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "bing_failed": {
+    "message": "Bing 翻译失败：$1$",
     "placeholders": {
       "1": {
         "content": "$1"
@@ -2439,9 +2367,6 @@
   "opt_ui_ocr_list": {
     "message": "OCR 列表"
   },
-  "opt_ui_ocr_direct": {
-    "message": "禁用外置 OCR"
-  },
   "opt_ui_ocr_test": {
     "message": "OCR 测试"
   },
@@ -2557,9 +2482,6 @@
   },
   "opt_share_export": {
     "message": "导出分享版"
-  },
-  "opt_restore_image_hint": {
-    "message": "图片配置提示"
   },
   "opt_request_management": {
     "message": "请求管理"
@@ -2740,43 +2662,6 @@
   },
   "diag_request_source": {
     "message": "请求来源"
-  },
-  "bing_http_error": {
-    "message": "Bing 返回 HTTP $1$ $2$ —— $3$",
-    "placeholders": {
-      "1": {
-        "content": "$1"
-      },
-      "2": {
-        "content": "$2"
-      },
-      "3": {
-        "content": "$3"
-      }
-    }
-  },
-  "bing_no_translation": {
-    "message": "Bing 没返回译文，响应结构：$1$",
-    "placeholders": {
-      "1": {
-        "content": "$1"
-      }
-    }
-  },
-  "bing_failed": {
-    "message": "Bing 翻译失败：$1$",
-    "placeholders": {
-      "1": {
-        "content": "$1"
-      }
-    }
-  },
-  "opt_export_share_hardcoded": {
-    "message": "请求模板正文里像是写死了密钥。分享版只能清空变量里的值，无法安全改模板；仍要导出吗？"
-  },
-  "opt_lang_map_bad_code": {
-    "message": "语言代码只能用字母开头，由字母、数字、- 或 _ 组成。",
-    "description": "语言代码表"
   },
   "opt_ui_rename": {
     "message": "编辑名称",

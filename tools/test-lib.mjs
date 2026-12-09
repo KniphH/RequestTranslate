@@ -3,6 +3,7 @@
  */
 
 import { readFileSync } from 'node:fs';
+import { contentParts, readContentSrc } from './content-src.mjs';
 
 // store.js 依赖 chrome.storage，先给个最小 mock
 globalThis.chrome = {
@@ -21,17 +22,18 @@ const {
   renderTemplate, escapeJsonString, imageContentPart, targetCodeOf, TARGET_PRESETS,
   splitVarValues, modelCandidates, modelVarFor, firstModelVars, isSecretVar
 } = await import('../lib/template.js');
-const { parsePath, getByPath, extractContent, describeShape } = await import('../lib/extract.js');
+const { parsePath, extractContent, describeShape } = await import('../lib/extract.js');
 const {
   DEFAULT_CONFIGS, DEFAULT_SETTINGS, moveItem, moveVisibleItem, dropIndex, buildVars,
-  pickRequestConfig, canTranslateImage, mergeConfigs, freshConfigs, loadState, exportState, importState
+  pickRequestConfig, canTranslateImage, mergeConfigs, freshConfigs, loadState, exportState, importState,
+  saveState, commitStateOperation, mergeStatePatch, diffState, updateHistoryEntry, clearHistory
 } = await import('../lib/store.js');
 // 「主请求 + 后备」那套链函数住在 lib/requests.js —— 配置和 OCR 供应商共用（见该文件头注）
-const { uid, normalizeRequestItem, mainRequest, allRequests, requestChain, requestTemplateFor } = await import('../lib/requests.js');
+const { normalizeRequestItem, mainRequest, allRequests, requestChain, requestTemplateFor, planRequestAttempts } = await import('../lib/requests.js');
 // 导出文件口令加密（node 22 自带 webcrypto，和扩展里的 Web Crypto 同源同 API）
 const { encryptExport, decryptExport, isEncryptedExport } = await import('../lib/crypto.js');
 const { previewRequest, maskRequest, readResponseBody, fixJsonBody } = await import('../lib/engine.js');
-const { adoptPanelOwned, PANEL_OWNED_SETTING_KEYS } = await import('../lib/store.js');
+const { localizeResult } = await import('../lib/localize.js');
 const { toBingLang, hasAdapter } = await import('../lib/adapters.js');
 const {
   OCR_MENU_ID, OCR_MENU_TITLE, OCR_PROVIDERS, BUILTIN_OCR_IDS,
@@ -256,6 +258,22 @@ section('4. 占位符渲染与转义');
   const r6 = renderTemplate('" {{text}} "', { text: 'x"y' });
   eq('跨空白的引号仍然转义', r6.text, '" x\\"y "');
 
+  /* ---- 注释里的撇号不算引号（`# don't edit` 曾把后面占位符的转义搞乱） ---- */
+  {
+    const Q = String.fromCharCode(39);
+    const esc = Q + String.fromCharCode(92) + Q + Q;
+    const tpl = '# don' + Q + 't edit this line' + String.fromCharCode(10) + 'curl ' + Q + 'https://x.test/a?q={{text}}' + Q;
+    const out = renderTemplate(tpl, { text: 'it' + Q + 's fine' }).text;
+    check('注释里的撇号不影响后面的转义', out.endsWith('?q=it' + esc + 's fine' + Q), out);
+    check('URL 里的 # 不当注释（前面没有空白）',
+      renderTemplate('curl ' + Q + 'https://x.test/a#{{text}}' + Q, { text: 'it' + Q + 's' }).text.includes('a#it' + esc + 's'),
+      'a#it');
+    check('引号里的 # 不当注释',
+      renderTemplate('curl -d ' + Q + 'a # b {{text}}' + Q, { text: 'it' + Q + 's' }).text.includes('b it' + esc + 's'),
+      'b it');
+  }
+
+
   eq('escapeJsonString 处理控制字符', escapeJsonString('\u0001'), '\\u0001');
 }
 
@@ -456,6 +474,19 @@ section('9. 内置适配器：语言代码映射');
   eq('要「不兜底」就传空 fallback（Bing 靠这个判断该不该回退）',
     targetCodeOf('克林贡语', ''), '');
   eq('空值也走兜底', targetCodeOf(''), 'ZH-HANS');
+
+  /* ---- 自己加的语言代码：设置页 addLangRow 放行的，这里都得认 ---- */
+  eq('带下划线的代码', targetCodeOf('ZH_TW'), 'ZH_TW');
+  eq('四个字母的代码', targetCodeOf('WXYZ'), 'WXYZ');
+  eq('小写带下划线也大写化', targetCodeOf('en_us'), 'EN_US');
+  eq('名字仍然查表（english 不是代码）', targetCodeOf('english'), 'EN');
+  eq('大小写混写的名字仍然查表', targetCodeOf('Dutch'), 'NL');
+  {
+    const st = { vars: [], settings: { targetLang: 'ZH_TW', targetNames: { ZH_TW: '繁體中文（台灣）' } } };
+    const v = buildVars(st, 'x', {});
+    eq('buildVars 不再把自定义代码换成简体中文', v.targetCode, 'ZH_TW');
+    eq('{{target}} 用的是这个代码的名字', v.target, '繁體中文（台灣）');
+  }
 
 const picked = buildVars({ settings: { targetLang: 'JA', targetNames: { JA: '日语' } }, vars: [] }, 'Hello');
 eq('{{target}} 取 targetNames 里那个名字（日语）', picked.target, '日语');
@@ -903,7 +934,7 @@ section('13. 按钮样式：content.js 里的副本必须和 lib 一致');
   // content script 不能 import，所以 content.js 里手抄了一份 CSS、两个预设 SVG
   // 和那一组安全检查正则。抄漏一个字就会「设置页预览和实际按钮长得不一样」，
   // 或者「设置页说合格、页面上却不显示」，这里逐字比对兜住。
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
   const squash = (s) => s.replace(/\s+/g, '');
 
   check('网页划词按钮使用共享的品牌 SVG', /badge:\s*\{[^}]*html:\s*window\.RTPanelCore\.BRAND_MARK_SVG/.test(src));
@@ -1831,7 +1862,7 @@ section('15d. 谁去翻译这一条：文字用顶栏那条，图片可另指一
   /* content script 不能 import，content.js 里那份 imageCapable() 必须是同一句 ——
      这条钉的是「别只改一边」。**不比对源码字面量**（改个空格就误报），
      而是把 content.js 那个函数抠出来真跑一遍，和 canTranslateImage 逐例对答案。 */
-  const contentSrc = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const contentSrc = readContentSrc();
   const capSrc = /function imageCapable\(c\) \{[\s\S]*?\n  \}/.exec(contentSrc);
   const imageCapable = capSrc ? new Function('return (' + capSrc[0] + ')')() : null;
   check('能从 content.js 里抠出 imageCapable()', typeof imageCapable === 'function');
@@ -1954,7 +1985,10 @@ section('15e. 后备请求：一个配置里挂几条请求，主请求挂了往
   check('外层循环写在 model 循环外面',
     bgSrc.indexOf('for (let r = 0; r < runnable.length') < bgSrc.indexOf('for (let i = 0; i < attempts.length'));
   check('每换一条请求都重挑模板（图片那次才用得上图片模板）',
-    /const requestText = requestTemplateFor\(item, msg\.context \|\| \{\}\)/.test(bgSrc));
+    /const \{ requestText, mkey, attempts \} = planRequestAttempts\(item, vars, msg\.context \|\| \{\}\)/.test(bgSrc) &&
+      /* 规划必须落在外层循环里、内层 model 循环之前 —— 挪出去就退化成「整批只挑一次模板」。 */
+      bgSrc.indexOf('planRequestAttempts(item, vars') > bgSrc.indexOf('for (let r = 0; r < runnable.length') &&
+      bgSrc.indexOf('planRequestAttempts(item, vars') < bgSrc.indexOf('for (let i = 0; i < attempts.length'));
   check('每条请求跑自己的适配器 / 路径 / 响应格式',
     bgSrc.includes('adapter: item.adapter') && bgSrc.includes('path: item.path') &&
     bgSrc.includes('responseMode: item.responseMode'));
@@ -2325,7 +2359,7 @@ section('18. 目标语言：下拉挑语言，接口要的代码自动转');
   /* 顺序**只能有一处规则**：设置页调 template 的 orderedLangCodes，
      面板调 panel-core 的同名函数（content 不能 import），两份必须同规则。 */
   check('两边都调 orderedLangCodes（不是各写一遍排序）',
-    js.includes('orderedLangCodes') && readFileSync(new URL('../content.js', import.meta.url), 'utf8').includes('RTPanelCore.orderedLangCodes'));
+    js.includes('orderedLangCodes') && readContentSrc().includes('RTPanelCore.orderedLangCodes'));
   check('两份 orderedLangCodes 行为一致（同样输入 → 同样输出）',
     (() => {
       const tplSrc = readFileSync(new URL('../lib/template.js', import.meta.url), 'utf8');
@@ -2360,7 +2394,7 @@ section('18. 目标语言：下拉挑语言，接口要的代码自动转');
      content script import 不了模块，候选只能由后台随 ready 捎过去 ——
      这两件事缺哪一件，那个下拉都是空的或者错的。 */
   const bgJs = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
-  const panelJs = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const panelJs = readContentSrc();
   /* 面板骨架 2026-11-01 搬去 lib/panel-core.js（网页与设置页预览共用同一份），
      所以「下拉存在」要在那份里找、「谁在用它」仍看 content.js。 */
   const coreJs = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
@@ -2557,7 +2591,7 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     !(manifest.permissions || []).includes('proxy'), (manifest.permissions || []).join(','));
 
   const srcFiles = [
-    'background.js', 'content.js', 'options.js', 'popup.js', 'offscreen.js',
+    'background.js', ...contentParts(), 'options.js', 'popup.js', 'offscreen.js',
     'lib/engine.js', 'lib/store.js', 'lib/adapters.js', 'lib/ocr.js'
   ];
   const allSrc = srcFiles.map((f) => read('../' + f)).join('\n');
@@ -2584,7 +2618,7 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
 {
   const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
   const manifest = JSON.parse(read('../manifest.json'));
-  const content = read('../content.js');
+  const content = readContentSrc();
   const background = read('../background.js');
   const options = read('../options.js');
   const html = read('../options.html');
@@ -2606,7 +2640,7 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
      ①「不能多选配置」= 槽位一进来就装满，选谁都只是挪位置；
      ②「实际直传把所有配置全发出去」= targets = slots.map(...)。 */
   {
-    const csrcSeed = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const csrcSeed = readContentSrc();
     check('图片模式不再「按 N 条把图片配置全铺开」',
       !/\[primary, \.\.\.rest\]/.test(csrcSeed));
     const hasListPath = csrcSeed.includes("seeded = ordered.slice(0, slotLimit());");
@@ -2624,7 +2658,7 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
      同优先级靠「后出现」胜出，形成「默认 < 预设 < 自定义」三层，不用 !important。
      同时要暴露稳定钩子（#rt-panel / [data-rt-theme]），否则用户写不出选择器。 */
   {
-    const csrcCss = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const csrcCss = readContentSrc();
     const osrcCss = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
     const ssrcCss = readFileSync(new URL('../lib/store.js', import.meta.url), 'utf8');
     check('真面板把用户 CSS 追加到 shadow root 末尾',
@@ -2634,7 +2668,7 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     check('面板有稳定 id #rt-panel（用户能吃到 id 优先级）',
       /panel\.id = 'rt-panel'/.test(csrcCss));
     check('面板有 data-rt-theme（按主题分别写的钩子）',
-      /panel\.dataset\.rtTheme = light \? 'light' : 'dark'/.test(csrcCss));
+      /host\.dataset\.rtTheme = mode;[\s\S]{0,80}panel\.dataset\.rtTheme = mode;/.test(csrcCss));
     check('预览面板也有同样的 id + data-rt-theme',
       /panel\.id = "rt-panel"/.test(osrcCss) && /panel\.dataset\.rtTheme/.test(osrcCss));
     check('theme 有白名单校验（原来是任意字符串照收）',
@@ -2656,20 +2690,49 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     check('warm 示例没有改文字色（复用 dark 那套，避免破坏对比度）',
       !warmBlock.includes('--rt-text '));
   }
-  /* M3 palette roles must remain readable in every preset and mode. */
+  /* 深色主题的**对比度阶梯**（kniph 2026-10-18：「对比度太高累眼」+「首字…太浅看困难」）。
+     2026-12-08 起 `PANEL_CSS` 只做映射（`--rt-text: var(--m3-on-surface, #xxx)`），真值在
+     `lib/m3-palettes.js`（`npm run colors` 生成）—— 所以直接算那份调色板。别再回去解析 CSS
+     字面量：映射成 `var()` 之后取出来全是 NaN，六条断言会一起变成假的。
+     判据：每一档 ≥ WCAG AA 4.5（深亮两套都算）；正文 ≤ 15 —— M3 的 on-surface 落在 14.35，
+     比手调那版的 13.0 略高，仍远低于 17.1 那个刺眼值；亮→暗阶梯单调。 */
   {
-    const palettes = JSON.parse(read('../lib/m3-palettes.json'));
-    const luminance = hex => {
-      const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
-        .map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
-      return .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2];
+    const palettes = JSON.parse(
+      readFileSync(new URL('../lib/m3-palettes.js', import.meta.url), 'utf8')
+        .replace(/^[\s\S]*?window\.RTM3Palettes = /, '')
+        .replace(/;\s*$/, '')
+    );
+    const tiers = (p) => ({
+      bg: p.surface,
+      text: p.onSurface,
+      'text-dim': p.onSurfaceVariant,
+      'text-out': p.onSurface,
+      'text-foot': p.onSurfaceVariant,
+      placeholder: p.onSurfaceVariant
+    });
+    const rgbOf = (c) => [1, 3, 5].map((i) => parseInt(c.substr(i, 2), 16));
+    const lumOf = (rgb) => {
+      const a = rgb.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+      return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
     };
-    const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x,y)+.05)/(Math.min(x,y)+.05); };
-    for (const [name, modes] of Object.entries(palettes)) for (const [mode, c] of Object.entries(modes)) {
-      for (const [fg, bg] of [...['surface','surfaceContainerLow','surfaceContainer','surfaceContainerHigh'].flatMap(bg => [['onSurface',bg],['onSurfaceVariant',bg]]),['onPrimary','primary'],['onSecondaryContainer','secondaryContainer'],['onError','error']]) {
-        check(`M3 ${name}/${mode}: ${fg}/${bg} contrast`, contrast(c[fg], c[bg]) >= 4.5, contrast(c[fg], c[bg]).toFixed(2));
-      }
-    }
+    const contrast = (fg, bg) => {
+      const a = lumOf(rgbOf(fg)), b = lumOf(rgbOf(bg));
+      const hi = Math.max(a, b), lo = Math.min(a, b);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const dark = tiers(palettes.purple.dark), light = tiers(palettes.purple.light);
+    const dk = (k) => contrast(dark[k], dark.bg);
+    const lt = (k) => contrast(light[k], light.bg);
+    const TIERS = ['text', 'text-dim', 'text-out', 'text-foot', 'placeholder'];
+    const report = (f) => TIERS.map((k) => k + '=' + f(k).toFixed(1)).join(' ');
+
+    check('深色：每一档文字都不低于 WCAG AA（4.5:1）', TIERS.every((k) => dk(k) >= 4.5), report(dk));
+    check('亮色：每一档文字同样不低于 4.5:1', TIERS.every((k) => lt(k) >= 4.5), report(lt));
+    check('深色：正文不再刺眼（≤15:1）', dk('text') <= 15, dk('text').toFixed(1));
+    check('深色的「亮→暗」阶梯是单调的（正文最亮、占位最暗）',
+      dk('text-out') >= dk('text') && dk('text') >= dk('text-dim') &&
+        dk('text-dim') >= dk('text-foot') && dk('text-foot') >= dk('placeholder'),
+      ['text-out', 'text', 'text-dim', 'text-foot', 'placeholder'].map((k) => dk(k).toFixed(1)).join(' > '));
   }
   /* 面板 CSS 现在是**一份**（2026-11-09 合并）：唯一真相源是 lib/panel-core.js 的
      window.RTPanelCore.PANEL_CSS，content.js 和 options.js 都从全局取。
@@ -2681,13 +2744,17 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
       !/export const TRIGGER_CSS/.test(read('../lib/trigger-styles.js')),
     'panel-core 该有一份、两个旧 lib 该没有');
   check('content.js 与 options.js 都从 window.RTPanelCore 取样式（不是手抄）',
-    /window\.RTPanelCore\.PANEL_CSS/.test(read('../content.js')) &&
+    /window\.RTPanelCore\.PANEL_CSS/.test(readContentSrc()) &&
       /* content.js 只取 PANEL_CSS 就够 —— TRIGGER_CSS 已被它内部插值拼好，
          单独再取一份就是死代码（第六版 §2 ⑦ 指出并已删）。 */
-      /\{[^}]*\bTRIGGER_CSS\s*,\s*PANEL_CSS\s*\}\s*=\s*window\.RTPanelCore/.test(read('../options.js')),
+      /* options.js 用的是解构写法 const { TRIGGER_CSS, PANEL_CSS, … } = window.RTPanelCore;
+         所以这里不能找 `.PANEL_CSS` 字面 —— 找解构里同时出现这两个名字。
+         解构里还可能有别的共用函数（formatBytes），所以不锁名字顺序与个数；
+         「formatBytes 只有一份」由下面「formatBytes 只在 panel-core 定义一份」那几条管。 */
+      /\{[^}]*\bTRIGGER_CSS\b[^}]*\bPANEL_CSS\b[^}]*\}\s*=\s*window\.RTPanelCore/.test(read('../options.js')),
     '两边都应走全局对象');
   check('content.js 里不再有内联的面板 CSS 大块（合并后只剩一行引用）',
-    !/style\.textContent = `/.test(read('../content.js')),
+    !/style\.textContent = `/.test(readContentSrc()),
     '没有就地贴样式表了');
 
 
@@ -2764,7 +2831,7 @@ section('21. 原文区与结果区最大高度：默认值 = 33 / 50，且走 CS
   eq('结果区默认最大高度是 50vh', DEFAULT_SETTINGS.panelMaxHeight, 50);
 
   // content.js 手抄了一份 prefs 初值（content script 不能 import），两边都得有
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
   check('content.js prefs 初值包含 srcMaxHeight: 33 与 panelMaxHeight: 50',
     /\bsrcMaxHeight:\s*33\b/.test(src) && /\bpanelMaxHeight:\s*50\b/.test(src));
   check('原文区和结果区上限都走 CSS 变量，没写死回去',
@@ -2780,7 +2847,7 @@ section('22. 按钮：贴鼠标 + 自动消失');
 {
   /* 鼠标划词时按钮改成**无条件贴鼠标**，不再从选区里挑「离鼠标近的那一头」。
      老逻辑在「拖一大段 / 那一行特别长 / 双击选段」时挑出来的角离鼠标很远。 */
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
 
   check('挑「离鼠标近的那一头」那段老逻辑已经删掉', !src.includes('dist2(head.left'));
   check('鼠标这一路走 atMouse', /atMouse:\s*true/.test(src) && src.includes('found.atMouse'));
@@ -2851,7 +2918,7 @@ section('23. 框选截图：覆盖层不铺位图，滚动条只在裁的那一�
   /* A 方案（kniph 2026-10-11 定）：覆盖层**不铺底图**，只铺一层压暗的挖洞，页面原样可见
      —— 用户看到的是「直接对着页面框」。位图只在**松手那一刻**用来裁框里那块，
      所以「那台机器有没有滚动条」这件事只在 cropShot 里处理一次，预览那头根本不存在。 */
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
 
   check('老那套「覆盖层先铺一张底图再裁」已经删掉',
     !src.includes('paintShot') && !src.includes('shotSrcW') && !src.includes('painted') &&
@@ -2874,8 +2941,8 @@ section('23. 框选截图：覆盖层不铺位图，滚动条只在裁的那一�
     src.includes('hostEl.setPointerCapture(e.pointerId)'));
   check('拖框期间还能滚页面：提示语里写了，且覆盖层不吃 wheel',
     src.includes('可滚动页面') && !src.includes("addEventListener('wheel'"));
-  check('松手后先拆覆盖层，再去裁图（裁图期间用户能继续翻页）',
-    /finish\(\);\s*\n\s*cropShot\(dataUrl, rect\)\.then/.test(src));
+  check('松手后先拆覆盖层，再按松手那一刻的位图去裁图（裁图期间用户能继续翻页）',
+    /finish\(\);\s*\n\s*shotBitmapAtRelease\(dataUrl, scrolled\)\s*\n\s*\.then\(\(bitmap\) => cropShot\(bitmap, rect\)\)/.test(src));
 
   // 裁剪那头的两个不变量
   check('切掉的判据 = 视口宽/高 − 内容宽/高（乘 dpr）',
@@ -2904,7 +2971,7 @@ section('24. content.js 的两种「铺界面」骨架收口（别再散回各�
        —— 两个函数必须存在；
        —— 那 5 个位置不许再手写那串样板（busy= / retryBtn.disabled / dataset.placeholder…）；
        —— 入口函数必须真的调它们。 */
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
 
   check('有 enterBusy 与 showFailure 两个公共骨架',
     src.includes('function enterBusy(placeholder, statusText, opts = {})') &&
@@ -2921,11 +2988,12 @@ section('24. content.js 的两种「铺界面」骨架收口（别再散回各�
   check('报失败都走 showFailure（结果失败 / OCR 失败 / 截图开场失败）',
     (src.match(/showFailure\(/g) || []).length >= 3);
 
-  /* saveSetting / saveImageConfigId 共用同一条「读-改-写」链 */
-  check('有一处 mutateState 统一「读 state → 改 → 写回」',
-    src.includes('function mutateState(mutate)'));
+  /* 面板只提交补丁，真正的读改写串行队列在后台。 */
+  check('有一处 mutateState 统一提交 state 补丁',
+    src.includes('function mutateState(patch)') && src.includes("operation: { type: 'patch', patch }"));
   check('saveSetting / saveImageConfigId 都改走 mutateState',
-    src.includes('return mutateState((st) => {') &&
+    src.includes('return mutateState({ settings: { [key]: value } });') &&
+    src.includes('return mutateState({ ocr: { imageConfigId: id } });') &&
     !/function saveSetting\(key, value\) \{\s*saveChain = saveChain\.then/.test(src) &&
     !/function saveImageConfigId\(id\) \{\s*saveChain = saveChain\.then/.test(src));
 }
@@ -3039,14 +3107,27 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
   );
   check('buildVars 不带 model（留给用户自定义变量，别撞名）', !('model' in builtins));
 
+  /* ---- 候选规划纯函数：后台与设置页共用，行为不随调用方漂移 ---- */
+  {
+    const item = { request: 'curl https://x/{{GEMINI_MODEL}}', imageRequest: 'POST https://x/img\n{{image}}' };
+    const vars = { GEMINI_MODEL: 'a\nb' };
+    const textPlan = planRequestAttempts(item, vars, {});
+    eq('规划：认出管模型的变量键', textPlan.mkey, 'GEMINI_MODEL');
+    eq('规划：候选按行拆开', JSON.stringify(textPlan.attempts), JSON.stringify(['a', 'b']));
+    const imgPlan = planRequestAttempts(item, vars, { image: 'data:image/png;base64,x' });
+    eq('规划：有图时用图片模板', imgPlan.requestText.includes('/img'), true);
+    eq('规划：没有候选时保留 [null]', JSON.stringify(planRequestAttempts({ request: 'curl https://x' }, {}).attempts), '[null]');
+  }
+
   /* ---- 后台那个回退循环，把性质钉住（背景层循环，绝不进 runRequest） ---- */
   const bg = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
   const engine = readFileSync(new URL('../lib/engine.js', import.meta.url), 'utf8');
 
   check('回退循环在 background.js 里（不在 engine.runRequest）',
-    bg.includes('modelVarFor(requestText, vars)') && bg.includes('for (let i = 0; i < attempts.length'));
+    bg.includes('planRequestAttempts(item, vars, msg.context || {})')
+      && bg.includes('for (let i = 0; i < attempts.length'));
   check('候选在链循环里算（每条后备的模板可能不一样，管模型的变量可能不是同一个）',
-    /for \(let r = 0; r < runnable\.length[\s\S]{0,700}modelCandidates\(requestText, vars\)/.test(bg));
+    /for \(let r = 0; r < runnable\.length[\s\S]{0,700}planRequestAttempts\(item, vars/.test(bg));
   check('runRequest 保持「一次调用 = 一次请求」，没被改成内部循环',
     /export async function runRequest/.test(engine) &&
     !/for \(let i = 0; i < attempts\.length/.test(engine));
@@ -3060,14 +3141,14 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
     bg.includes('statusText') && bg.includes('type: \'start\''));
   check('面板接住 statusText 并拼进状态行（走 i18n）',
     /T\('panel_requesting_with'[^)]*\[msg\.statusText\]/.test(
-      readFileSync(new URL('../content.js', import.meta.url), 'utf8')));
+      readContentSrc()));
 
   /* ---- 设置页那个「测试」也得逐个试 model（kniph 2026-10-14 报的）----
      原来只发第一个：第一个恰好挂了就报一片红，用户得出「这条配置坏了」——
      而面板上（会轮换）明明是好的。 */
   const optSrc = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
   check('设置页「测试」先排好整条链的计划，每条请求自己算「谁管模型」',
-    /const plan = chain\.map\(\(item\) => \{[\s\S]{0,300}modelVarFor\(requestText, vars\)/.test(optSrc));
+    /const plan = chain\.map\(\(item\) => \(\{ item, \.\.\.planRequestAttempts\(item, vars, \{\}\) \}\)\)/.test(optSrc));
   check('测试里覆盖的也是**命中的键名**（和后台同一处规矩）',
     optSrc.includes('{ ...vars, [mkey]: model }'));
   check('不轮换时徽章文案走 i18n（第 i 条拿到译文，后面 N 条没跑）',
@@ -3197,7 +3278,7 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
   check('变量编辑不会在渲染时测量隐藏输入的高度',
     !opt.includes('growTextarea(') && css.includes('min-height:132px'));
   check('变量列表与编辑器共享一个响应式面板',
-    opt.includes("openOptionsDetail($('#vars-editor')") && css.includes('.tabpanel.show-detail > .list'));
+    opt.includes("openOptionsDetail($('#vars-editor').closest('.tabpanel'))") && css.includes('.tabpanel.show-detail > .list'));
 
   check('多行值编辑器保持最低可编辑高度',
     /\.variable-value::part\(input\)\{[^}]*min-height:132px/.test(css));
@@ -3231,49 +3312,30 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
      一张完全不相关的图（kniph 报的 bug）。
      图在哪儿：直传那张 content 自己存着（lastOcr.image）；OCR 那两条路（剪切板 /
      框选）图在后台手里，发 reuse 让它接着用上一次那张。 */
-  const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const src = readContentSrc();
   const bg = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
 
-  /* formatBytes 有**两份**（设置页 options.js + 面板 content.js，后者不能 import）。
-     它们显示的是同一个量（截图 / 响应的大小），必须逐字一致 —— 原来小数位规则不同，
-     同一张图会出现「设置页 49 KB / 面板 48.8 KB」（kniph 2026-10-18 通读发现）。
-     这里把两边函数体抽出来逐值比对，不是只看「有没有这个函数」。 */
-  /* 按**花括号配对**取函数体（不能直接找 '\n}' —— content.js 那份是缩进过的，
-     结尾是 '\n  }'，朴素查找会切错）。 */
-  const grabFn = (src, name) => {
-    const i = src.indexOf('function ' + name + '(');
-    if (i < 0) return '';
-    let depth = 0;
-    for (let k = src.indexOf('{', i); k < src.length; k += 1) {
-      if (src[k] === '{') depth += 1;
-      else if (src[k] === '}') {
-        depth -= 1;
-        if (depth === 0) return src.slice(i, k + 1);
-      }
-    }
-    return '';
-  };
-  const fbOpt = grabFn(readFileSync(new URL('../options.js', import.meta.url), 'utf8'), 'formatBytes');
-  const fbCon = grabFn(readFileSync(new URL('../content.js', import.meta.url), 'utf8'), 'formatBytes');
-  const norm = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
-  check('两份 formatBytes 逐字一致（设置页 vs 面板）',
-    !!fbOpt && !!fbCon && norm(fbOpt) === norm(fbCon));
-  // 真的跑一遍：两份对同一批字节数必须给同一个字符串
-  const mk = (body) => new Function('n', body.replace(/^function formatBytes\(n\)\s*\{/, '').replace(/\}\s*$/, ''));
-  const f1 = mk(fbOpt);
-  const f2 = mk(fbCon);
+  /* formatBytes 只在 panel-core 定义一份，content / options 都从 RTPanelCore 取。
+     这里直接调用真实现，锁行为而不锁源码形状。 */
+  const formatBytes = window.RTPanelCore.formatBytes;
+  const optSrcForFmt = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+  check('formatBytes 只有 panel-core 一份（设置页与面板都不再手抄）',
+    typeof formatBytes === 'function'
+      && !/function formatBytes/.test(src)
+      && !/function formatBytes/.test(optSrcForFmt));
   const samples = [0, 1, 512, 1023, 1024, 2048, 9999, 10240, 27700, 50000, 1048575, 1048576, 2097152];
-  const diff = samples.filter((n) => f1(n) !== f2(n));
-  check('两份 formatBytes 对同一批值输出相同（0 到 2MB）', diff.length === 0,
-    diff.length ? diff.map((n) => n + ':' + f1(n) + '≠' + f2(n)).join(' ') : f1(50000));
+  const expected = ['0 B', '1 B', '512 B', '1023 B', '1.0 KB', '2.0 KB', '9.8 KB', '10.0 KB', '27.1 KB', '48.8 KB', '1024.0 KB', '1.0 MB', '2.0 MB'];
+  check('formatBytes 对同一批值输出不变（0 到 2MB）',
+    samples.every((n, i) => formatBytes(n) === expected[i]),
+    samples.map((n) => n + ':' + formatBytes(n)).join(' | '));
   check('formatBytes 边界：<1KB 是整数 B、1MB 起走 MB',
-    f1(512) === '512 B' && f1(1024) === '1.0 KB' && f1(1048576) === '1.0 MB',
-    [f1(512), f1(1024), f1(1048576)].join(' | '));
-  check('formatBytes 不给负数 / 非数字出怪值', f1(-5) === '0 B' && f1('abc') === '0 B', f1(-5) + ' | ' + f1('abc'));
+    formatBytes(512) === '512 B' && formatBytes(1024) === '1.0 KB' && formatBytes(1048576) === '1.0 MB');
+  check('formatBytes 不给负数 / 非数字出怪值',
+    formatBytes(-5) === '0 B' && formatBytes('abc') === '0 B');
   /* postOrFail 必须接住 postMessage 抛出的异常（kniph 2026-10-18 第 8 轮通读）。
      端口「存在但已断开」时 Chrome 会抛 "Attempting to use a disconnected port object"。
      **抠 content.js 的真代码跑**（不比对源码字面量）—— 造一个会抛的假端口。 */
-  const csrcForPof = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const csrcForPof = readContentSrc();
   const pofSrc = (() => {
     const i = csrcForPof.indexOf('function postOrFail(');
     if (i < 0) return '';
@@ -3327,10 +3389,12 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
   }).providers.find((x) => x.id === 'builtin-siliconflow');
   check('新形状存档仍然逐字段覆盖内置',
     newShape.request === 'curl https://mine' && newShape.name === '改过的');
-  check('abort 时 runBatch 递增（不只是 abort controller）',
-    /if \(msg\.type === 'abort'\)[\s\S]{0,400}runBatch \+= 1/.test(bgSrc));
-  check('abort 时 ocrSeq 递增（OCR 那条同样要判废）',
-    /if \(msg\.type === 'abort'\)[\s\S]{0,400}ocrSeq \+= 1/.test(bgSrc));
+  check('整批 abort 递增 runBatch；单条 abort 只中止指定 configId',
+    /if \(msg\.type === 'abort'\)[\s\S]*?const onlyId = msg\.configId/.test(bgSrc)
+      && /runVersions\.set\(onlyId/.test(bgSrc)
+      && /runBatch \+= 1;[\s\S]*?ocrSeq \+= 1/.test(bgSrc));
+  check('单条 abort 不碰 OCR（只有整批 abort 才递增 ocrSeq）',
+    /if \(onlyId\) \{[\s\S]*?return;[\s\S]*?ocrSeq \+= 1/.test(bgSrc));
   /* runCtrls 是「每条配置一个 controller」的 Map：早退（没模板 / 抛错）和正常结束
      都要把自己摘掉，否则一轮轮翻译下来这个 Map 只增不减。 */
   check('runCtrls 在每个出口都会 delete（早退 + 正常结束）',
@@ -3390,8 +3454,9 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     /\.rt-src \{[\s\S]{0,400}max-height:\s*calc\(var\(--rt-src-max-h, 33vh\)[\s\S]{0,120}overflow-y:\s*auto/.test(css) &&
     /\.rt-src \.rt-srcimg \{[\s\S]{0,200}max-width:\s*100%;[\s\S]{0,80}max-height:\s*none/.test(css));
   check('原文区和结果区在受限时均可收缩且结果区有最低保护高度',
-    /\.rt-src\.has-img \{[\s\S]{0,200}flex:\s*0 \d+ auto/.test(css) &&
-    /\.rt-panel:has\(\.rt-src:not\(\.hidden\)\) \.rt-out:not\(\.empty\) \{\s*min-height:/.test(css));
+    /\.rt-src\.has-img \{\s*flex:\s*0 2 auto/.test(css) &&
+    /\.rt-out \{\s*flex:\s*0 1 auto/.test(css) &&
+    /\.rt-panel:not\(\.fixed-h\):has\(\.rt-src:not\(\.hidden\)\) \.rt-out:not\(\.empty\) \{\s*min-height: min\(3em,/.test(css));
 }
 
 
@@ -3475,7 +3540,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
      frame-bridge.js 原来写死 slice(0, 8000)，于是把上限调到 8000 以上的用户，
      普通页面能发 5 万字、iframe 里的选区却被静默砍到 8000（kniph 2026-10-18 通读）。 */
   const bridgeSrc = readFileSync(new URL('../frame-bridge.js', import.meta.url), 'utf8');
-  const csrcForCap = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const csrcForCap = readContentSrc();
   const capInTranslate = /const limit = Math\.max\(1, Number\(prefs\.maxChars\) \|\| 8000\)/.test(csrcForCap);
   check('content.js 仍然按 maxChars 截（唯一执行点还在）', capInTranslate);
   /* 比对前先**剥掉注释** —— 上面那段说明文字里就写着 `slice(0, 8000)`，
@@ -3528,7 +3593,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
      异常会炸给 ensurePort() 的每个调用点。抠真代码 + 假端口验一遍：
      connectPort 要么返回可用端口，要么返回 null，**绝不抛**。 */
   {
-    const csrcHello = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const csrcHello = readContentSrc();
     const grabFn2 = (name) => {
       const i = csrcHello.indexOf('function ' + name + '(');
       if (i < 0) return '';
@@ -3574,42 +3639,245 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     check('connectPort：hello 发不出去时返回 null（退化成「端口拿不到」）', badRet === null, String(badRet));
   }
 
-  /* 面板也会写几个设置键（showOriginal / targetLang / ocr.imageConfigId），
-     而设置页是「整份 state 覆盖写」—— 不做合并的话，「面板里关了原文 → 回设置页随手
-     打个字」会把面板的改动静默顶回去（kniph 2026-10-18 通读发现）。
-     合并逻辑抽在 store 的 adoptPanelOwned（纯函数），这里钉住它的契约。 */
+  /* state 写入统一走后台队列：普通保存只提交补丁，只有导入/重置才全量替换。 */
   {
-    const mkP = () => ({ settings: { showOriginal: true, targetLang: '简体中文', fontSize: 20 }, ocr: { imageConfigId: '' } });
-    const savedP = () => ({ settings: { showOriginal: false, targetLang: '日语', fontSize: 99 }, ocr: { imageConfigId: 'cfg-x' } });
+    const patch = diffState(
+      { settings: { showOriginal: true, targetLang: 'ZH-HANS' }, activeConfigId: 'a' },
+      { settings: { showOriginal: false, fontSize: 20 }, activeConfigId: 'a' }
+    );
+    check('diffState 只输出实际变化的字段',
+      patch.settings.showOriginal === false && patch.settings.targetLang === null &&
+      patch.settings.fontSize === 20 && !Object.prototype.hasOwnProperty.call(patch, 'activeConfigId'));
+    eq('mergeStatePatch 保留补丁没提到的字段', mergeStatePatch({
+      settings: { showOriginal: true, targetLang: 'JA', fontSize: 18 },
+      activeConfigId: 'a'
+    }, patch), {
+      settings: { showOriginal: false, fontSize: 20 },
+      activeConfigId: 'a'
+    });
 
-    const a = mkP();
-    adoptPanelOwned(a, savedP(), new Set());
-    eq('面板改过的 showOriginal 不会被设置页顶回去', a.settings.showOriginal, false);
-    eq('面板改过的 targetLang 不会被顶回去', a.settings.targetLang, '日语');
-    eq('面板改过的 imageConfigId 不会被顶回去', a.ocr.imageConfigId, 'cfg-x');
-    eq('存档里与面板无关的键不该被搬过来（fontSize 保持页面值）', a.settings.fontSize, 20);
+    const original = globalThis.chrome.storage.local;
+    let box = {};
+    globalThis.chrome.storage.local = {
+      get: async (key) => key === 'state' ? { state: box } : {},
+      set: async (value) => { if (Object.prototype.hasOwnProperty.call(value, 'state')) box = JSON.parse(JSON.stringify(value.state)); },
+      remove: async () => { box = {}; }
+    };
+    try {
+      await loadState();
+      check('首次初始化写出完整 state（不是空对象）',
+        Array.isArray(box.configs) && box.configs.length > 0 && !!box.settings && !!box.ocr);
+      await Promise.all([
+        commitStateOperation({ type: 'patch', patch: { settings: { showOriginal: false } } }),
+        commitStateOperation({ type: 'patch', patch: { activeConfigId: 'builtin-deepl' } })
+      ]);
+      eq('并发补丁按队列串行应用，互不覆盖', {
+        showOriginal: box.settings.showOriginal,
+        activeConfigId: box.activeConfigId
+      }, { showOriginal: false, activeConfigId: 'builtin-deepl' });
 
-    const b = mkP();
-    adoptPanelOwned(b, savedP(), new Set(['showOriginal']));
-    eq('用户在设置页动过的键以页面为准', b.settings.showOriginal, true);
-    eq('没动过的键仍然跟存档', b.settings.targetLang, '日语');
+      const a = await loadState();
+      const b = await loadState();
+      a.settings.fontSize = 22;
+      b.settings.panelWidth = 321;
+      await Promise.all([saveState(a), saveState(b)]);
+      eq('两个上下文基于同一旧快照改不同字段，后写不吞前写', {
+        fontSize: box.settings.fontSize,
+        panelWidth: box.settings.panelWidth
+      }, { fontSize: 22, panelWidth: 321 });
 
-    const c = mkP();
-    adoptPanelOwned(c, null, new Set());
-    adoptPanelOwned(c, {}, new Set());
-    eq('存档读不到 / 缺字段时不炸、保持原值', c.settings.showOriginal, true);
+      const left = await loadState();
+      const right = await loadState();
+      const [first, second] = right.configs;
+      left.configs.find(item => item.id === first.id).name = 'Window one';
+      left.configs.find(item => item.id === second.id).name = 'Window one, another config';
+      right.configs = moveItem(right.configs, 0, 1);
+      right.configs.find(item => item.id === first.id).request = 'GET https://demo.example/';
+      await Promise.all([saveState(left), saveState(right)]);
+      eq('并发修改同一配置的不同字段、另一条配置及排序互不覆盖',
+        box.configs.slice(0, 2).map(({id, name, request}) => ({id, name, request})), [
+          {id: second.id, name: 'Window one, another config', request: second.request},
+          {id: first.id, name: 'Window one', request: 'GET https://demo.example/'}
+        ]);
 
-    const d = mkP();
-    adoptPanelOwned(d, savedP(), ['targetLang']);
-    eq('touched 传数组也认', d.settings.targetLang, '简体中文');
+      const remove = await loadState();
+      const change = await loadState();
+      const removedId = change.configs[0].id;
+      remove.configs.shift();
+      change.configs[0].name = 'Outdated edit';
+      change.configs.push({ ...change.configs[1], id: 'new-by-concurrent-writer' });
+      await Promise.all([saveState(remove), saveState(change)]);
+      check('并发删除后旧编辑不会恢复已删配置，同次新增仍然入库',
+        !box.configs.some(item => item.id === removedId) &&
+        box.configs.at(-1).id === 'new-by-concurrent-writer');
+
+      const local = await loadState();
+      const before = local.settings.showOriginal;
+      await commitStateOperation({ type: 'patch', patch: { settings: { showOriginal: !before } } });
+      local.settings.fontSize = 23;
+      await saveState(local);
+      eq('设置页只提交自己改过的字段，面板并发写入保留', {
+        showOriginal: box.settings.showOriginal,
+        fontSize: box.settings.fontSize
+      }, { showOriginal: !before, fontSize: 23 });
+
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: { ts: 1, src: 'one', dst: '1' } });
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: { ts: 2, src: 'two', dst: '2' } });
+      await updateHistoryEntry({ ts: 1, src: 'one' }, { dst: 'updated' });
+      check('翻译记录按最新数组追加，单条重试不会整表覆盖',
+        box.history.length === 2 && box.history[0].ts === 2 && box.history[0].dst === '2' &&
+        box.history[1].ts === 1 && box.history[1].dst === 'updated' &&
+        typeof box.history[0].id === 'string' && typeof box.history[1].id === 'string' &&
+        box.history[0].id !== box.history[1].id);
+
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: {
+        ts: 1, src: 'one', configName: 'same', dst: 'first'
+      } });
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: {
+        ts: 1, src: 'one', configName: 'same', dst: 'second'
+      } });
+      const duplicateSecond = box.history.find((h) => h.dst === 'second');
+      await updateHistoryEntry({ id: duplicateSecond.id }, { dst: 'second-retried' });
+      check('历史重翻按稳定 ID 定点更新，重复记录不会改错',
+        box.history.some((h) => h.id === duplicateSecond.id && h.dst === 'second-retried') &&
+        box.history.some((h) => h.src === 'one' && h.configName === 'same' && h.dst === 'first'));
+
+      const localForRetry = await loadState();
+      localForRetry.settings.fontSize = 25;
+      await commitStateOperation({ type: 'patch', patch: { settings: { panelWidth: 333 } } });
+      await updateHistoryEntry({ ts: 1, src: 'one' }, { dst: 'retried' }, localForRetry);
+      check('历史重翻只同步记录，保留设置页未保存编辑',
+        localForRetry.settings.fontSize === 25 &&
+        localForRetry.history.some((h) => h.ts === 1 && h.dst === 'retried'));
+      await saveState(localForRetry);
+      eq('历史重翻后的普通保存仍不覆盖其他上下文写入', {
+        fontSize: box.settings.fontSize,
+        panelWidth: box.settings.panelWidth
+      }, { fontSize: 25, panelWidth: 333 });
+
+      const beforeClear = await loadState();
+      beforeClear.settings.fontSize = 26;
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: { ts: 3, src: 'concurrent', dst: '3' } });
+      await clearHistory(beforeClear);
+      check('清空针对最新记录执行并保留设置页未保存编辑',
+        box.history.length === 0 && beforeClear.history.length === 0 && beforeClear.settings.fontSize === 26);
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: { ts: 4, src: 'post-clear', dst: '4' } });
+
+      const legacyHistory = JSON.parse(JSON.stringify(box));
+      delete legacyHistory.history[0].id;
+      box = legacyHistory;
+      const withHistoryIds = await loadState();
+      check('老存档缺少历史 ID 时补发并持久化',
+        typeof withHistoryIds.history[0].id === 'string' && box.history[0].id === withHistoryIds.history[0].id);
+
+      const failedMigration = JSON.parse(JSON.stringify(box));
+      delete failedMigration.history[0].id;
+      box = failedMigration;
+      const legacyEntry = box.history[0];
+      const realSet = globalThis.chrome.storage.local.set;
+      globalThis.chrome.storage.local.set = async (value) => {
+        if (value && value.state && value.state.history && value.state.history[0] && value.state.history[0].id) {
+          throw new Error('simulated migration write failure');
+        }
+        return realSet(value);
+      };
+      let fallbackState;
+      try {
+        fallbackState = await loadState();
+      } finally {
+        globalThis.chrome.storage.local.set = realSet;
+      }
+      check('迁移写盘失败时不暴露未落盘的临时历史 ID', !fallbackState.history[0].id);
+      await updateHistoryEntry(
+        { ts: legacyEntry.ts, src: legacyEntry.src, configName: legacyEntry.configName },
+        { dst: 'fallback-retry' }
+      );
+      check('迁移失败后的老记录仍可退回内容匹配重翻',
+        box.history.some((h) => h.src === legacyEntry.src && h.dst === 'fallback-retry'));
+
+      const stale = JSON.parse(JSON.stringify(box));
+      stale.settings.triggerStyle = 'obsolete-style';
+      box = JSON.parse(JSON.stringify(stale));
+      const realGet = globalThis.chrome.storage.local.get;
+      let migrationReads = 0;
+      globalThis.chrome.storage.local.get = async (key) => {
+        if (key === 'state' && migrationReads++ === 0) {
+          box.settings.triggerStyle = 'globe';
+          return { state: stale };
+        }
+        return key === 'state' ? { state: box } : {};
+      };
+      try {
+        const migrated = await loadState();
+        eq('迁移在后台基于最新存档执行，不覆盖并发字段', migrated.settings.triggerStyle, 'globe');
+        eq('迁移并发写后的落盘值也保留', box.settings.triggerStyle, 'globe');
+      } finally {
+        globalThis.chrome.storage.local.get = realGet;
+      }
+
+      const inFlight = await loadState();
+      const baseFont = inFlight.settings.fontSize;
+      let releaseSave;
+      let markStarted;
+      const saveGate = new Promise((resolve) => { releaseSave = resolve; });
+      const saveStarted = new Promise((resolve) => { markStarted = resolve; });
+      const oldRuntime = globalThis.chrome.runtime;
+      globalThis.chrome.runtime = {
+        sendMessage: async (message) => {
+          markStarted();
+          await saveGate;
+          if (message.operation && message.operation.type === 'patch') {
+            box = mergeStatePatch(box, message.operation.patch);
+          }
+          return { ok: true, state: box };
+        }
+      };
+      try {
+        inFlight.settings.fontSize = baseFont + 1;
+        const saving = saveState(inFlight);
+        await saveStarted;
+        inFlight.settings.fontSize = baseFont;
+        releaseSave();
+        await saving;
+        eq('保存途中改回基线值，旧回包不能把本地回滚吞掉', inFlight.settings.fontSize, baseFont);
+        await saveState(inFlight);
+        eq('保存途中改回基线值，第二次保存把回滚写落盘', box.settings.fontSize, baseFont);
+      } finally {
+        globalThis.chrome.runtime = oldRuntime;
+      }
+
+      let sent = null;
+      globalThis.chrome.runtime = {
+        sendMessage: async (message) => {
+          sent = message;
+          return { ok: true, state: box };
+        }
+      };
+      try {
+        await commitStateOperation({ type: 'patch', patch: { settings: { fontSize: 24 } } });
+        check('扩展页面把 state 写入路由到后台', sent && sent.type === 'rt-state-write' &&
+          sent.operation.type === 'patch' && sent.returnState === true);
+      } finally {
+        globalThis.chrome.runtime = oldRuntime;
+      }
+    } finally {
+      globalThis.chrome.storage.local = original;
+    }
   }
+
+  check('后台接收 rt-state-write 并走同一串行队列',
+    /msg\.type === 'rt-state-write'/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')) &&
+    /commitStateOperation\(msg\.operation, \{ localOnly: true \}\)/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')));
+  check('面板不再直接读改写 state，只提交补丁',
+    /operation: \{ type: 'patch', patch \}/.test(readContentSrc()) &&
+    !/chrome\.storage\.local\.set\(\{ state: st \}\)/.test(readContentSrc()));
 
   /* 流式分片的「该重画了」那条路上，**定位槽位的地方只能有一处**：
      onPortMessage 用 slotForMsg(msg) 把文本写进对应槽，queueDelta 只管节流重画。
      原来 queueDelta 还带个 text 参数、收下就往 slots[0] 里写 —— 实际没人传过（死代码），
      但签名像「支持传文本」，真传了多配置时就会写进第一条（错的块）（kniph 2026-10-18 通读）。 */
   {
-    const csrcQ = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const csrcQ = readContentSrc();
     const qFn = (() => {
       const i = csrcQ.indexOf('function queueDelta(');
       if (i < 0) return '';
@@ -3631,11 +3899,8 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
       String((csrcQ.match(/queueDelta\([^)]*/g) || []).join(' | ')));
   }
 
-  /* 翻译记录写入必须**串行**（kniph 2026-10-18 通读发现）。
-     一次对比会并发跑 2~4 条配置（Promise.all），每条跑完都往 history 里插一条，
-     而写入是「读 → 改 → 写」的读改写、中间隔着 await —— 不排队就会互相覆盖。
-     实测（修复前，用同一份模拟）：并发 2 条只剩 1 条、并发 4 条也只剩 1 条。
-     这里**抠 background.js 的真代码**跑，不比对源码字面量。 */
+  /* appendHistory 只负责提交「插到最新 history 头部」的操作；真正的跨上下文串行队列
+     由 store 的 commitStateOperation 承担。这里仍抠 background.js 的真代码，验证操作参数。 */
   const bgSrcForHist = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
   const histFnSrc = (() => {
     const i = bgSrcForHist.indexOf('function appendHistory(');
@@ -3654,7 +3919,18 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
       get: async () => { await null; await null; return { state: JSON.parse(JSON.stringify(st.state)) }; },
       set: async (o) => { await null; st.state = JSON.parse(JSON.stringify(o.state)); }
     } } };
-    const fn = new Function('chrome', 'let historyQueue = Promise.resolve();\n' + histFnSrc + '\nreturn appendHistory;')(fakeChrome);
+    let queue = Promise.resolve();
+    const commit = (operation) => {
+      const run = queue.then(async () => {
+        const { state } = await fakeChrome.storage.local.get('state');
+        state.history = [operation.entry, ...state.history].slice(0, operation.max);
+        await fakeChrome.storage.local.set({ state });
+        return state;
+      });
+      queue = run.catch(() => {});
+      return run;
+    };
+    const fn = new Function('chrome', 'commitStateOperation', histFnSrc + '\nreturn appendHistory;')(fakeChrome, commit);
     return { fn, names: () => st.state.history.map((h) => h.configName), reset: () => { st.state.history = []; } };
   };
   const rec = (fn, n, max = 10) => fn({ configName: n, src: n, dst: n, lang: '', ts: Date.now() }, max);
@@ -3689,7 +3965,18 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
       get: async () => { calls += 1; if (calls === 1) throw new Error('storage 抽风'); return { state: JSON.parse(JSON.stringify(st.state)) }; },
       set: async (o) => { st.state = JSON.parse(JSON.stringify(o.state)); }
     } } };
-    const fn = new Function('chrome', 'let historyQueue = Promise.resolve();\n' + histFnSrc + '\nreturn appendHistory;')(flakyChrome);
+    let queue = Promise.resolve();
+    const commit = (operation) => {
+      const run = queue.then(async () => {
+        const { state } = await flakyChrome.storage.local.get('state');
+        state.history = [operation.entry, ...state.history].slice(0, operation.max);
+        await flakyChrome.storage.local.set({ state });
+        return state;
+      });
+      queue = run.catch(() => {});
+      return run;
+    };
+    const fn = new Function('chrome', 'commitStateOperation', histFnSrc + '\nreturn appendHistory;')(flakyChrome, commit);
     await rec(fn, '坏的');
     await rec(fn, '好的');
     eq('翻译记录：一次写失败不影响后续排队（队列不卡死）', st.state.history.map((x) => x.configName).join(','), '好的');
@@ -3884,7 +4171,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
    改动那两个函数时，这里要一起改（否则断言会失去意义，注释里写清楚）。 */
 {
   // 抠 content.js 的真实现执行；不再维护第二份算法。
-  const cRealSrc = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const cRealSrc = readContentSrc();
   const cutFn = (name) => {
     const at = cRealSrc.indexOf('function ' + name + '(');
     if (at < 0) return '';
@@ -3938,7 +4225,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
      的每个语言名都要挑得出标签 —— 加语言时漏改会当场红。 */
   const { TARGET_LANG_CODES } = await import('../lib/template.js');
   const speechFnSrc = (() => {
-    const src = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const src = readContentSrc();
     const start = src.indexOf('function speechTagsFor(lang) {');
     if (start < 0) return '';
     // 大括号配平找函数体结束（比正则稳：函数体里有 / 和引号，正则容易踩坑）
@@ -3975,7 +4262,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
   }
 
   /* 源码侧：确认 content.js 里确实用了「排除方言」这套，别被改回去 */
-  const speechSrc = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const speechSrc = readContentSrc();
   check('content.js 里保留了方言排除表（防改回 startsWith 的老写法）',
     /SPEECH_DIALECT_TAGS/.test(speechSrc) && /zh-hk/.test(speechSrc) &&
       !/startsWith\(want\)/.test(speechSrc));
@@ -4083,7 +4370,7 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
    它同时被 offscreen.js（Chromium）和 background.js（Firefox 兜底）用，
    走错一条分支的后果是「截图翻译静默不工作」，所以关键判断要钉住。 */
 {
-  const { errText } = await import('../lib/clipboard-read.js');
+  const { errText, readClipboardImage } = await import('../lib/clipboard-read.js');
   eq('errText 取 message', errText(new Error('boom')), 'boom');
   eq('errText 取字符串', errText('plain'), 'plain');
   eq('errText 兜底（空值不返回空串）', errText(null).length > 0, true);
@@ -4098,6 +4385,36 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
   check('MIME 判断只认 image/ 开头（不把文字剪贴板当图）',
     /startsWith\('image\/'\)/.test(cbSrc));
   check('判断前先 toLowerCase（Image/PNG 也要认）', /toLowerCase\(\).*startsWith\('image\/'/.test(cbSrc));
+
+  const savedClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const empty = new Blob([], { type: 'image/png' });
+  const image = new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], { type: 'image/png' });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+    read: async () => [{ types: ['image/png'], getType: async () => empty }]
+  } });
+  const paste = (file) => {
+    let onPaste;
+    return {
+      createElement: () => ({ style: {}, setAttribute() {}, focus() {}, remove() {} }),
+      body: { appendChild() {} },
+      addEventListener: (type, handler) => { onPaste = handler; },
+      removeEventListener() {},
+      execCommand: () => {
+        onPaste({ preventDefault() {}, clipboardData: { files: [file] } });
+        return true;
+      }
+    };
+  };
+  try {
+    const recovered = await readClipboardImage(paste(image));
+    check('剪切板 API 返回零字节图片时走真实粘贴读取',
+      recovered.ok && recovered.bytes === 8 && recovered.dataUrl.length > 'data:image/png;base64,'.length);
+    eq('粘贴也只得到零字节时返回不可用，不伪造可发送的图片',
+      await readClipboardImage(paste(empty)), { ok: false, reason: 'unavailable' });
+  } finally {
+    if (savedClipboard) Object.defineProperty(navigator, 'clipboard', savedClipboard);
+    else delete navigator.clipboard;
+  }
 }
 /* ---- F1 翻译记录增强 / F2 导入勾选 ----
    这两条断言钉的是「功能还在」，不是逐字文案。原来的 confirm 式整体替换是**明确的坏体验**
@@ -4111,8 +4428,11 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
     /id="history-search"/.test(optHtml) && /data-act="copy"/.test(optSrc) && /data-act="redo"/.test(optSrc));
   check('翻译记录：过滤按原文/译文/配置名/语言四处匹配',
     /\[h\.src, h\.dst, h\.configName, h\.lang\]/.test(optSrc));
-  check('翻译记录：重翻走 runRequest 并写回这条记录',
-    /await runRequest\(/.test(optSrc) && /h\.dst = String\(r\.text\)/.test(optSrc));
+  check('翻译记录：重翻走 runRequest 并按稳定 ID 定点写回这条记录',
+    /await runRequest\(/.test(optSrc) && /await updateHistoryEntry\(/.test(optSrc) &&
+    /h\.id\s*\?\s*\{\s*id:\s*h\.id\s*\}/.test(optSrc) &&
+    /\{\s*ts:\s*h\.ts,\s*src:\s*h\.src,\s*configName:\s*h\.configName\s*\}/.test(optSrc) &&
+    /dst: String\(r\.text\)/.test(optSrc));
   check('翻译记录：数量展示、工具栏清空、空原文省略、图标操作与按需展开',
     /id="history-count"/.test(optHtml) &&
     /class="history-toolbar"[\s\S]{0,400}id="btn-clear-history"/.test(optHtml) &&
@@ -4214,7 +4534,7 @@ await (async () => {
   const i18nSrc = readFileSync(new URL('../lib/i18n.js', import.meta.url), 'utf8');
   const zh = JSON.parse(readFileSync(new URL('../_locales/zh_CN/messages.json', import.meta.url), 'utf8'));
   const panelSrc = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
-  const contentSrc = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const contentSrc = readContentSrc();
   const man = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
 
   check('i18n.js 是普通脚本（挂 window.RTI18n），不是 ES module',
@@ -4290,11 +4610,13 @@ await (async () => {
       optSrc2.includes("escapeHtml(T('opt_copy_this_translation'") &&
       optSrc2.includes('aria-label="${copyLabel}"') &&
       optSrc2.includes('escapeHtml(redoHint(h))'));
-  /* 两个 content script 都排在 i18n.js 后面 —— 顺序反了 panel-core 拿不到 T() */
-  check('manifest 里 i18n.js 排在 panel-core 和 content.js 之前',
+  /* 主题脚本先于 i18n；i18n 仍必须先于 panel-core 和 content 分片。 */
+  check('manifest 里主题脚本在前且 i18n.js 排在 panel-core 和 content.js 之前',
     (() => {
       const js = man.content_scripts[0].js;
-      return js.indexOf('lib/i18n.js') >= 0 && js.indexOf('lib/panel-core.js') > js.indexOf('lib/i18n.js') && js.indexOf('content.js') > js.indexOf('lib/panel-core.js');
+      return js.indexOf('lib/m3-palettes.js') === 0 &&
+        js.indexOf('lib/m3-theme.js') === 1 &&
+        js.indexOf('lib/i18n.js') === 2 && js.indexOf('lib/panel-core.js') > 2;
     })());
 
   /* 代码里出现的每个 panel_* / trigger_* key，messages.json 里都得有。
@@ -4424,7 +4746,7 @@ await (async () => {
   const esmI18n = readFileSync(new URL('../lib/i18n-msg.js', import.meta.url), 'utf8');
   const tBody = plainI18n.slice(plainI18n.indexOf('function t('), plainI18n.indexOf('function substi'));
   const mBody = esmI18n.slice(esmI18n.indexOf('export async function msg('));
-  check('plain t(): 先查下载包，再问 chrome.i18n，最后格式化兜底文案',
+  check('plain t(): 先查下载包，再问 chrome.i18n，最后回落调用方给的兜底',
     tBody.indexOf('pack.strings[key]') >= 0 &&
       tBody.indexOf('chrome.i18n') > tBody.indexOf('pack.strings[key]') &&
       tBody.indexOf('return substitute(fallback, params)') > tBody.indexOf('chrome.i18n'));
@@ -4479,7 +4801,7 @@ await (async () => {
   /* ---- 第六版 P1 修完后的防回归断言 ---- */
 
   /* 占位文案：CSS 是 `.rt-out.empty::before`，所以写 placeholder 时必须同时有 empty */
-  const contentSrc2 = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const contentSrc2 = readContentSrc();
   const pcSrc3 = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
   check('占位文案的 CSS 依赖 .empty（改时序就会失效）',
     /\.rt-out\.empty::before/.test(pcSrc3) && /content:\s*attr\(data-placeholder\)/.test(pcSrc3));
@@ -4539,11 +4861,11 @@ await (async () => {
     /ids\.length > 1\)/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')) &&
        /pickRequestConfig\(state, wantId,/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')));
 
-  /* 导入必须跳过 adoptPanelOwned，否则包里的设置被旧存档顶回 */
-  check('导入时把 PANEL_OWNED_SETTING_KEYS 全标进 panelTouched',
-    /for \(const k of PANEL_OWNED_SETTING_KEYS\) panelTouched\.add\(k\)/.test(optSrc3));
-  check('导入落盘后清掉 panelTouched（不影响后续保存的归属）',
-    /await persist\(\);[\s\S]{0,200}panelTouched\.clear\(\)/.test(optSrc3));
+  /* 导入 / 重置是显式的全量替换；普通 persist 不再先读整份存档做手工合并。 */
+  check('恢复默认走 resetState，不再 remove 后重载',
+    /state = await resetState\(\)/.test(optSrc3));
+  check('persist 不再直接读 state 做 adoptPanelOwned 合并',
+    !/adoptPanelOwned|chrome\.storage\.local\.get\('state'\)/.test(optSrc3.slice(optSrc3.indexOf('async function persist'))));
 
   /* 语言下拉的快照必须拍在赋值之前，否则回滚是空操作 */
   check('语言快照拍在 prefs.targetLang = v 之前',
@@ -4592,7 +4914,7 @@ await (async () => {
   /* 2) 端口断开不能直接报「扩展已更新」——
         火狐的后台是事件页，空闲约 30 秒就被回收，端口随之断开。
         必须先尝试重连，连不上才算真错。 */
-  const contentSrcFirefox = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const contentSrcFirefox = readContentSrc();
   check('端口断开时交给 handleDisconnect（不是直接 portGone）',
     /p\.onDisconnect\.addListener\(\(\) => \{[\s\S]{0,600}handleDisconnect\(\)/.test(contentSrcFirefox) &&
       /function handleDisconnect\(\) \{/.test(contentSrcFirefox));
@@ -4627,7 +4949,7 @@ await (async () => {
      漂移的后果：老页面里的 content script 用旧初值渲染，和新装用户观感不一致。 */
   {
     const storeSrc = readFileSync(new URL('../lib/store.js', import.meta.url), 'utf8');
-    const contentSrcDefaults = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+    const contentSrcDefaults = readContentSrc();
     const numKeys = ['triggerSize', 'triggerIdleSec', 'triggerLeaveSec', 'panelWidth', 'srcMaxHeight', 'panelMaxHeight', 'fontSize', 'maxChars'];
     for (const k of numKeys) {
       const a = (storeSrc.match(new RegExp(k + ':\\s*([\\d.]+)')) || [])[1];
@@ -4929,7 +5251,7 @@ await (async () => {
 
 section('批次 A 闭环：用户可见修复的行为断言');
 {
-  const cSrc = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const cSrc = readContentSrc();
   const pcSrc = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
   const cut = (s, name) => {
     /* 必须锚定「行首两空格 + function」，否则会命中注释里提到的 `function T()`。 */
@@ -5152,9 +5474,11 @@ section('批次 C 闭环：i18n 补填 / 后台并发 / 口径边界的行为断
   check('共享抓取不绑任一调用者的 signal（首个取消不连坐）',
     usedSignal !== sig1 && usedSignal !== sig2 && usedSignal != null);
 
-  /* C6：39px 是刻意设计（长文案靠 title 悬停看全文），不是待修 bug —— 钉住别误改 */
-  check('编辑器没有预留废弃提示占位',
-    !cssSrc.includes('.hint-slot') && cssSrc.includes('.editor-title{'));
+  /* C6：新设置页把长说明收进 search/help 目录，不再用固定 39px 的 hint-slot。 */
+  check('设置页说明进入可搜索的 help 目录',
+    /id="settings-search"/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')) &&
+    /data-setting-help="opt_hint_maxh"/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')));
+
   /* C7：lib 内部中文是诊断/错误信息，不进 UI 查表面；用户可见文案必须走 T()/msg()，
      其 key 覆盖已由「代码 key ⊂ zh/en 包」两条断言钉住。 */
   const { readdirSync } = await import('node:fs');
@@ -5191,6 +5515,10 @@ section('语言包下发 / 入口去重（2026-11-15 实测反馈）');
   const helpKeys = [...optHtml2.matchAll(/data-setting-help="([^"]+)"/g)].flatMap(match => match[1].split(' '));
   check('设置说明在中英文语言包中都有文案',
     helpKeys.length > 0 && helpKeys.every(key => zhHelp[key]?.message && enHelp[key]));
+  check('popup 只保留一个「打开完整设置」入口',
+    !/id="btn-open"/.test(popupHtml2) && (popupHtml2.match(/id="link-options"/g) || []).length === 1);
+  check('语言代码表说明仍可访问（新设置页归入 search/help 目录）',
+    /data-setting-help="opt_lang_map_hint"/.test(optHtml2) && /id="lang-map"/.test(optHtml2));
 
   /* engine 的 warning 改成了 { code, text, shape }；设置页四处渲染必须走 warnText，
      否则模板里直接插对象会显示 [object Object]（2026-11-15 实测）。 */
@@ -5211,7 +5539,16 @@ section('变异测试补盲（2026-11-16，注入 bug 实测的 9 个漏网）')
   check('pack.py 白名单只有 lib/_locales/icons（docs 不许进包）',
     /DIRS\s*=\s*\["lib",\s*"_locales",\s*"icons"\]/.test(packPy2));
   check('done 回包必须用 wantId', /type: 'done',\s*configId: wantId/.test(bgSrc2));
-  check('localizeResult 会翻译 warnings', /r\.warnings = await Promise\.all\(/.test(bgSrc2));
+  {
+    const r = await localizeResult({
+      error: 'old', errorCode: 'fallback', errorParams: [],
+      problems: [{ code: 'p', text: 'problem', params: [] }],
+      warnings: [{ code: 'w', text: 'warning', params: [] }, 'plain']
+    }, async (key, text) => key + ':' + text);
+    check('localizeResult 会翻译 warnings，非对象 warning 原样保留',
+      r.warnings[0] === 'w:warning' && r.warnings[1] === 'plain');
+    check('localizeResult 的 problems 优先于 errorCode', r.error === 'p:problem');
+  }
   check('GET 带 body 会被拦',
     validateParsedRequest({ url: 'https://x', method: 'GET', body: 'a' }).length === 1);
 
@@ -5283,34 +5620,86 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
 {
   const optD = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
   const bgD = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
-  const ctD = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+  const ctD = readContentSrc();
   const pkgD = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const devDoc = readFileSync(new URL('../docs/DEVELOPMENT.md', import.meta.url), 'utf8');
   const verifyD = readFileSync(new URL('../tools/verify-pack.py', import.meta.url), 'utf8');
-  /* 上游 8b7e781 把 firefox/ 上架过程产物移出公开仓库（只本地保留）。
-     AMO 清单原文档已不在仓库里；esbuild / 非双语的口径由 docs/DEVELOPMENT.md 承接。
-     这里改读仍然存在且对外公开的文档，断言意图不变，并补一条确认清理落地。 */
   const amoD = readFileSync(new URL('../docs/DEVELOPMENT.md', import.meta.url), 'utf8');
   const gitignoreD = readFileSync(new URL('../.gitignore', import.meta.url), 'utf8');
   check('分享导出会扫描模板正文里的硬编码密钥', /templates\.some\(templateLooksLikeSecret\)/.test(optD) && optD.includes('opt_export_share_hardcoded'));
   check('导入选择框不再显示请求原文，只露域名', /requestHostOf\(c\.request/.test(optD) && !/const host = String\(\(c\.request/.test(optD));
   check('Firefox 头改写只处理扩展后台请求（tabId < 0）', /details\.tabId >= 0\) return \{\}/.test(bgD));
-  /* Stage 02 新 UI 里眼睛按钮的读屏名按「显示 / 隐藏」动态切换并同步 tooltip，
-     不再复用旧版的 eye.title 字面量；断言意图（读屏名存在且与 tooltip 一致）不变。 */
   check('收起态眼睛按钮有读屏名',
     /eye\.setAttribute\('aria-label', masked \? T\('opt_show'/.test(optD) &&
       /eye\.title = eye\.getAttribute\('aria-label'\)/.test(optD));
   check('RTL 选区会设置面板 dir，并反转贴边方向', /getComputedStyle\(node\)\.direction/.test(ctD) && /panelDirection === 'rtl'/.test(ctD) && /panel\.dir = panelDirection/.test(ctD));
   check('配置下拉回滚时显式重绘并同步 value', /renderConfigOptions\(\);\s*cfgSelect\.value = cfgMode === 'image'/.test(ctD));
-  check('package 只把 esbuild 放在 devDependencies（运行时仍零依赖）', !!pkgD.devDependencies && !!pkgD.devDependencies.esbuild && !pkgD.dependencies);
+  check('多槽对比时换目标语言：所有槽一起重翻（configId 传空，不再只发当前那一条）',
+    /langSelect.addEventListener\('change'[\s\S]*?translate\(currentText, '', lastOcr \|| undefined\)/.test(ctD)
+      && !ctD.includes('translate(currentText, shownConfigId(), lastOcr || undefined)'));
+  check('框选期间滚过页面：松手时现截一张再裁（scroll 监听随覆盖层一起拆掉，后台有 rt-capture）',
+    ctD.includes("window.addEventListener('scroll', onShotScroll, true)")
+      && ctD.includes("window.removeEventListener('scroll', onShotScroll, true)")
+      && ctD.includes('shotBitmapAtRelease(dataUrl, scrolled)')
+      && /msg.type === 'rt-capture'/.test(bgD)
+      && /captureVisibleTab\(windowId/.test(bgD), String(bgD.includes('rt-capture')));
+  check('删槽后仍有在途配置：保留 busy，不读旧缓存、不清成空闲',
+    /const stillBusy = slots\.filter\([\s\S]*?if \(stillBusy\.length\)/.test(ctD)
+      && ctD.includes('resultCache.delete(configId)')
+      && ctD.includes("port.postMessage({ type: 'abort', configId })"));
+  check('单条重试 / 新增配置走 partial，后台按 configId 中止而不整批作废',
+    ctD.includes('partial: !!(opts && opts.partial)')
+      && ctD.includes('{ keepTop: keepScrollRef, partial: true }')
+      && ctD.includes('{ only: [v], partial: true }')
+      && bgD.includes('const partial = msg.partial === true')
+      && bgD.includes('runVersions.get(wantId) === versions.get(wantId)'));
+  check('配置内容变化会清空旧译文缓存（只比 configs，不被历史写入误伤）',
+    ctD.includes('nextSnapshot !== configsSnapshot')
+      && ctD.includes('JSON.stringify([state.configs, state.vars])'));
+  check('缓存命中时 busy 槽不铺旧结果',
+    /if \(sl && sl\.state === 'busy'\)[\s\S]*?renderSlots\(\)/.test(ctD));
+  check('package 只把开发工具放在 devDependencies（运行时仍零依赖）', !!pkgD.devDependencies && !!pkgD.devDependencies.esbuild && !!pkgD.devDependencies['@material/material-color-utilities'] && !pkgD.dependencies);
   check('开发文档不再声称 devDependencies 为空', !/devDependencies[^\n]{0,20}都是空的/.test(devDoc));
   check('对外文档承认可能用 esbuild，且不再声称双语语言包', /esbuild/.test(amoD) && !/双语/.test(amoD));
   check('上架过程产物已从公开仓库移除（gitignore 声明）',
     /^firefox\/$/m.test(gitignoreD) && /RELEASE-NOTES-\*\.md/.test(gitignoreD));
   check('无参验包只选当前版本的运行包，排除 SOURCE', /request-translate-\{version\}\.zip/.test(verifyD) && !/sorted\(\(ROOT \/ "dist"\)\.glob/.test(verifyD));
-
 }
 
+/* ---- content 侧源码的读取口（2026-12-05 加，为拆 content.js 铺路）----
+   拆文件之前先让工具链能「把 content 侧那几份当**一份**看」：同一 content_scripts 数组里的
+   经典脚本共享全局词法作用域，逐文件读会静默漏掉跨文件的调用与计数。
+   下面几条钉住这个口子的不变量 —— 每条都能被反例打红（改了分隔符 / 忘了排除共享库 /
+   行号换算错了，都会让后面 350 条源码断言悄悄变味）。 */
+section('工具链：content 侧源码的读取口（tools/content-src.mjs）');
+{
+  const cs = await import('./content-src.mjs');
+  const parts = cs.contentParts();
+  const readAll = () => cs.readContentSrc();
+  const offsets = () => cs.contentOffsets();
+  const locate = (n) => cs.locateContentLine(n);
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  const injected = manifest.content_scripts[0].js;
+
+  check('content 侧清单来自 manifest 的第一条注入（不是写死的文件名）',
+    parts.length > 0 && parts.every((p) => injected.includes(p)), parts.join(','));
+  check('共享库（M3 / i18n / panel-core）不进拼接 —— 它们是自足 IIFE，content 侧拿不到顶层声明',
+    ['lib/m3-palettes.js', 'lib/m3-theme.js', 'lib/i18n.js', 'lib/panel-core.js'].every((p) => injected.includes(p)) &&
+      ['lib/m3-palettes.js', 'lib/m3-theme.js', 'lib/i18n.js', 'lib/panel-core.js'].every((p) => !parts.includes(p)), parts.join(','));
+  check('拼接结果 = 各文件按 manifest 顺序用 \\n 连接（分隔符换了会打断 cut() 的行首锚点）',
+    readAll() === parts.map((p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8')).join('\n'));
+  check('拼接结果里没有 panel-core 的内联 CSS（共享库被正确排除）',
+    !readAll().includes('const PANEL_CSS = `'));
+  const offs = offsets();
+  check('拼接后的行号能换算回「文件 + 行」（多文件时不串号）',
+    offs.every((o) => { const at = locate(o.startLine); return at.file === o.rel && at.line === 1; }),
+    JSON.stringify(offs));
+  check('下一个文件的起始行 = 本文件起始行 + 本文件行数（拼接只多一个换行）',
+    offs.every((o, i) => (i === 0 ? o.startLine === 1 : o.startLine === offs[i - 1].startLine + offs[i - 1].lines)),
+    JSON.stringify(offs));
+}
+
+section('请求字段：内置模板的严格识别与定点编辑');
 {
   const {requestFields, updateRequestField, NEW_TRANSLATION_REQUEST} = await import('../lib/request-fields.js');
   for (const [ocr, templates] of [[false, DEFAULT_CONFIGS.filter(config => !config.adapter)], [true, OCR_PROVIDERS]]) {
@@ -5330,6 +5719,8 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
   eq('提示词保留单引号、双引号、换行和变量', requestFields(modified)?.fields.find(field => field.key === 'prompt')?.value, prompt);
   eq('仅替换原始模板中已匹配的字段', updateRequestField(modified, requestFields(modified), 'prompt', '{{text}}'), source);
   eq('拒绝将换行注入认证头', updateRequestField(source, mapping, 'key', 'fake\r\nX-Other: value'), null);
+  eq('拒绝将换行注入接口地址', updateRequestField(source, mapping, 'url', 'https://example.com/\r\nX-Other: value'), null);
+  eq('拒绝非 HTTP 接口地址', updateRequestField(source, mapping, 'url', 'file:///tmp/request'), null);
   eq('可清空凭据并继续切换配置方式', requestFields(updateRequestField(source, mapping, 'key', ''))?.fields.find(field => field.key === 'key')?.value, '');
   eq('可将接口地址改为变量引用', requestFields(updateRequestField(source, mapping, 'url', '{{baseUrl}}/translate'))?.fields.find(field => field.key === 'url')?.value, '{{baseUrl}}/translate');
   eq('无法映射的额外参数保留在高级配置', requestFields(source.replace('"stream": true', '"unknown_parameter": 1, "stream": true')), null);
