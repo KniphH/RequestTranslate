@@ -27,7 +27,8 @@
     "test:panel": "node tools/e2e-panel-redesign.mjs",
     "test:scrollbar": "node tools/e2e-scrollbar-theme.mjs",
     "test:security-ui": "node tools/e2e-security-redaction.mjs",
-    "test:mdui": "node tools/e2e-mdui-components.mjs"
+    "test:mdui": "node tools/e2e-mdui-components.mjs",
+    "test:drag": "node tools/e2e-drag-gesture.mjs"
   },
   "devDependencies": {
     "@iconify-json/material-symbols": "^1.2.101",
