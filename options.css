@@ -190,7 +190,9 @@ mdui-dropdown > mdui-tooltip[slot=trigger] {
 .editor-name{min-width:0}
 .rt input.editor-name{
   box-sizing:content-box;background:transparent;border:1.5px solid transparent;border-radius:8px;padding:2px 8px;margin-inline-start:-8px;
-  font:inherit;line-height:inherit;text-overflow:ellipsis;width:auto;max-width:100%;field-sizing:content;
+  /* content-box 下 border-box 比 max-width 多出 padding(16)+边框(3)=19，左 margin 借回 8，故上限要让出 11；
+     再多留 1px 余量，避免名字刚好等于上限时被判成溢出而多出省略号 */
+  font:inherit;line-height:inherit;width:auto;max-width:calc(100% - 10px);field-sizing:content;text-overflow:ellipsis;
   cursor:pointer;transition:border-color .15s ease,background-color .15s ease;
 }
 .rt input.editor-name:hover{border-color:var(--line);background:color-mix(in srgb,var(--m3-surface-container-highest) 45%,transparent)}
@@ -1279,7 +1281,8 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
     min-width: 0; font-size: 19px; font-weight: 690; letter-spacing: -.02em;
     line-height: var(--mobile-heading-height); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   }
-  .rt input.editor-name { height: 36px; padding-block: 0; margin-inline-start: 0; }
+  /* 移动端左 margin 归零，不再借回 8，溢出量回到 padding+边框=19 */
+  .rt input.editor-name { height: 36px; padding-block: 0; margin-inline-start: 0; max-width: calc(100% - 18px); }
   .editor-heading-copy .save-status { margin: 0; font-size: 0; }
   .editor-heading-copy .save-status .icon { width: 16px; }
   .basic-fields { grid-template-columns: minmax(0, 1fr); }
