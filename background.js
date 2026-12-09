@@ -34,6 +34,7 @@ import { TARGET_PRESETS } from './lib/template.js';
 
 const PORT_NAME = 'rt-translate';
 const MENU_ID = 'rt-translate-selection';
+const BACKGROUND_STATE_OPTIONS = { localOnly: true };
 
 /* ---- 右键菜单 ---- */
 
@@ -46,7 +47,7 @@ function ensureMenu() {
   menuPending = (async () => {
     try {
       await chrome.contextMenus.removeAll();
-      const state = await loadState();
+      const state = await loadState(BACKGROUND_STATE_OPTIONS);
 
       if (state.settings.contextMenu) {
         chrome.contextMenus.create({
@@ -74,9 +75,12 @@ function ensureMenu() {
   return menuPending;
 }
 
-const CONTENT_SCRIPT_FILES = chrome.runtime.getManifest().content_scripts.find(
-  (script) => !script.all_frames && script.js.includes('content.js')
-).js;
+// Chromium returns relative paths; Firefox expands files to moz-extension URLs.
+const extensionRoot = chrome.runtime.getURL('/');
+const CONTENT_SCRIPT_FILES = (chrome.runtime.getManifest().content_scripts ?? [])
+  .filter((script) => !script.all_frames)
+  .map((script) => (script.js ?? []).map((file) => new URL(file, extensionRoot).pathname.slice(1)))
+  .find((files) => files.includes('content.js')) ?? [];
 const pendingContentInjections = new Map();
 
 function ensureContentScript(tabId) {
@@ -143,7 +147,7 @@ async function sendTabCommand(tab, payload) {
         detail: detail || tabUrl
       };
     }
-    if (isMissingReceiverError(err) && chrome.scripting && chrome.scripting.executeScript) {
+    if (isMissingReceiverError(err) && CONTENT_SCRIPT_FILES.length && chrome.scripting?.executeScript) {
       try {
         await ensureContentScript(tab.id);
         await chrome.tabs.sendMessage(tab.id, payload);
@@ -555,7 +559,7 @@ chrome.runtime.onConnect.addListener((port) => {
     }
 
     if (msg.type === 'hello') {
-      const state = await loadState();
+      const state = await loadState(BACKGROUND_STATE_OPTIONS);
       safePost({
         type: 'ready',
         /* img = 这条配置能不能翻图（图片请求模板非空）—— 面板顶栏在「图片直传」那一屏
@@ -577,7 +581,7 @@ chrome.runtime.onConnect.addListener((port) => {
     if (msg.type === 'ocr') {
       const mySeq = ++ocrSeq;
 
-      const state = await loadState();
+      const state = await loadState(BACKGROUND_STATE_OPTIONS);
       /* loadState 有 IO —— 期间又来了一条 ocr 的话这条已经作废了，
          到下面才判会白发一句 ocr-status、白开关一次 offscreen 文档。 */
       if (mySeq !== ocrSeq) return;
@@ -686,7 +690,7 @@ chrome.runtime.onConnect.addListener((port) => {
         runCtrls.clear();
       }
 
-      const state = await loadState();
+      const state = await loadState(BACKGROUND_STATE_OPTIONS);
       /* 等存档期间又来了一次 full：这一条已经过期，别再白发请求。 */
       if (myBatch !== runBatch) return;
       // Math.max 兜负数 —— 手改存档/导入文件塞进 -5 的话，slice(0,-5) 会从尾部倒砍
