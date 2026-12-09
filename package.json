@@ -4,17 +4,21 @@
   "type": "module",
   "description": "Edge/Chromium 扩展：用一段可自由编辑的 HTTP 请求作为翻译配置。仅用于本地开发与测试脚本。",
   "scripts": {
-    "check": "node tools/check-globals.mjs && node tools/check-dom.mjs",
+    "check": "node tools/check-globals.mjs && node tools/check-dom.mjs && node tools/generate-icons.mjs --check",
     "check:globals": "node tools/check-globals.mjs",
     "check:dom": "node tools/check-dom.mjs",
-    "test": "node tools/check-globals.mjs && node tools/check-dom.mjs && node tools/test-lib.mjs && node tools/test-engine.mjs && node tools/test-strip.mjs && node tools/e2e-ui.mjs && node tools/test-pack-fixture.mjs && node tools/test-summary.mjs",
+    "test": "node tools/check-globals.mjs && node tools/check-dom.mjs && node tools/generate-icons.mjs --check && node tools/test-lib.mjs && node tools/test-engine.mjs && node tools/test-strip.mjs && node tools/e2e-ui.mjs && node tools/test-pack-fixture.mjs && node tools/test-summary.mjs",
     "test:lib": "node tools/test-lib.mjs",
     "test:engine": "node tools/test-engine.mjs",
     "test:strip": "node tools/test-strip.mjs",
     "test:ui": "node tools/e2e-ui.mjs",
     "perf": "node tools/perf-probe.mjs",
     "icons": "python tools/make-icons.py",
+    "icons:ui": "node tools/generate-icons.mjs",
+    "icons:check": "node tools/generate-icons.mjs --check",
     "colors": "node tools/generate-m3-palettes.mjs",
+    "mdui": "node tools/sync-mdui.mjs",
+    "mdui:check": "node tools/sync-mdui.mjs --check",
     "pack": "python tools/pack.py && python tools/verify-pack.py",
     "verify:pack": "python tools/verify-pack.py",
     "pack:crx": "python tools/pack.py --crx",
@@ -22,11 +26,16 @@
     "test:m3": "node tools/e2e-m3.mjs",
     "test:panel": "node tools/e2e-panel-redesign.mjs",
     "test:scrollbar": "node tools/e2e-scrollbar-theme.mjs",
-    "test:security-ui": "node tools/e2e-security-redaction.mjs"
+    "test:security-ui": "node tools/e2e-security-redaction.mjs",
+    "test:mdui": "node tools/e2e-mdui-components.mjs"
   },
   "devDependencies": {
+    "@iconify-json/material-symbols": "^1.2.101",
+    "@iconify-json/simple-icons": "^1.2.105",
+    "@iconify/utils": "^3.1.7",
     "@material/material-color-utilities": "^0.4.0",
     "esbuild": "^0.28.2",
+    "mdui": "2.1.5",
     "playwright-core": "1.65.1"
   }
 }

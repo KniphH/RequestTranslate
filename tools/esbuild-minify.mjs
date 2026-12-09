@@ -64,7 +64,7 @@ let after = 0;
 
 for (const abs of walk(OUT)) {
   const rel = relative(OUT, abs).split(dirname('/')).join('/').split('\\').join('/');
-  if (SKIP.has(rel)) continue;
+  if (SKIP.has(rel) || rel.startsWith('lib/vendor/')) continue;
 
   const src = readFileSync(abs, 'utf8');
   /* Windows 上 .cmd 不能用 stdin 管道（EINVAL），所以走临时文件进出。 */

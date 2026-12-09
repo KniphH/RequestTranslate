@@ -25,7 +25,7 @@ Variables can be reordered by dragging, and so can the config list.
 
 ## Demo
 
-The panel streams the translation (the "…" in the corner shows first-byte time, total time, chunk count, response path):
+The panel streams translations. Each result has a details button showing time to first text, total time, chunk count, and the response path.
 
 <img src="docs/demo.gif" width="100%" alt="Selection translation and direct image translation">
 
@@ -33,10 +33,9 @@ Select some text, a small dot appears next to it; click it to get the result:
 
 <img src="docs/shots/02-panel.png" width="100%" alt="A dot appears after selecting text; click to open the panel">
 
-Settings page: configs on the left (drag to reorder), and on the right **the exact request that will be sent** —
-expand "Request preview" to see method, URL, headers, and the real body after placeholders are filled in:
+Drag entries in the left-hand list to reorder them. On the right, edit basic fields or switch to Advanced to view the request template. Expand Request preview to see the method, URL, redacted headers, and body with placeholders filled in.
 
-<img src="docs/shots/03-config.png" width="100%" alt="Settings: config list on the left, request text and expanded request on the right">
+<img src="docs/shots/03-config.png" width="100%" alt="MDUI Options with the config list on the left and OpenAI-compatible demo settings on the right">
 
 </div>
 

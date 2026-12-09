@@ -6,9 +6,22 @@ import { loadState, updateState, buildVars, getConfig } from './lib/store.js';
 import { orderedLangCodes, langDisplayName } from './lib/template.js';
 import { maskRequest, runRequest } from './lib/engine.js';
 import { requestFields } from './lib/request-fields.js';
+import { enrichEnPack } from './lib/i18n-msg.js';
+
 import { fillUiIcons } from './lib/ui-icons.js';
+import { setSelectItems, keepSingleValue, syncTooltips, showSnackbar, setCollapseOpen, bindCollapseA11y, bindAdaptiveSelectMenus } from './lib/mdui-helpers.js';
 
 fillUiIcons();
+bindCollapseA11y();
+bindAdaptiveSelectMenus(document);
+// Keep Escape inside an open <mdui-select> from dismissing the native toolbar popup window.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const openSelect = [...document.querySelectorAll('mdui-select')].some(
+    el => el.shadowRoot?.querySelector('mdui-dropdown')?.open
+  );
+  if (openSelect) e.preventDefault();
+}, true);
 const $ = (s) => document.querySelector(s);
 
 const sel = $('#sel');
@@ -20,7 +33,7 @@ let packStrings = null;
 async function loadPopupPack() {
   try {
     const got = await chrome.storage.local.get('rt_i18n');
-    const p = got && got.rt_i18n;
+    const p = enrichEnPack(got && got.rt_i18n);
     packStrings = p && p.strings ? p.strings : null;
     document.documentElement.lang = packStrings && p.lang ? p.lang : 'zh-CN';
   } catch {
@@ -59,6 +72,12 @@ function applyPopupI18n(root) {
   for (const el of scope.querySelectorAll('[data-i18n-ph]')) {
     el.placeholder = uiText(el.dataset.i18nPh);
   }
+  for (const el of scope.querySelectorAll('[data-i18n-label]')) {
+    const label = uiText(el.dataset.i18nLabel);
+    el.setAttribute('label', label);
+    if ('label' in el) el.label = label;
+  }
+  syncTooltips(scope);
 }
 
 function langNameOf(code) {
@@ -80,34 +99,89 @@ function showResult(panel) {
   for (const key of resultPanels) $(`#${key}`).hidden = key !== panel;
 }
 
-function showFailure(message, details = '') {
-  $('#error-message').textContent = message;
+let retryAction = run;
+let refreshFailure = null;
+
+function showFailure(message, details, onRetry = run) {
   const diagnostic = $('#diagnostic');
-  diagnostic.hidden = !details || details === message;
-  diagnostic.open = false;
-  $('#diagnostic-text').textContent = details;
+  refreshFailure = () => {
+    const title = message();
+    const text = details?.() || '';
+    $('#error-message').textContent = title;
+    $('#diagnostic-text').textContent = text;
+    diagnostic.hidden = !text || text === title;
+  };
+  refreshFailure();
+  setCollapseOpen(diagnostic, false);
+  retryAction = typeof onRetry === 'function' ? onRetry : null;
+  $('#btn-retry').hidden = !retryAction;
   showResult('failure');
 }
 
+function formatDiagBytes(b) {
+  if (!b || b < 0) return '0 B';
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+function appendTechText(el, val) {
+  const s = String(val ?? '');
+  const re = /([/_:\-\]?&=]+|\.(?=[A-Za-z_$[\]]))/g;
+  let last = 0, m;
+  while ((m = re.exec(s))) {
+    const end = m.index + m[0].length;
+    if (end > last) el.append(s.slice(last, end));
+    if (end < s.length) el.append(document.createElement('wbr'));
+    last = end;
+  }
+  if (last < s.length) el.append(s.slice(last));
+}
+
 function showRequestDetails(result, vars) {
+  lastDiagRender = result ? { result, vars } : null;
   const details = $('#success-diagnostic');
-  const fields = [
-    [uiText('popup_http_status'), result.status],
-    [uiText('popup_request_time'), Number.isFinite(result.ms) ? (result.ms / 1000).toFixed(1) + ' s' : ''],
-    [uiText('popup_response_path'), result.usedPath],
-    [uiText('popup_reasoning'), result.reasoningChars],
-    ...((result.warnings || []).map(warning => [uiText('popup_request_warning'), warning?.code
-      ? uiText(warning.code, warning.params, warning.text || '') + (warning.shape || '') : warning?.text || warning]))
-  ].flatMap(([label, value]) => {
+  const wasOpen = details.value === 'open';
+  const secs = (v) => (typeof v === 'number' ? (v / 1000).toFixed(2) + ' s' : '—');
+  const rows = [];
+  if (result.status) rows.push(['HTTP', String(result.status)]);
+  rows.push([uiText('diag_first', null, '首字'), secs(result.firstDeltaMs)]);
+  rows.push([uiText('diag_total', null, '总耗时'), secs(result.ms)]);
+  if (result.mode) rows.push([uiText('diag_mode', null, '响应格式'), String(result.mode).toUpperCase()]);
+  if (typeof result.chunks === 'number') rows.push([uiText('diag_chunks', null, '分片'), String(result.chunks)]);
+  if (result.bytes) rows.push([uiText('diag_bytes', null, '响应大小'), formatDiagBytes(result.bytes)]);
+  if (result.usedPath) rows.push([uiText('diag_path', null, '命中路径'), result.usedPath]);
+  if (result.model) rows.push([uiText('diag_model', null, '模型'), result.model]);
+  if (result.reasoningChars) {
+    rows.push([
+      uiText('diag_think', null, '模型思考'),
+      result.reasoningChars + uiText('diag_think_on', null, ' 字 —— 思考没关掉，翻译场景把 reasoning_effort 设成 "none" 会快很多'),
+      'warn'
+    ]);
+  } else {
+    rows.push([uiText('diag_think', null, '模型思考'), uiText('diag_think_off', null, '无（直接作答）')]);
+  }
+  if (result.missingVars && result.missingVars.length) {
+    rows.push([uiText('diag_missing', null, '缺失变量'), result.missingVars.join('、'), 'err']);
+  }
+  for (const warning of (result.warnings || [])) {
+    rows.push([
+      uiText('diag_warn', null, '提示'),
+      warning?.code ? uiText(warning.code, warning.params, warning.text || '') + (warning.shape || '') : warning?.text || warning,
+      'warn'
+    ]);
+  }
+  const fields = rows.flatMap(([label, value, tone]) => {
     if (!value) return [];
     const term = document.createElement('dt');
     const data = document.createElement('dd');
+    if (tone) data.className = tone;
     term.textContent = label;
-    data.textContent = maskRequest({ body: String(value) }, vars).body;
+    appendTechText(data, maskRequest({body: String(value)}, vars).body);
     return [term, data];
   });
   $('#request-details').replaceChildren(...fields);
-  details.open = false;
+  setCollapseOpen(details, wasOpen);
   details.hidden = !fields.length;
 }
 
@@ -118,13 +192,16 @@ function setBusy(busy) {
 
 let state = null;
 let controller = null;
+let lastDiagRender = null;
 let statusTimer = 0;
 /** run 序号：连点两次时，旧那轮恢复后不许再写界面 */
 let runSeq = 0;
 
-function setStatus(text, isErr = false) {
+let statusKey = '';
+function setStatus(key, isErr = false) {
+  statusKey = key;
   clearTimeout(statusTimer);
-  statusEl.textContent = text || '';
+  statusEl.textContent = key ? uiText(key) : '';
   statusEl.classList.toggle('error-text', isErr);
 }
 
@@ -186,9 +263,11 @@ function applyTheme() {
 }
 
 async function init() {
-  await loadPopupPack();
+  /* 语言包与状态并发读取，减少一次串行 storage 往返；先铺文案再渲染选择器避免闪烁。 */
+  const [, state0] = await Promise.all([loadPopupPack(), loadState()]);
   applyPopupI18n();
-  state = await loadState();
+
+  state = state0;
   applyTheme();
   renderSelectors();
 
@@ -212,27 +291,21 @@ async function init() {
 }
 
 function renderSelectors() {
-  sel.replaceChildren(...sel.querySelectorAll(':scope > button'));
-  for (const c of state.configs) {
-    const o = document.createElement('option');
-    o.value = c.id;
-    o.textContent = c.name;
-    sel.appendChild(o);
-  }
-  sel.value = state.activeConfigId;
+  setSelectItems(
+    sel,
+    state.configs.map(c => ({ value: c.id, text: c.name })),
+    state.activeConfigId
+  );
 
   if (langSel) {
     const codes = orderedLangCodes(state.settings && state.settings.langOrder);
     const curLang = String(state.settings.targetLang || '');
     if (curLang && !codes.includes(curLang)) codes.unshift(curLang);
-    langSel.replaceChildren(...langSel.querySelectorAll(':scope > button'));
-    for (const code of codes) {
-      const o = document.createElement('option');
-      o.value = code;
-      o.textContent = langNameOf(code);
-      langSel.appendChild(o);
-    }
-    langSel.value = curLang || codes[0];
+    setSelectItems(
+      langSel,
+      codes.map(code => ({ value: code, text: langNameOf(code) })),
+      curLang || codes[0]
+    );
   }
 }
 
@@ -240,19 +313,33 @@ let preferenceWrites = Promise.resolve();
 function updatePreference(apply) {
   preferenceWrites = preferenceWrites.then(async () => {
     state = await updateState(apply);
-  }).catch(error => showFailure(uiText('popup_check_config'), String(error.message || error)));
+  }).catch(error => showFailure(() => uiText('popup_check_config'), () => String(error.message || error)));
 }
 
 sel.addEventListener('change', () => {
+  if (!keepSingleValue(sel, state?.activeConfigId || '')) return;
   const value = sel.value;
   updatePreference(latest => { latest.activeConfigId = value; });
 });
 langSel.addEventListener('change', () => {
+  if (!keepSingleValue(langSel, state?.settings?.targetLang || '')) return;
   const value = langSel.value;
   updatePreference(latest => { latest.settings.targetLang = value; });
 });
 chrome.storage.onChanged.addListener(async (changes, area) => {
-  if (area !== 'local' || !changes.state || !state) return;
+  if (area !== 'local') return;
+  if (changes.rt_i18n) {
+    const p = enrichEnPack(changes.rt_i18n.newValue);
+    packStrings = p && p.strings ? p.strings : null;
+    document.documentElement.lang = packStrings && p.lang ? p.lang : 'zh-CN';
+    applyPopupI18n();
+    goLabel.textContent = uiText(controller ? 'popup_translating' : 'popup_translate');
+    if (state) renderSelectors();
+    if (lastDiagRender && !$('#translation').hidden) showRequestDetails(lastDiagRender.result, lastDiagRender.vars);
+    if (!$('#failure').hidden) refreshFailure?.();
+    if (statusKey) statusEl.textContent = uiText(statusKey);
+  }
+  if (!changes.state || !state) return;
   await preferenceWrites;
   state = await loadState();
   renderSelectors();
@@ -272,10 +359,11 @@ copyBtn.addEventListener('click', async () => {
   if (!out.textContent) return;
   try {
     await navigator.clipboard.writeText(out.textContent);
-    setStatus(uiText('popup_copied'));
+    setStatus('popup_copied');
+    showSnackbar(uiText('popup_copied'));
     statusTimer = setTimeout(() => setStatus(''), 1500);
   } catch {
-    setStatus(uiText('popup_copy_failed'), true);
+    setStatus('popup_copy_failed', true);
   }
 });
 
@@ -297,8 +385,91 @@ clearBtn.addEventListener('click', () => {
   txt.focus();
 });
 
-$('#btn-retry').addEventListener('click', run);
+$('#btn-retry').addEventListener('click', () => {
+  if (retryAction) retryAction();
+});
 $('#link-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
+
+let shortcutPending = false;
+async function queryPopupActiveTab() {
+  const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (current && typeof current.id === 'number') return current;
+  const [focused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  return focused && typeof focused.id === 'number' ? focused : null;
+}
+
+async function triggerPageShortcut(type, button) {
+  if (shortcutPending) return;
+  shortcutPending = true;
+  if (button) button.disabled = true;
+  let tab = null;
+  try {
+    tab = await queryPopupActiveTab();
+    const payload = {
+      type,
+      tabId: tab && typeof tab.id === 'number' ? tab.id : undefined,
+      windowId: tab && typeof tab.windowId === 'number' ? tab.windowId : undefined
+    };
+    let res = await chrome.runtime.sendMessage(payload);
+    if (res == null) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      res = await chrome.runtime.sendMessage(payload);
+    }
+    if (res && res.ok) {
+      window.close();
+      return;
+    }
+    const fallbackError = () => uiText(
+      'popup_shortcut_no_response',
+      undefined,
+      '扩展后台未响应快捷操作请求，请重试或重新加载扩展。'
+    );
+    const diagParts = [];
+    if (res && res.detail) {
+      diagParts.push(String(res.detail));
+    } else {
+      diagParts.push(`type=${type}`);
+      if (tab && typeof tab.id === 'number') diagParts.push(`tabId=${tab.id}`);
+      diagParts.push(`res=${res === undefined ? 'undefined' : JSON.stringify(res)}`);
+    }
+    showFailure(
+      () => {
+        const error = res?.error;
+        switch (res?.reason) {
+          case 'unsupported-page': return uiText('popup_page_unsupported', undefined, error);
+          case 'need-refresh': return uiText('popup_page_refresh', undefined, error);
+          case 'no-tab': return uiText('popup_tab_unavailable', undefined, error);
+          case 'capture-failed': return uiText('popup_page_capture_failed', undefined, error);
+          default: return error || fallbackError();
+        }
+      },
+      () => diagParts.join(' · '),
+      () => triggerPageShortcut(type, button)
+    );
+  } catch (error) {
+    const fallbackError = () => uiText(
+      'popup_shortcut_no_response',
+      undefined,
+      '扩展后台未响应快捷操作请求，请重试或重新加载扩展。'
+    );
+    const detail = String((error && error.message) || error || '').trim();
+    showFailure(
+      fallbackError,
+      () => detail || `type=${type} · tabId=${tab && typeof tab.id === 'number' ? tab.id : 'none'}`,
+      () => triggerPageShortcut(type, button)
+    );
+  } finally {
+    shortcutPending = false;
+    if (button) button.disabled = false;
+  }
+}
+
+$('#btn-ocr-clipboard').addEventListener('click', () => {
+  triggerPageShortcut('rt-popup-ocr-clipboard', $('#btn-ocr-clipboard'));
+});
+$('#btn-shot-translate').addEventListener('click', () => {
+  triggerPageShortcut('rt-popup-shot-translate', $('#btn-shot-translate'));
+});
 
 async function run() {
   const text = txt.value.trim();
@@ -309,7 +480,7 @@ async function run() {
   }
   const cfg = state && getConfig(state, sel.value);
   if (!cfg) {
-    showFailure(uiText('popup_no_config'));
+    showFailure(() => uiText('popup_no_config'));
     return;
   }
 
@@ -322,7 +493,8 @@ async function run() {
   setOut('');
   copyBtn.disabled = true;
   $('#success-diagnostic').hidden = true;
-  $('#success-diagnostic').open = false;
+  setCollapseOpen($('#success-diagnostic'), false);
+  lastDiagRender = null;
   $('#request-details').replaceChildren();
   showResult('loading');
   const vars = buildVars({ ...state, settings: { ...state.settings, targetLang: langSel.value } }, text, { url: 'popup', title: document.title });
@@ -344,14 +516,14 @@ async function run() {
     if (myRun !== runSeq) return;
     cancelStreamRender();
     if (!result.text || result.status >= 400) {
-      const diagnostic = result.errorCode ? uiText(result.errorCode, result.errorParams, result.error)
+      const diagnostic = () => result.errorCode ? uiText(result.errorCode, result.errorParams, result.error)
         : result.error || [result.status && 'HTTP ' + result.status, result.statusText].filter(Boolean).join(' · ');
-      const details = maskRequest({ body: diagnostic || '' }, diagnosticVars).body.slice(0, 1200);
-      const reason = result.status === 401 || result.status === 403
+      const details = () => maskRequest({ body: diagnostic() || '' }, diagnosticVars).body.slice(0, 1200);
+      const reason = () => result.status === 401 || result.status === 403
         ? uiText('popup_auth_failed')
         : result.status >= 400 ? 'HTTP ' + result.status + (result.statusText ? ' · ' + result.statusText : '')
           : uiText('popup_check_config');
-      showFailure(maskRequest({ body: reason }, diagnosticVars).body, details);
+      showFailure(() => maskRequest({ body: reason() }, diagnosticVars).body, details);
       return;
     }
 
@@ -362,7 +534,7 @@ async function run() {
   } catch (error) {
     if (myRun !== runSeq) return;
     cancelStreamRender();
-    showFailure(uiText('popup_check_config'), maskRequest({ body: String(error.message || error) }, diagnosticVars).body);
+    showFailure(() => uiText('popup_check_config'), () => maskRequest({ body: String(error.message || error) }, diagnosticVars).body);
   } finally {
     if (myRun === runSeq) {
       controller = null;
@@ -372,4 +544,4 @@ async function run() {
   }
 }
 
-init().catch((error) => showFailure(uiText('popup_init_failed'), String(error.message || error)));
+init().catch((error) => showFailure(() => uiText('popup_init_failed'), () => String(error.message || error)));

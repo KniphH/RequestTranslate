@@ -4,7 +4,7 @@
 
 面向改这个仓库的人。**README 只讲怎么用，这里讲怎么实现的、怎么验证的。**
 
-运行时零依赖；MV3 直接「加载解压缩的扩展」，打包脚本可选 esbuild 压缩体积。
+扩展运行期完全离线（本地完整引入 MDUI 2.1.5 + 构建期静态 Iconify 图标 + 6 套 M3 色板）；可直接「加载解压缩的扩展」，构建与打包脚本通过 devDependencies（esbuild 等）生成静态产物并压缩发布包。
 
 ---
 
@@ -12,19 +12,24 @@
 
 ```
 manifest.json          MV3 清单
+THIRD_PARTY_LICENSES.md 第三方依赖开源许可声明（MDUI / Iconify）
 background.js          请求转发、流式推送、右键菜单、读剪切板 + 调 OCR
 content.js             content 侧启动入口（读设置 → applyState → 挂载）；其余逻辑在 lib/content-*.js
+frame-bridge.js        iframe 内选区上报桥接脚本
 offscreen.html/js      临时的 offscreen 文档：只为读剪切板（读完即关）
-popup.html/js/css    工具栏弹窗：M3 主题、快切配置 + 手动翻译
-options.html/js/css    设置页：多配置管理、变量、OCR 供应商、测试
+popup.html/js          工具栏弹窗（MDUI 2 + Iconify）：快切配置 + 快捷操作 + 手动翻译
+options.html/js/css    设置页（MDUI 2 + Iconify）：桌面/移动端导航、多配置管理、变量、OCR 供应商、测试
 lib/
   request-parser.js    curl / 原始报文解析，引号、续行、注释、JSON 修复
-  template.js          占位符替换 + 智能转义
+  request-fields.js    HTTP 请求文本结构化字段编辑与模板生成
+  requests.js          请求项规范化与主/后备请求链组装
+  template.js          占位符替换 + 上下文智能转义 + 语言预设与映射
   extract.js           响应路径提取与自动探测
   engine.js            发请求 + 读响应（SSE / NDJSON / JSON / 纯文本），读响应只有 readResponseBody 一处
   adapters.js          内置适配器（Bing 两步流程），返回结构和 engine 一致
   trigger-styles.js    翻译按钮预设与 SVG 守卫（面板侧保留同形镜像，测试会比对）
   clipboard.js         剪切板图片：认 MIME（含按魔数猜）、转 data URL
+  clipboard-read.js    剪切板图片读取共用逻辑（offscreen / Firefox 后台复用）
   ocr.js               OCR 供应商状态、内置三条、请求体、取文字、报错文案
   requests.js          主请求 + 后备链、请求模板选择、候选 model 规划
   request-fields.js    内置请求模板的严格字段识别与安全定点编辑
@@ -42,6 +47,9 @@ lib/
   ui-icons.js           共享 SVG 图标
   options-navigation.js 设置页响应式导航、分类与搜索
   store.js             配置存储、内置示例、导入导出、版本迁移
+  mdui-helpers.js      MDUI 2 选择器/菜单自适应/提示框/折叠组件辅助封装
+  ui-icons.generated.js 由 @iconify-json/* 构建期生成的 39 个离线 SVG 图标清单
+  vendor/              MDUI 2.1.5 本地 JS/CSS（mdui.global.js / mdui.css）
   crypto.js            导出文件的口令加密（Web Crypto，口令派生密钥、不落盘）
   ua-rules.json        声明式 User-Agent 改写规则（declarativeNetRequest 的 ruleset）
   content-state.js     content 侧：模块级状态、T() 查表、SVG 守卫与按钮预设
@@ -51,13 +59,18 @@ lib/
   content-shot.js      content 侧：框选截图、划词监听、iframe 选区桥接的接收端
   content-actions.js   content 侧：面板交互、译文尾部操作条、右键菜单指令
 tools/
-  make-icons.py        纯标准库生成图标
-  pack.py              打包 dist/*.zip（跑完全量测试才打，`--skip-test` 应急、`--no-strip` 不剥注释）
+  sync-mdui.mjs        同步 node_modules/mdui 到 lib/vendor 并校验完整性
+  generate-icons.mjs   Iconify 本地数据集静态 SVG 图标构建与校验脚本
+  generate-m3-palettes.mjs 基于 Material Color Utilities 生成 6 套 M3 色板
+  make-icons.py        纯标准库生成扩展图标
+  pack.py              打包 dist/*.zip 与 .xpi（跑完全量测试才打，`--skip-test` 应急、`--no-strip` 不剥注释）
+  pack-source.py       生成 AMO/审核用源码压缩包（含构建工具与源码清单）
   strip-comments.mjs   打包时用的注释剥离器（词法级，见下）+ test-strip.mjs 它的自测
-  verify-pack.py       打包后验包：语法 / 行号守恒 / 剥得干净（幂等）
+  esbuild-minify.mjs   发布包非 vendor 脚本与样式压缩脚本
+  verify-pack.py       打包后验包：语法 / 行号守恒 / 剥得干净（幂等） / 无开发期残留
   check-globals.mjs    静态检查：找出「调用了但没定义」的函数
   check-dom.mjs        静态检查：JS 里引用的 id / class 是否真实存在
-  test-lib.mjs         解析/转义/提取/适配器/OCR 的单元测试
+  test-lib.mjs         解析/转义/提取/适配器/OCR/主题/图标的单元测试
   test-engine.mjs      起本地假 API 跑端到端（含 Bing 两步流程的假接口）
   test-strip.mjs       注释剥离器的自测（剥完再验语法 / 行号守恒）
   test-pack-fixture.mjs 拿 tools/fixtures 里那个真旧包喂 verify-pack.py，断言它必须报错（证明检查没失效）
@@ -70,6 +83,9 @@ tools/
   e2e-panel-redesign.mjs 可选：网页面板重设计回归（npm run test:panel）
   e2e-scrollbar-theme.mjs 可选：滚动条与主题回归（npm run test:scrollbar）
   e2e-security-redaction.mjs 可选：诊断遮蔽 UI 回归（npm run test:security-ui）
+  e2e-popup-toolbar.mjs / e2e-hotfix.mjs / e2e-panel-upgrade.mjs / e2e-mdui-components.mjs
+                       Toolbar Popup、热修、悬浮窗升级、MDUI 控件专项浏览器 E2E
+  e2e-stage02-firefox.mjs Firefox XPI 扩展包验证脚本
   perf-probe.mjs       量主线程任务时间 + 采样进程 CPU，四档负载做布局归因
 ```
 
@@ -462,7 +478,7 @@ npm test              # 全量：两项静态检查 + test-lib + test-engine + t
 # 打包（会先跑一遍全量测试）
 python tools/pack.py          # 出 dist/request-translate-<版本>.zip
 python tools/pack.py --xpi    # 顺便出一个内容完全相同的 .xpi（火狐 / AMO 用）
-npm run check         # 只跑两项静态检查
+npm run check         # 静态检查与离线图标一致性校验
 npm run test:lib      # 解析器 / 模板 / 提取
 npm run test:engine   # 本地 mock 服务器，验证各类响应格式
 npm run test:strip    # 注释剥离器的自测（打包那条链路的单测）
@@ -473,10 +489,26 @@ npm run test:scrollbar # 可选：滚动条与主题回归
 npm run test:security-ui # 可选：诊断遮蔽 UI 回归
 npm run test:fixture  # 打包夹具：拿工具里那个真旧包喂验包脚本，断言它必须报红
 npm run perf          # 量性能：主线程任务时间 + 进程 CPU，四档流式负载对照
-npm run icons         # 重新生成图标
-npm run colors        # 重新生成 Material 3 色板（改生成器输入之后跑）
+npm run icons         # 重新生成扩展图标
+npm run icons:ui      # 从本地 @iconify-json/* 重新生成 lib/ui-icons.generated.js
+npm run icons:check   # 校验 Iconify 图标命名有效性及生成产物一致性
+npm run mdui          # 从 node_modules/mdui 同步本地完整资源并校验
+npm run mdui:check    # 校验 lib/vendor 与 package.json 版本一致且离线完整
+npm run colors        # 生成 6 套 M3 主题色板（lib/m3-palettes.js / .json）
 npm run pack          # 跑 npm test → 剥注释出包 → 验包（语法 / 行号 / 剥得干净）
 ```
+
+### UI 设计体系与运行时边界
+
+- **MDUI 2 与静态 Iconify**：Options 与 Popup 使用本地完整引入的 `MDUI 2.1.5`（`lib/vendor/`），依赖变动后需运行 `npm run mdui` 并用 `npm run mdui:check` 校验。第三方开源许可声明见根目录 `THIRD_PARTY_LICENSES.md`。
+- **6 套 M3 主题色板**：通过 `@material/material-color-utilities` 构建时生成（`npm run colors`），Options、Popup 与网页悬浮窗共用同一套 M3 Token（`purple` / `blue` / `green` / `warm` / `rose` / `gray`）。
+- **Content Script 原生隔离边界**：网页翻译悬浮窗运行在 Shadow DOM（`#request-translate-host`）内，刻意不注入 MDUI 运行时、Custom Elements Polyfill 或 MAIN world 脚本，通过 `lib/panel-core.js` 复用 M3 色板与静态 Iconify SVG，保持零空闲开销与对页面样式的完全隔离。
+- **未打包调试与兼容性边界**：直接用 Chrome / Edge「加载解压缩的扩展」指向仓库根目录即可离线运行（无需打包步骤）；Firefox MV3 使用 `webRequest` blocking 改写 B 站接口请求头（Chromium 端使用静态 DNR 规则 `lib/ua-rules.json`）；浏览器内置页与扩展商店页等受限页面无法挂载内容脚本，工具栏快捷操作会返回明确的错误提示。
+
+### UI 图标新增规范
+
+- 通用 UI 图标统一使用 `@iconify-json/material-symbols`（优先 `-rounded` 风格），品牌图标按需使用 `@iconify-json/simple-icons`；除 RequestTranslate Logo 双箭头标识外，禁止手写或猜测 SVG Path，也不得引入在线 CDN / `iconify-icon` 运行时。
+- 新增图标时：在 `tools/generate-icons.mjs` 的 `ICON_MAP` 中登记语义名到 `<prefix>:<name>` 的映射 -> 运行 `npm run icons:ui` 生成 `lib/ui-icons.generated.js` -> 运行 `npm run icons:check` 验证。页面通过 `data-ui-icon` / `uiIcon()` 引用，Content Script 面板通过 `lib/panel-core.js` 读取静态清单，保证完全离线可用。
 
 `npm run perf` 只跑指定档位可以快很多：`PERF_ONLY=heavy npm run perf`（可选档位 `normal` / `fewLong` / `manyShort` / `heavy`）。
 
@@ -553,7 +585,7 @@ export PYTHONIOENCODING=utf-8
   `check-globals.mjs` 里也有一个词法器，但那个把**字符串内容也抹了**（它只想看代码结构），打包不能用。
 - esbuild 压缩后**行号不再守恒**（包内 content 侧那几份各只剩几十行、background.js 1 行）——线上排查请按函数名/字符串定位，或对照仓库源码。只剥注释那一步仍保留换行，行号守恒。
 - **剥完当场验语法**：每个 `.js` 都过一遍 `node --check`，剥坏了直接退出非零 —— 装上才发现面板打不开就晚了。
-- **`tools/verify-pack.py` 验三件事**：① 包里所有 js 全过 `node --check`；② 每个文件行数和仓库一致；③ **幂等** —— 把包里那份再剥一遍结果必须逐字相同。
+- **`tools/verify-pack.py` 验三件事**：① 包内所有 `.js`（含 `lib/vendor`）全过 `node --check`；② 未压缩文件行数与仓库一致；③ **幂等** 且不含 `node_modules` / `@iconify` / `.map` / `.d.ts` / 在线字体与图标外链。
   第三条是唯一站得住的「剥干净了」判据。**别用「仓库里有的字样包里也得有」**：注释里举的例子（`{{变量}}`、`https://x`）本来就该消失，这么判会误报一串（真踩过）。
 - 想看带注释的包：`npm run pack -- --no-strip`。
 

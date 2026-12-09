@@ -566,8 +566,12 @@
     "message": "面板高度设为 0 时生效。1 vh 等于视口高度的 1%。超出上限的结果可滚动查看，设为 0 则不限高。",
     "description": "设置页：各项说明"
   },
+  "opt_hint_src_maxh": {
+    "message": "面板高度设为 0 时生效。1 vh 等于视口高度的 1%。超出上限的文字或图片可滚动查看，设为 0 则不限高。",
+    "description": "设置页：各项说明"
+  },
   "opt_hint_ocr_direct": {
-    "message": "截图交给选中的图片配置。图片配置列表为空时，截图翻译使用当前翻译配置。",
+    "message": "截图交给选中的图片配置，请在“配置”页编辑对应的图片请求模板。图片配置列表为空时，截图翻译使用当前翻译配置。",
     "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
     "html": true
   },
@@ -673,6 +677,10 @@
   },
   "opt_import_failed": {
     "message": "导入失败：",
+    "description": "设置页"
+  },
+  "opt_export_failed": {
+    "message": "导出失败：",
     "description": "设置页"
   },
   "opt_import_no_config": {
@@ -1173,15 +1181,15 @@
     "description": "设置页：set 区域"
   },
   "opt_set_073": {
-    "message": "按钮大小（px）",
+    "message": "按钮大小",
     "description": "设置页：set 区域"
   },
   "opt_set_074": {
-    "message": "按钮自动消失（秒）",
+    "message": "按钮自动消失",
     "description": "设置页：set 区域"
   },
   "opt_set_075": {
-    "message": "鼠标移开后消失（秒）",
+    "message": "鼠标移开后消失",
     "description": "设置页：set 区域"
   },
   "opt_set_076": {
@@ -1209,19 +1217,23 @@
     "description": "设置页：set 区域"
   },
   "opt_set_086": {
-    "message": "结果面板宽度（px）",
+    "message": "面板宽度",
     "description": "设置页：set 区域"
   },
   "opt_set_087": {
-    "message": "结果面板高度（px）",
+    "message": "面板高度",
     "description": "设置页：set 区域"
   },
   "opt_set_088": {
-    "message": "结果区最大高度（vh）",
+    "message": "结果区最大高度",
+    "description": "设置页：set 区域"
+  },
+  "opt_set_src_maxh": {
+    "message": "原文区最大高度",
     "description": "设置页：set 区域"
   },
   "opt_set_089": {
-    "message": "面板字号（px）",
+    "message": "面板字号",
     "description": "设置页：set 区域"
   },
   "opt_set_090": {
@@ -1297,6 +1309,35 @@
   "opt_set_115": {
     "message": "清空翻译记录",
     "description": "设置页：set 区域"
+  },
+  "opt_history_count_all": {
+    "message": "$1$ 条",
+    "description": "设置页：翻译记录总数",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_history_count_match": {
+    "message": "匹配 $1$ / 共 $2$ 条",
+    "description": "设置页：搜索后匹配与总条数",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    }
+  },
+  "opt_hist_expand": {
+    "message": "展开",
+    "description": "设置页：展开长文本记录"
+  },
+  "opt_hist_collapse": {
+    "message": "收起",
+    "description": "设置页：收起长文本记录"
   },
   "opt_set_117": {
     "message": "恢复全部默认配置",
@@ -2625,5 +2666,102 @@
   },
   "diag_request_source": {
     "message": "请求来源"
+  },
+  "opt_ui_rename": {
+    "message": "编辑名称",
+    "description": "详情页标题旁的编辑图标提示"
+  },
+  "popup_tab_text": {
+    "message": "文本翻译",
+    "description": "popup 顶栏标签页：文本翻译"
+  },
+  "popup_clipboard_image": {
+    "message": "剪贴板图片翻译",
+    "description": "popup 顶栏快捷操作：剪贴板图片翻译"
+  },
+  "popup_region_translate": {
+    "message": "框选翻译",
+    "description": "popup 顶栏快捷操作：框选翻译"
+  },
+  "popup_page_unsupported": {
+    "message": "当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。",
+    "description": "popup 快捷操作在浏览器内部页或受限页面上的提示"
+  },
+  "popup_page_capture_failed": {
+    "message": "无法截取当前标签页画面，请确认标签页可见且未被系统限制。",
+    "description": "popup 框选翻译调用 captureVisibleTab 失败时的提示"
+  },
+  "popup_page_refresh": {
+    "message": "当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。",
+    "description": "popup 快捷操作在普通网页注入或通信失败时的提示"
+  },
+  "popup_tab_unavailable": {
+    "message": "未找到当前活动标签页。",
+    "description": "popup 快捷操作未找到活动标签页时的提示"
+  },
+  "popup_shortcut_no_response": {
+    "message": "扩展后台未响应快捷操作请求，请重试或重新加载扩展。",
+    "description": "popup 快捷操作未能从后台 service worker 收到有效回复时的提示"
+  },
+  "diag_img_mode": {
+    "message": "处理方式",
+    "description": "悬浮窗诊断区：图片处理方式键名"
+  },
+  "diag_img_direct": {
+    "message": "图片直传",
+    "description": "悬浮窗诊断区：图片直接发给多模态模型"
+  },
+  "diag_img_ocr": {
+    "message": "外置 OCR",
+    "description": "悬浮窗诊断区：先经外置 OCR 识别再翻译"
+  },
+  "opt_lang_map_col_code": {
+    "message": "语言代码",
+    "description": "语言代码管理 Dialog 列标题"
+  },
+  "opt_lang_map_col_name": {
+    "message": "显示名称",
+    "description": "语言代码管理 Dialog 列标题"
+  },
+  "opt_lang_map_col_order": {
+    "message": "排序",
+    "description": "语言代码管理 Dialog 列标题"
+  },
+  "opt_setting_done": {
+    "message": "完成",
+    "description": "设置页 Dialog 关闭按钮"
+  },
+  "opt_panel_size_group": {
+    "message": "面板尺寸",
+    "description": "设置页：面板尺寸分组标题"
+  },
+  "opt_trigger_params_group": {
+    "message": "按钮参数",
+    "description": "设置页：翻译按钮参数分组标题"
+  },
+  "opt_export_encrypted_action": {
+    "message": "导出加密备份",
+    "description": "备份配置 Dialog：加密导出确认按钮"
+  },
+  "opt_export_plain_warning": {
+    "message": "未加密备份包含配置与变量中的明文密钥，请注意妥善保管或改用加密导出。",
+    "description": "备份配置 Dialog：未加密导出明文密钥风险提示"
+  },
+  "opt_compare_badge": {
+    "message": "参与面板对比",
+    "description": "配置列表项：参与面板对比图标 Tooltip"
+  },
+  "opt_compare_footer": {
+    "message": "参与面板对比 · $1$ 条",
+    "description": "配置列表底部状态栏：参与面板对比数量",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_compare_adjust": {
+    "message": "调整",
+    "description": "配置列表底部状态栏：跳转至面板设置的按钮"
   }
 }

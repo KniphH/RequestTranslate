@@ -34,6 +34,7 @@ import { TARGET_PRESETS } from './lib/template.js';
 
 const PORT_NAME = 'rt-translate';
 const MENU_ID = 'rt-translate-selection';
+const BACKGROUND_STATE_OPTIONS = { localOnly: true };
 
 /* ---- 右键菜单 ---- */
 
@@ -46,7 +47,7 @@ function ensureMenu() {
   menuPending = (async () => {
     try {
       await chrome.contextMenus.removeAll();
-      const state = await loadState();
+      const state = await loadState(BACKGROUND_STATE_OPTIONS);
 
       if (state.settings.contextMenu) {
         chrome.contextMenus.create({
@@ -57,7 +58,6 @@ function ensureMenu() {
       }
 
       // 截图那条和「翻译选中内容」分开管：选中翻译想关、截图翻译想留，是很正常的组合。
-      // 描述由 lib/ocr.js 出（那条文案和 id 只有一份，测试也照它断言）。
       // 描述由 lib/ocr.js 出（那条文案和 id 只有一份，测试也照它断言）。
       // **标题必须按当前界面语言传进去**：不传就用库里的中文常量，
       // 英文界面下右键菜单仍是中文（第七版 §3.7）。
@@ -75,14 +75,179 @@ function ensureMenu() {
   return menuPending;
 }
 
+// Chromium returns relative paths; Firefox expands files to moz-extension URLs.
+const extensionRoot = chrome.runtime.getURL('/');
+const CONTENT_SCRIPT_FILES = (chrome.runtime.getManifest().content_scripts ?? [])
+  .filter((script) => !script.all_frames)
+  .map((script) => (script.js ?? []).map((file) => new URL(file, extensionRoot).pathname.slice(1)))
+  .find((files) => files.includes('content.js')) ?? [];
+const pendingContentInjections = new Map();
+
+function ensureContentScript(tabId) {
+  let pending = pendingContentInjections.get(tabId);
+  if (!pending) {
+    pending = chrome.scripting.executeScript({ target: { tabId }, files: CONTENT_SCRIPT_FILES })
+      .finally(() => pendingContentInjections.delete(tabId));
+    pendingContentInjections.set(tabId, pending);
+  }
+  return pending;
+}
+
+function isRestrictedPageUrl(url) {
+  const s = String(url || '').trim();
+  // When "tabs" permission is omitted or site access is "On click", Chromium hides Tab.url ("").
+  // Never pre-block missing URLs as restricted pages; let captureVisibleTab / scripting verify via activeTab.
+  if (!s) return false;
+  if (/^(chrome|edge|about|devtools|view-source|chrome-extension|moz-extension|safari-extension):/i.test(s)) return true;
+  const lower = s.toLowerCase();
+  if (lower.startsWith('https://chromewebstore.google.com') ||
+      lower.startsWith('https://chrome.google.com/webstore') ||
+      lower.startsWith('https://microsoftedge.microsoft.com/addons') ||
+      lower.startsWith('https://addons.mozilla.org')) {
+    return true;
+  }
+  return !/^(https?|file):/i.test(s);
+}
+
+function isMissingReceiverError(err) {
+  return /Receiving end does not exist|Could not establish connection|message port closed/i.test(String((err && err.message) || err || ''));
+}
+
+async function getActiveTab() {
+  const [normalFocused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true, windowType: 'normal' });
+  if (normalFocused && typeof normalFocused.id === 'number') return normalFocused;
+  const [focused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (focused && typeof focused.id === 'number') return focused;
+  const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return current && typeof current.id === 'number' ? current : null;
+}
+
+async function resolveTargetTab(msg) {
+  if (typeof msg?.tabId === 'number') {
+    try {
+      const tab = await chrome.tabs.get(msg.tabId);
+      if (tab && typeof tab.id === 'number') return tab;
+    } catch { /* fall through to active tab lookup */ }
+  }
+  return getActiveTab();
+}
+
+async function sendTabCommand(tab, payload) {
+  const tabUrl = tab.url || tab.pendingUrl || '';
+  try {
+    await chrome.tabs.sendMessage(tab.id, payload);
+    return { ok: true };
+  } catch (err) {
+    const detail = String((err && err.message) || err || '');
+    if (isRestrictedPageUrl(tabUrl)) {
+      return {
+        ok: false,
+        reason: 'unsupported-page',
+        error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
+        detail: detail || tabUrl
+      };
+    }
+    if (isMissingReceiverError(err) && CONTENT_SCRIPT_FILES.length && chrome.scripting?.executeScript) {
+      try {
+        await ensureContentScript(tab.id);
+        await chrome.tabs.sendMessage(tab.id, payload);
+        return { ok: true };
+      } catch (injectErr) {
+        const injectDetail = String((injectErr && injectErr.message) || injectErr || '');
+        if (/Cannot access|extensions gallery|cannot be scripted/i.test(injectDetail) ||
+            injectDetail.includes('chrome://') || injectDetail.includes('edge://') ||
+            /^(chrome|edge|about|devtools):/i.test(tabUrl)) {
+          return {
+            ok: false,
+            reason: 'unsupported-page',
+            error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
+            detail: injectDetail || detail || tabUrl || 'scripting.executeScript rejected'
+          };
+        }
+        return {
+          ok: false,
+          reason: 'need-refresh',
+          error: await tMsg('popup_page_refresh', '当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。'),
+          detail: injectDetail || detail || tabUrl || 'scripting.executeScript failed'
+        };
+      }
+    }
+    return {
+      ok: false,
+      reason: 'need-refresh',
+      error: await tMsg('popup_page_refresh', '当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。'),
+      detail: detail || tabUrl || 'tabs.sendMessage failed'
+    };
+  }
+}
+
+async function dispatchClipboardOcr(tab, via = '') {
+  if (!tab || typeof tab.id !== 'number') {
+    return {
+      ok: false,
+      reason: 'no-tab',
+      error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。'),
+      detail: tab ? 'missing tab.id' : 'no active tab found'
+    };
+  }
+  return sendTabCommand(tab, via ? { type: 'rt-ocr-clipboard', via } : { type: 'rt-ocr-clipboard' });
+}
+
+async function dispatchShotTranslate(tab, { relayCaptureErrorToTab = false } = {}) {
+  if (!tab || typeof tab.id !== 'number') {
+    return {
+      ok: false,
+      reason: 'no-tab',
+      error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。'),
+      detail: tab ? 'missing tab.id' : 'no active tab found'
+    };
+  }
+  const tabUrl = tab.url || tab.pendingUrl || '';
+  if (!relayCaptureErrorToTab && isRestrictedPageUrl(tabUrl)) {
+    return {
+      ok: false,
+      reason: 'unsupported-page',
+      error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
+      detail: tabUrl || 'restricted url'
+    };
+  }
+  let dataUrl;
+  try {
+    dataUrl = typeof tab.windowId === 'number'
+      ? await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
+      : await chrome.tabs.captureVisibleTab({ format: 'png' });
+  } catch (err) {
+    const detail = String((err && err.message) || err || '');
+    if (relayCaptureErrorToTab) {
+      await chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', error: detail }).catch(() => {});
+    }
+    if (isRestrictedPageUrl(tabUrl) || /Cannot access|extension manifest/i.test(detail) ||
+        detail.includes('chrome://') || detail.includes('edge://')) {
+      return {
+        ok: false,
+        reason: 'unsupported-page',
+        error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
+        detail: detail || tabUrl || 'captureVisibleTab restricted'
+      };
+    }
+    return {
+      ok: false,
+      reason: 'capture-failed',
+      error: await tMsg('popup_page_capture_failed', '无法截取当前标签页画面，请确认标签页可见且未被系统限制。'),
+      detail: detail || tabUrl || 'captureVisibleTab failed'
+    };
+  }
+  return sendTabCommand(tab, { type: 'rt-shot-translate', dataUrl });
+}
+
 /* 全局快捷键（可在 edge://extensions/shortcuts 改）：选区在页面那边，后台只转发；
    框选截图要先 captureVisibleTab —— **必须赶在这次按键的手势里截**，
    对没有 <all_urls> 的页面，captureVisibleTab 靠的就是这次手势授予的 activeTab，
    拖完框再截就晚了（和右键菜单那条同一个原因）。 */
 chrome.commands.onCommand.addListener(async (command) => {
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab || typeof tab.id !== 'number') return;
+    const tab = await getActiveTab();
+    if (!tab) return;
 
     if (command === 'translate-selection') {
       await chrome.tabs.sendMessage(tab.id, { type: 'hotkey-translate' });
@@ -90,18 +255,11 @@ chrome.commands.onCommand.addListener(async (command) => {
     }
     if (command === 'ocr-clipboard') {
       // via 标记：快捷键没有右键上下文，content 端别用陈旧的 lastRightClick 定面板
-      await chrome.tabs.sendMessage(tab.id, { type: 'rt-ocr-clipboard', via: 'hotkey' });
+      await dispatchClipboardOcr(tab, 'hotkey');
       return;
     }
     if (command === 'shot-translate') {
-      try {
-        const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
-        await chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', dataUrl });
-      } catch (err) {
-        await chrome.tabs
-          .sendMessage(tab.id, { type: 'rt-shot-translate', error: String((err && err.message) || err) })
-          .catch(() => {});
-      }
+      await dispatchShotTranslate(tab, { relayCaptureErrorToTab: true });
     }
   } catch {
     /* 页面没注入 content script（浏览器内部页等）—— 静默 */
@@ -131,9 +289,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   // 「翻译剪切板中的截图」：剪切板在 content script 那边读不到，
   // 所以只让页面开个面板等着，读取和识别都由这里做，结果再回传过去。
   if (info.menuItemId === OCR_MENU_ID) {
-    chrome.tabs.sendMessage(tab.id, { type: 'rt-ocr-clipboard' }).catch(() => {
-      /* 同上 */
-    });
+    dispatchClipboardOcr(tab);
     return;
   }
 
@@ -141,23 +297,32 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   // 截图必须赶在这次点击里做 —— 对没有 <all_urls> 的页面，captureVisibleTab
   // 靠的是这次手势授予的 activeTab，拖完框再截就晚了。
   if (info.menuItemId === SHOT_MENU_ID) {
-    chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
-      .then((dataUrl) => chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', dataUrl }))
-      .catch((err) => {
-        // chrome://、商店页这类截不了；页面多半也没有 content script，报得过就报
-        chrome.tabs
-          .sendMessage(tab.id, { type: 'rt-shot-translate', error: String((err && err.message) || err) })
-          .catch(() => {});
-      });
+    dispatchShotTranslate(tab, { relayCaptureErrorToTab: true });
   }
 });
 
-/* ---- 页面缩放 ---- */
+/* ---- 页面缩放 & Popup 快捷操作 ---- */
 /* 网页缩放（Ctrl + 加减号）会把页面里所有 fixed 定位的东西一起放大，
    内容脚本自己看不到缩放比，只能由这里查出来告诉它，那边再做反向补偿。
    zoom 相关的 tabs 方法不需要额外的权限声明。 */
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg) return false;
+
+  if (msg.type === 'rt-popup-ocr-clipboard') {
+    resolveTargetTab(msg)
+      .then((tab) => dispatchClipboardOcr(tab, 'popup'))
+      .then(sendResponse, (err) => sendResponse({ ok: false, reason: 'unexpected', error: String((err && err.message) || err || '') }));
+    return true;
+  }
+
+  if (msg.type === 'rt-popup-shot-translate') {
+    resolveTargetTab(msg)
+      .then((tab) => dispatchShotTranslate(tab))
+      .then(sendResponse, (err) => sendResponse({ ok: false, reason: 'unexpected', error: String((err && err.message) || err || '') }));
+    return true;
+  }
+
   if (msg && msg.type === 'rt-state-write') {
     if (!sender || sender.id !== chrome.runtime.id) {
       sendResponse({ ok: false, error: 'forbidden' });
@@ -394,7 +559,7 @@ chrome.runtime.onConnect.addListener((port) => {
     }
 
     if (msg.type === 'hello') {
-      const state = await loadState();
+      const state = await loadState(BACKGROUND_STATE_OPTIONS);
       safePost({
         type: 'ready',
         /* img = 这条配置能不能翻图（图片请求模板非空）—— 面板顶栏在「图片直传」那一屏
@@ -416,7 +581,7 @@ chrome.runtime.onConnect.addListener((port) => {
     if (msg.type === 'ocr') {
       const mySeq = ++ocrSeq;
 
-      const state = await loadState();
+      const state = await loadState(BACKGROUND_STATE_OPTIONS);
       /* loadState 有 IO —— 期间又来了一条 ocr 的话这条已经作废了，
          到下面才判会白发一句 ocr-status、白开关一次 offscreen 文档。 */
       if (mySeq !== ocrSeq) return;
@@ -525,7 +690,7 @@ chrome.runtime.onConnect.addListener((port) => {
         runCtrls.clear();
       }
 
-      const state = await loadState();
+      const state = await loadState(BACKGROUND_STATE_OPTIONS);
       /* 等存档期间又来了一次 full：这一条已经过期，别再白发请求。 */
       if (myBatch !== runBatch) return;
       // Math.max 兜负数 —— 手改存档/导入文件塞进 -5 的话，slice(0,-5) 会从尾部倒砍

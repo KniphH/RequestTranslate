@@ -96,14 +96,14 @@ try {
     const query = document.querySelector('#settings-search');
     query.value = '深色';
     query.dispatchEvent(new Event('input', {bubbles:true}));
-    document.querySelector('#settings-results button').click();
+    document.querySelector('#settings-results .settings-entry').click();
     return document.querySelector('#s-theme').closest('.search-hit') !== null;
   })()`), true);
-  assert.equal(await evaluate(`document.querySelector('#s-theme').hidden`), true);
+  assert.equal(await evaluate(`document.querySelector('#s-theme').tagName`), 'MDUI-SEGMENTED-BUTTON-GROUP');
   await screenshot('firefox-settings-segments.png');
-  await evaluate(`document.querySelector('#s-theme + .segments input:checked').focus()`);
+  await evaluate(`document.querySelector('#s-theme mdui-segmented-button[value="dark"]').focus()`);
   await send('input.performActions', {context, actions: [{type: 'key', id: 'keyboard', actions: [
-    {type: 'keyDown', value: '\uE015'}, {type: 'keyUp', value: '\uE015'}
+    {type: 'keyDown', value: '\uE007'}, {type: 'keyUp', value: '\uE007'}
   ]}]});
   assert.equal(await evaluate(`document.querySelector('#s-theme').value`), 'dark');
 
@@ -111,14 +111,14 @@ try {
   await navigate('options.html');
   await evaluate(`new Promise(resolve => {
     const timer = setInterval(() => {
-      if (!document.querySelector('.builtin-entries details')) return;
+      if (!document.querySelector('#cfg-list .cfg-item')) return;
       clearInterval(timer);
       resolve(true);
     }, 30);
   })`);
   assert.equal(await evaluate(`(() => {
     document.querySelector('[data-tab="vars"]').click();
-    return [...document.querySelectorAll('.builtin-entries details')].filter(item => item.open).length;
+    return [...document.querySelectorAll('.builtin-entries .builtin-collapse')].filter(item => item.value === 'open').length;
   })()`), 12);
   await screenshot('firefox-V02.png');
 
@@ -128,7 +128,7 @@ try {
     await browser.action.openPopup();
     for (let attempt = 0; attempt < 60; attempt++) {
       const view = browser.extension.getViews({type:'popup'})[0];
-      if (view?.document.querySelector('#sel option')) {
+      if (view?.document.querySelector('#sel mdui-menu-item')) {
         const doc = view.document;
         const rect = id => {
           const box = doc.querySelector(id).getBoundingClientRect();
@@ -138,8 +138,10 @@ try {
         return JSON.stringify({
           width:view.innerWidth, height:view.innerHeight, dpr:view.devicePixelRatio,
           scrollWidth:doc.documentElement.scrollWidth, empty:!doc.querySelector('#empty-input').hidden,
-          appearance:view.getComputedStyle(doc.querySelector('#sel')).appearance,
-          config:rect('#sel'), language:rect('#lang'), settings:rect('#link-options')
+          tagName:doc.querySelector('#sel').tagName,
+          topBar:rect('#popup-top-bar'), tabs:rect('#popup-tabs'),
+          clip:rect('#btn-ocr-clipboard'), shot:rect('#btn-shot-translate'), settings:rect('#link-options'),
+          config:rect('#sel'), language:rect('#lang')
         });
       }
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -149,9 +151,12 @@ try {
   assert.equal(popup.width, 400);
   assert.equal(popup.scrollWidth, popup.width);
   assert.equal(popup.empty, true);
-  assert(popup.config.right < popup.language.x && popup.language.right < popup.settings.x);
-  assert.equal(popup.config.y, popup.settings.y);
-  assert.equal(popup.settings.width, 34);
+  assert(popup.tabs.right < popup.clip.x && popup.clip.right <= popup.shot.x + 0.5 && popup.shot.right <= popup.settings.x + 0.5);
+  assert(Math.abs((popup.clip.y + popup.clip.height / 2) - (popup.settings.y + popup.settings.height / 2)) <= 2);
+  assert(Math.abs((popup.shot.y + popup.shot.height / 2) - (popup.settings.y + popup.settings.height / 2)) <= 2);
+  assert.equal(Math.round(popup.settings.width), 40);
+  assert(popup.config.right < popup.language.x && popup.config.y === popup.language.y);
+  assert(popup.config.y > popup.topBar.y + popup.topBar.height);
   writeFileSync(resolve(evidence, 'toolbar-firefox-regression.json'), JSON.stringify({version: capabilities.browserVersion, ...popup}, null, 2) + '\n');
   console.log(`Firefox ${capabilities.browserVersion}: installed the XPI and verified keyboard segments, mobile variables and the native 400 CSS px toolbar popup.`);
 

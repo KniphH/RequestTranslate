@@ -5,42 +5,55 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="lib/m3-palettes.js"></script>
 <script src="lib/m3-theme.js"></script>
+<link rel="stylesheet" href="lib/vendor/mdui.css">
 <link rel="stylesheet" href="lib/ui.css">
 <link rel="stylesheet" href="lib/popup-ui.css">
+<script src="lib/vendor/mdui.global.js" defer></script>
 </head>
 <body>
 <main class="popup-frame">
-  <div class="popup">
-    <div class="selects">
-      <label class="field"><span data-i18n="popup_config">翻译配置</span><select id="sel"><button type="button"><selectedcontent></selectedcontent></button></select></label>
-      <label class="field"><span data-i18n="popup_lang_title">目标语言</span><select id="lang"><button type="button"><selectedcontent></selectedcontent></button></select></label>
-      <button type="button" class="icon-btn ghost" id="link-options" data-ui-icon="settings" data-i18n-title="popup_open_full_settings" title="打开完整设置" aria-label="打开完整设置"></button>
+  <mdui-top-app-bar id="popup-top-bar" class="popup-top" variant="small">
+    <mdui-tabs id="popup-tabs" class="popup-top-tabs" variant="primary" placement="top" value="text" role="tablist">
+      <mdui-tab class="tab is-active" id="tab-text" role="tab" aria-selected="true" aria-controls="popup-panel-text" inline value="text" aria-current="page"><span slot="icon" data-ui-icon="translate"></span><span data-i18n="popup_tab_text">文本翻译</span></mdui-tab>
+    </mdui-tabs>
+    <div class="popup-top-actions">
+      <mdui-tooltip placement="bottom-end"><mdui-button-icon variant="standard" id="btn-ocr-clipboard" data-ui-icon="clipboardImage" data-i18n-title="popup_clipboard_image" title="剪贴板图片翻译" aria-label="剪贴板图片翻译"></mdui-button-icon></mdui-tooltip>
+      <mdui-tooltip placement="bottom-end"><mdui-button-icon variant="standard" id="btn-shot-translate" data-ui-icon="screenshotRegion" data-i18n-title="popup_region_translate" title="框选翻译" aria-label="框选翻译"></mdui-button-icon></mdui-tooltip>
+      <mdui-tooltip placement="bottom-end"><mdui-button-icon variant="standard" id="link-options" data-ui-icon="settings" data-i18n-title="popup_open_full_settings" title="打开完整设置" aria-label="打开完整设置"></mdui-button-icon></mdui-tooltip>
     </div>
-    <div class="popup-source">
-      <div class="popup-source-head">
-        <label for="txt" data-i18n="popup_source">原文</label>
-        <button type="button" class="icon-btn ghost" id="btn-clear" title="清空原文" aria-label="清空原文" data-i18n-title="popup_clear_source" data-ui-icon="trash" disabled></button>
+  </mdui-top-app-bar>
+  <div class="popup" id="popup-panel-text" role="tabpanel" aria-labelledby="tab-text">
+    <mdui-card variant="filled" class="popup-card popup-compose" id="compose-card">
+      <div class="selects">
+        <div class="field"><mdui-select id="sel" variant="outlined" label="翻译配置" data-i18n-label="popup_config" placement="bottom"><span slot="end-icon" data-ui-icon="chevron"></span></mdui-select></div>
+        <div class="field"><mdui-select id="lang" variant="outlined" label="目标语言" data-i18n-label="popup_lang_title" placement="bottom"><span slot="end-icon" data-ui-icon="chevron"></span></mdui-select></div>
       </div>
-      <textarea id="txt" placeholder="输入或粘贴原文" data-i18n-ph="popup_input_ph"></textarea>
-    </div>
+      <div class="row-flex">
+        <h3 id="source-heading" data-i18n="popup_source">原文</h3>
+        <mdui-tooltip placement="left"><mdui-button-icon variant="standard" id="btn-clear" class="card-action" title="清空原文" aria-label="清空原文" data-i18n-title="popup_clear_source" data-ui-icon="trash" disabled></mdui-button-icon></mdui-tooltip>
+      </div>
+      <div class="popup-source">
+        <mdui-text-field id="txt" variant="outlined" rows="3" aria-labelledby="source-heading" placeholder="输入或粘贴原文" data-i18n-ph="popup_input_ph"></mdui-text-field>
+      </div>
+    </mdui-card>
     <div class="popup-action">
-      <button type="button" class="primary" id="btn-go"><span data-ui-icon="brand"></span><span id="go-label" data-i18n="popup_translate">翻译</span></button>
+      <mdui-button variant="filled" full-width id="btn-go"><span slot="icon" data-ui-icon="brand"></span><span id="go-label" data-i18n="popup_translate">翻译</span></mdui-button>
     </div>
-    <div class="popup-result" id="loading" role="status" hidden><div class="status"><i class="spin" aria-hidden="true"></i><span data-i18n="popup_loading_status">正在翻译…</span></div></div>
-    <section class="popup-result" id="translation" hidden>
+    <div class="popup-result popup-loading" id="loading" role="status" hidden><div class="status"><mdui-circular-progress class="popup-spin" aria-hidden="true"></mdui-circular-progress><span data-i18n="popup_loading_status">正在翻译…</span></div></div>
+    <mdui-card variant="filled" class="popup-card popup-result" id="translation" hidden>
       <div class="row-flex">
         <h3 data-i18n="popup_result">译文</h3>
-        <button type="button" id="btn-copy" class="icon-btn ghost copy-result" data-ui-icon="copy" data-i18n-title="popup_copy" title="复制" aria-label="复制"></button>
+        <mdui-tooltip placement="left"><mdui-button-icon variant="standard" id="btn-copy" class="card-action copy-result" data-ui-icon="copy" data-i18n-title="popup_copy" title="复制" aria-label="复制"></mdui-button-icon></mdui-tooltip>
       </div>
       <div id="out" class="popup-result-body" tabindex="0"><p id="out-text"></p></div>
-      <details id="success-diagnostic" class="simple" hidden><summary><span data-ui-icon="chevron"></span><span data-i18n="popup_request_details">请求详情</span></summary><dl id="request-details" class="popup-diagnostic-fields"></dl></details>
-    </section>
-    <section class="popup-result error" id="failure" hidden>
-      <div class="popup-error-heading"><strong data-i18n="popup_failed">翻译失败</strong><button type="button" class="link inline-retry" id="btn-retry" data-i18n="popup_retry">重试</button></div>
+      <mdui-collapse id="success-diagnostic" accordion hidden><mdui-collapse-item value="open"><button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="popup_request_details">请求详情</span></button><dl id="request-details" class="popup-diagnostic-fields"></dl></mdui-collapse-item></mdui-collapse>
+    </mdui-card>
+    <mdui-card variant="filled" class="popup-card popup-result error" id="failure" hidden>
+      <div class="popup-error-heading"><strong data-i18n="popup_failed">翻译失败</strong><mdui-button variant="text" class="inline-retry" id="btn-retry"><span slot="icon" data-ui-icon="retry"></span><span data-i18n="popup_retry">重试</span></mdui-button></div>
       <p class="subtle" id="error-message" role="alert"></p>
-      <details id="diagnostic" class="simple" hidden><summary><span data-ui-icon="chevron"></span><span data-i18n="popup_request_details">请求详情</span></summary><pre class="preview" id="diagnostic-text"></pre></details>
-    </section>
-    <p class="popup-result error" id="empty-input" role="status" data-i18n="popup_need_text" hidden>请先输入要翻译的内容。</p>
+      <mdui-collapse id="diagnostic" accordion hidden><mdui-collapse-item value="open"><button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="popup_request_details">请求详情</span></button><pre class="preview" id="diagnostic-text"></pre></mdui-collapse-item></mdui-collapse>
+    </mdui-card>
+    <p class="popup-result error popup-inline-msg" id="empty-input" role="status" data-i18n="popup_need_text" hidden>请先输入要翻译的内容。</p>
     <span id="status" role="status"></span>
   </div>
 </main>

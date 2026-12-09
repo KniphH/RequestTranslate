@@ -115,7 +115,7 @@ def strip_sources(files):
     剥完的每个 .js 都会过一遍 `node --check`（在 minify-sources.mjs 里），
     剥坏了当场非零退出 —— 装上才发现面板打不开就晚了。
     """
-    targets = [f for f in files if f.endswith(STRIPPABLE)]
+    targets = [f for f in files if f.endswith(STRIPPABLE) and not f.startswith("lib/vendor/")]
     if not targets:
         return None
 

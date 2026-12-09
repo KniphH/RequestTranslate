@@ -10,9 +10,8 @@
  * **顶层声明仍然缩进两空格**：不是笔误。tools/test-lib.mjs 的 cut() 靠 `'\n  function NAME('`
  * 抠源码真跑，缩进一改那 13 处断言当场失效。
  *
- * **重复注入**：以前靠 early-return 守卫；现在顶层 let / const 在第二次注入时整个文件
- * SyntaxError、一行都不执行，比守卫更硬（已确认没有第二条注入路径，popup 那个
- * executeScript 只注入一个读选区的小函数）。启动那几行仍留着宿主节点的判空兜底。
+ * 通常由 manifest 按顺序注入。扩展重新加载后，Popup 操作可让后台用同一清单补注入，
+ * 此时旧隔离环境留下的宿主和框选层需要在挂载前清理。
  */
 
   /* ---- 读取设置 ---- */
@@ -56,16 +55,48 @@
       .catch(() => {});
   } catch { /* 忽略 */ }
 
+  function refreshLiveI18n() {
+    refreshShellText();
+    refreshShotTip();
+    renderConfigOptions();
+    renderLangOptions();
+    if (outBox.classList.contains('empty')) {
+      outBox.dataset.placeholder = busy
+        ? T('panel_waiting', '等待结果…')
+        : T('panel_click_retry', '划选文字或截图后开始翻译');
+    } else if (slots.length && outBox.children.length) {
+      renderSlots();
+    }
+    const img = srcBox.querySelector('img');
+    if (img) {
+      img.alt = T('panel_shot_alt', '截取的图');
+    } else if (lastOcr && lastOcr.direct && !srcBox.classList.contains('has-img')) {
+      srcBox.textContent = directSrcNote();
+    }
+    if (!diagBox.hidden && diagBox.dataset.configId) {
+      const activeSlot = slotBy(diagBox.dataset.configId);
+      if (activeSlot && activeSlot.result) RTPanelCore.renderDiag(diagBox, buildDiag(activeSlot.result));
+      else if (lastDiagResult) showDiag(buildDiag(lastDiagResult));
+    } else if (lastDiagResult && slots.length <= 1) {
+      showDiag(buildDiag(lastDiagResult));
+    }
+  }
+
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !changes.state) return;
-      applyState(changes.state.newValue);
+      if (area !== 'local') return;
+      if (changes.rt_i18n) {
+        if (window.RTI18n && window.RTI18n.setPack) window.RTI18n.setPack(changes.rt_i18n.newValue || null);
+        refreshLiveI18n();
+      }
+      if (changes.state) applyState(changes.state.newValue);
     });
   } catch { /* 忽略 */ }
 
-  /* 启动：只在没注入过、也没人占着宿主节点时才挂上去（见文件头「重复注入」）。 */
-  if (!window.__requestTranslateInjected && !document.getElementById(HOST_ID)) {
+  if (!window.__requestTranslateInjected) {
     window.__requestTranslateInjected = true;
+    document.getElementById(HOST_ID)?.remove();
+    document.querySelectorAll('[data-rt-shot]').forEach((el) => el.remove());
     mount();
     syncSrcBtn();
     applyAppearance();

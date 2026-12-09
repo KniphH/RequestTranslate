@@ -39,7 +39,7 @@ try {
   }, {port: server.address().port, secret});
   await options.reload();
   await options.locator('#btn-test').waitFor();
-  await options.locator('#test-text').fill('hello');
+  await options.locator('#test-text input').fill('hello');
   await options.locator('#btn-test').click();
   await options.waitForFunction(() => document.querySelector('#test-result')?.textContent.includes('400'));
   const testResult = await options.locator('#test-result').textContent();
@@ -48,7 +48,7 @@ try {
 
   const popup = await context.newPage();
   await popup.goto(origin + '/popup.html');
-  await popup.locator('#txt').fill('hello');
+  await popup.locator('#txt textarea').fill('hello');
   await popup.locator('#btn-go').click();
   await popup.locator('#failure').waitFor({state: 'visible'});
   const popupResult = await popup.locator('#failure').textContent();
@@ -68,7 +68,7 @@ try {
   await page.locator('.rt-trigger').click({force: true});
   await page.locator('.rt-slot-b.err').waitFor({state: 'visible'});
   assert(!(await page.locator('.rt-panel').textContent()).includes(secret), 'Translation panel exposed a credential');
-  await page.locator('.rt-more').click();
+  await page.locator('.rt-slot [data-act="detail-one"]').click();
   assert(!(await page.locator('.rt-diag').textContent()).includes(secret), 'Panel diagnostics exposed a credential');
   console.log('Options, Popup and webpage panel masked a simulated echoed credential.');
 } finally {

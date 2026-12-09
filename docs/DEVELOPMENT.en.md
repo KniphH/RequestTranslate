@@ -4,7 +4,7 @@
 
 For people changing this repo. **The README explains how to use it; this explains how it's built and how it's verified.**
 
-Zero dependencies, zero build step, MV3, loaded directly via "Load unpacked".
+Offline runtime with local MDUI 2.1.5 + pre-built Iconify icons + 6 M3 palettes; MV3 loaded directly via "Load unpacked" (build/pack scripts use devDependencies including `esbuild`).
 
 ---
 
@@ -12,19 +12,24 @@ Zero dependencies, zero build step, MV3, loaded directly via "Load unpacked".
 
 ```
 manifest.json          MV3 manifest
+THIRD_PARTY_LICENSES.md Third-party license attribution (MDUI / Iconify)
 background.js          Request forwarding, streaming push, context menus, clipboard read + OCR calls
 content.js             Content-side entry point (read settings → applyState → mount); the rest lives in lib/content-*.js
+frame-bridge.js        Iframe text-selection relay script
 offscreen.html/js      Temporary offscreen document: clipboard reading only (closed right after)
-popup.html/js/css     Toolbar popup: M3 theme, quick config switch + manual translate
-options.html/js/css    Settings: configs, variables, OCR providers, tests
+popup.html/js          Toolbar popup (MDUI 2 + Iconify): quick config switch + shortcuts + manual translate
+options.html/js/css    Settings (MDUI 2 + Iconify): responsive nav, configs, variables, OCR providers, tests
 lib/
   request-parser.js    curl / raw message parsing: quotes, line continuations, comments, JSON repair
-  template.js          Placeholder substitution + context-aware escaping
+  request-fields.js    Structured HTTP request field parsing & template editing helpers
+  requests.js          Request item normalization and primary/fallback chain builder
+  template.js          Placeholder substitution + context-aware escaping + target presets
   extract.js           Response path extraction and auto-detection
   engine.js            Send + read response (SSE / NDJSON / JSON / plain text); readResponseBody is the only reader
   adapters.js          Built-in adapters (Bing's two-step flow); returns the same shape as engine
-  trigger-styles.js    Translation-button styles and three presets (mirrored in content.js, compared by tests)
+  trigger-styles.js    Translation-button styles and presets (mirrored in content.js, compared by tests)
   clipboard.js         Clipboard images: MIME sniffing (incl. magic bytes) and data-URL conversion
+  clipboard-read.js    Shared clipboard image reader (offscreen / Firefox event-page)
   ocr.js               OCR provider state, the three built-ins, request bodies, text extraction, error wording
   requests.js          Main + fallback chain, request-template selection, model candidate planning
   request-fields.js    Strict field recognition and safe in-place editing for built-in request templates
@@ -42,6 +47,9 @@ lib/
   ui-icons.js          Shared SVG icons
   options-navigation.js Responsive settings navigation, categories and search
   store.js             Config storage, built-in samples, import/export, version migration
+  mdui-helpers.js      MDUI 2 select/adaptive-menu/snackbar/collapse/tooltip helpers
+  ui-icons.generated.js Build-time offline SVG registry for 39 semantic Iconify icons
+  vendor/              Bundled MDUI 2.1.5 assets (mdui.global.js / mdui.css)
   crypto.js            Passphrase encryption for exports (Web Crypto; key derived from the passphrase, never stored)
   ua-rules.json        Declarative User-Agent rewrite rules (declarativeNetRequest ruleset)
   content-state.js     Content side: module-level state, T() lookups, SVG guards and button presets
@@ -51,13 +59,18 @@ lib/
   content-shot.js      Content side: region screenshot, selection listener, iframe-selection bridge receiver
   content-actions.js   Content side: panel interactions, per-result action bar, context-menu commands
 tools/
+  sync-mdui.mjs        Sync node_modules/mdui into lib/vendor and verify integrity
+  generate-icons.mjs   Build & validate offline Iconify SVGs from local @iconify-json/*
+  generate-m3-palettes.mjs Generate 6 M3 palettes via Material Color Utilities
   make-icons.py        Icons from the standard library only
-  pack.py              Build dist/*.zip (runs the full test suite first; --skip-test for emergencies, --no-strip keeps comments)
+  pack.py              Build dist/*.zip and .xpi (runs full tests first; --skip-test for emergencies, --no-strip keeps comments)
+  pack-source.py       Build reviewable source archive including build scripts
   strip-comments.mjs   Comment stripper used when packing (lexical, see below) + test-strip.mjs for its self-test
-  verify-pack.py       Post-pack checks: syntax / line-number preservation / clean stripping (idempotent)
+  esbuild-minify.mjs   Esbuild minification helper for non-vendor extension assets
+  verify-pack.py       Post-pack checks: syntax / line-number preservation / idempotent stripping / zero dev leftovers
   check-globals.mjs    Static check: calls to functions that were never defined
   check-dom.mjs        Static check: ids/classes referenced from JS actually exist
-  test-lib.mjs         Unit tests for parsing / escaping / extraction / adapters / OCR
+  test-lib.mjs         Unit tests for parsing / escaping / extraction / adapters / OCR / theme / icons
   test-engine.mjs      Spins up a local fake API and runs end-to-end (including a fake Bing two-step flow)
   test-strip.mjs       Self-test for the comment stripper (syntax and line numbers survive)
   test-pack-fixture.mjs Feeds the real old pack in tools/fixtures to verify-pack.py and asserts it must fail (proving the check still bites)
@@ -70,6 +83,9 @@ tools/
   e2e-panel-redesign.mjs Optional: web-panel redesign regression (npm run test:panel)
   e2e-scrollbar-theme.mjs Optional: scrollbar and theme regression (npm run test:scrollbar)
   e2e-security-redaction.mjs Optional: diagnostic-redaction UI regression (npm run test:security-ui)
+  e2e-popup-toolbar.mjs / e2e-hotfix.mjs / e2e-panel-upgrade.mjs / e2e-mdui-components.mjs
+                       Targeted E2E specs for native toolbar popup, hotfixes, panel upgrade, MDUI widgets
+  e2e-stage02-firefox.mjs Firefox XPI extension verification harness
   perf-probe.mjs       Measures main-thread task time + sampled process CPU across four load levels
 ```
 
@@ -431,7 +447,7 @@ npm test              # full run: two static checks + test-lib + test-engine + t
 # packing (runs the full suite first)
 python tools/pack.py          # produces dist/request-translate-<version>.zip
 python tools/pack.py --xpi    # also produces an identical-content .xpi (for Firefox / AMO)
-npm run check         # static checks only
+npm run check         # static checks + offline Iconify bundle check
 npm run test:lib      # parser / templates / extraction
 npm run test:engine   # local mock server, verifies every response format
 npm run test:strip    # the comment stripper's own tests (the packing path)
@@ -442,10 +458,26 @@ npm run test:scrollbar # optional: scrollbar and theme regression
 npm run test:security-ui # optional: diagnostic-redaction UI regression
 npm run test:fixture  # pack fixture: feed the real old pack to the verifier and assert it must go red
 npm run perf          # main-thread task time + process CPU across four streaming loads
-npm run icons         # regenerate icons
-npm run colors        # regenerate the Material 3 palettes (after changing the generator input)
+npm run icons         # regenerate extension icons
+npm run icons:ui      # regenerate lib/ui-icons.generated.js from local @iconify-json/*
+npm run icons:check   # validate Iconify names and generated bundle freshness
+npm run mdui          # sync bundled MDUI 2.1.5 files from node_modules/mdui
+npm run mdui:check    # verify lib/vendor matches package.json and has no missing assets
+npm run colors        # generate 6 M3 color palettes (lib/m3-palettes.js / .json)
 npm run pack          # npm test → strip comments → build → verify (syntax / line numbers / clean strip)
 ```
+
+### UI Architecture & Runtime Boundaries
+
+- **MDUI 2 & Build-time Iconify**: Options and Popup use the locally bundled `MDUI 2.1.5` (`lib/vendor/`). After any MDUI version update, run `npm run mdui` and verify with `npm run mdui:check`. Third-party open-source attributions live in `THIRD_PARTY_LICENSES.md`.
+- **Six M3 Color Palettes**: Pre-generated via `@material/material-color-utilities` (`npm run colors`) and shared across Options, Popup, and the webpage panel (`purple`, `blue`, `green`, `warm`, `rose`, `gray`).
+- **Content Script Isolation Boundary**: The webpage floating panel renders in Shadow DOM (`#request-translate-host`) with native HTML/CSS/JS — intentionally without loading MDUI, Custom Elements polyfills, or MAIN world scripts. It consumes shared M3 tokens and static Iconify SVGs via `lib/panel-core.js`, preserving zero idle overhead and full isolation from host page styles.
+- **Unpacked Loading & Compatibility**: The repository root works directly via "Load unpacked" in Chrome/Edge with zero runtime network dependencies. Firefox MV3 uses `webRequest` blocking fallback for bilibili headers whereas Chromium uses static DNR (`lib/ua-rules.json`); restricted browser internal pages / Web Store origins disallow content-script injection and surface friendly guidance in Popup shortcuts.
+
+### UI Icon Guidelines
+
+- Use `@iconify-json/material-symbols` (preferring `-rounded`) for general UI icons and `@iconify-json/simple-icons` for brand icons. Never hand-author general SVG paths or load remote Iconify CDNs / `iconify-icon` runtimes (only the RequestTranslate double-arrow logo mark is retained).
+- To add an icon: add `<semanticKey>: '<prefix>:<name>'` to `ICON_MAP` in `tools/generate-icons.mjs`, run `npm run icons:ui` to update `lib/ui-icons.generated.js`, and verify with `npm run icons:check`. Pages consume icons via `data-ui-icon` / `uiIcon()` and content scripts read the generated offline bundle via `lib/panel-core.js`.
 
 `npm run perf` can run a single load level for speed: `PERF_ONLY=heavy npm run perf` (`normal` / `fewLong` / `manyShort` / `heavy`).
 
@@ -510,7 +542,7 @@ Reloading the extension alone isn't enough: an already-open page keeps running *
   `check-globals.mjs` has a lexer too, but it **also erases string contents** (it only cares about structure), so it can't be used for packing.
 - After esbuild minification **line numbers are no longer preserved** (each packaged content-side file shrinks to a few dozen lines, `background.js` to 1 line) — debug in production by function name / string, or cross-reference the repo source. The comment-stripping pass alone keeps newlines, so line numbers survive it.
 - **Syntax is verified on the spot**: every `.js` goes through `node --check`, and breaking one exits non-zero immediately — finding out the panel won't open after installing is too late.
-- **`tools/verify-pack.py` checks three things**: ① all packaged JS files pass `node --check`; ② every file's line count matches the repo; ③ **idempotence** — stripping the packaged copy again must produce byte-identical output.
+- **`tools/verify-pack.py` checks three things**: ① all `.js` files inside the package (including `lib/vendor`) pass `node --check`; ② unminified file line counts match the repo; ③ **idempotence** with zero `node_modules` / `@iconify` / `.map` / `.d.ts` or remote font/icon URLs.
   The third is the only defensible criterion for "stripped cleanly". **Don't use "anything in the repo must appear in the package"**: examples in comments (`{{var}}`, `https://x`) are supposed to disappear, and that check produces a pile of false positives (tried it).
 - Want a package with comments: `npm run pack -- --no-strip`.
 

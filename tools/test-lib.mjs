@@ -26,7 +26,7 @@ const { parsePath, extractContent, describeShape } = await import('../lib/extrac
 const {
   DEFAULT_CONFIGS, DEFAULT_SETTINGS, moveItem, moveVisibleItem, dropIndex, buildVars,
   pickRequestConfig, canTranslateImage, mergeConfigs, freshConfigs, loadState, exportState, importState,
-  saveState, commitStateOperation, mergeStatePatch, diffState, updateHistoryEntry
+  saveState, commitStateOperation, mergeStatePatch, diffState, updateHistoryEntry, clearHistory
 } = await import('../lib/store.js');
 // 「主请求 + 后备」那套链函数住在 lib/requests.js —— 配置和 OCR 供应商共用（见该文件头注）
 const { normalizeRequestItem, mainRequest, allRequests, requestChain, requestTemplateFor, planRequestAttempts } = await import('../lib/requests.js');
@@ -853,8 +853,8 @@ section('11. 翻译按钮：样式预设与尺寸');
       /\.s-badge\)[^{]*\{[^}]*background: #6541c6/.test(TRIGGER_CSS));
 
   const globe = getTriggerStyle('globe');
-  check('地球 = 正圆 + SVG', globe.round === false && /^<svg /.test(globe.svg || ''));
-  check('地球画了经纬线', globe.svg.includes('<ellipse') && globe.svg.includes('<path d="M3.6 9.1'));
+  check('地球 = 正圆 + Iconify SVG', globe.round === false && /^<svg /.test(globe.svg || ''));
+  check('地球使用生成清单里的 Iconify 路径', globe.svg.includes(globalThis.RT_UI_ICONS.globe.body));
 
   const custom = getTriggerStyle('custom');
   check('自定义 = 无底座', custom.round === false && custom.bare === true);
@@ -944,7 +944,8 @@ section('13. 按钮样式：content.js 里的副本必须和 lib 一致');
       !squash(src).includes(squash(TRIGGER_CSS).slice(0, 200)));
   for (const s of TRIGGER_STYLES) {
     if (!s.svg) continue;
-    check(`预设「${s.name}」的 SVG 逐字一致`, squash(src).includes(squash(s.svg)));
+    check(`预设「${s.name}」使用共享 Iconify 地球 SVG`,
+      src.includes('window.RTPanelCore.GLOBE_SVG') && globalThis.RT_UI_ICONS.globe.body.length > 0);
   }
 
   check('预设名都对得上（badge/globe/custom）',
@@ -2022,7 +2023,8 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   check('「测试图片配置」传的是**条目**（runImageTranslate 要 imageRequest / path）',
     opt.includes('await runImageTranslate({ config: item || target,'));
   check('测到的是后备那条时把它名字也报出来（不然不知道是谁成的）',
-    opt.includes('const label = item && !item.main ? `${target.name} · ${item.name}` : target.name;'));
+    /target\.fallbacks\?\.findIndex\(fallback => fallback\.id === item\?\.id\)/.test(opt) &&
+    /localizedTextHtml\('opt_ui_fallback_index', '后备 \$1\$', \[fallbackIndex \+ 1\]\)/.test(opt));
 
   /* runImageTranslate 认的是**条目**的 path。原来读 `c.responsePath` —— 配置上压根
      没这个字段（提取路径在顶层叫 path），所以那条一直是 undefined（等于没指定路径）。 */
@@ -2072,9 +2074,10 @@ section('15f. 设置页的「图片配置」那条线也认后备');
 
   /* 测试结果的徽章：原来的「按顺序试 2 条」会被读成「2 条都会发」，而实际拿到译文就停。 */
   check('徽章说「链上共 N 条请求」，不再写「按顺序试 N 条」',
-    /T\('opt_chain'/.test(opt) && /String\(chain\.length\)/.test(opt) && !/按顺序试 \$\{/.test(opt));
+    /localizedTextHtml\('opt_chain', [^,]+, \[chain\.length\]\)/.test(opt) && !/按顺序试 \$\{/.test(opt));
   check('成功徽章报清「第几条成的 / 后面几条没跑」（走 i18n）',
-    /T\('opt_attempt_n'/.test(opt) && /T\('opt_left_queued'/.test(opt));
+    /localizedTextHtml\('opt_attempt_n', [^,]+, \[i \+ 1\]\)/.test(opt) &&
+    /localizedTextHtml\(rotating \? 'opt_left_rotating' : 'opt_left_queued', '', \[left\]\)/.test(opt));
 
   /* ---- 两段模板共用一套骨架（kniph 2026-10-14：「完全是两套布局结构，明明可以复用一套代码」）----
      原来是：一条 `.field` + `<label>` + 裸 textarea，另一条 `<details>` + `<summary>` + `.fold-body`，
@@ -2090,23 +2093,24 @@ section('15f. 设置页的「图片配置」那条线也认后备');
      kniph：「变量是在请求模板内的…你就不能都统一到里面吗」）。 */
   check('两个模板共用可插入占位符',
     (opt.match(/chips: opts\.chips/g) || []).length === 2 && opt.includes("chipsHtml(chips)"));
-  check('图片模板使用可折叠区域',
-    opt.includes('<details class="simple img-tpl tpl-fold rb-only-request"') &&
-      opt.includes("<summary>${uiIcon('chevron')}<span>${escapeHtml(title)}</span></summary>${box}</details>"));
+  check('图片模板使用 MDUI Collapse 可折叠区域',
+    opt.includes('<mdui-collapse class="tpl-collapse rb-only-request" accordion') &&
+      opt.includes('<mdui-collapse-item value="open" class="img-tpl tpl-fold'));
   check('模板滚动与样式由同一类控制',
     /\.code-box textarea\{[^}]*min-height:180px;[^}]*overflow:auto;white-space:pre/.test(css));
-  /* ---- 折叠手势统一：**点块头**（整条标题栏）就折，角落那个 ▾ 只是指示器 ----
-     kniph 2026-10-14 报的「有的地方点一下顶部收起，有的地方点一下角落的按钮」。 */
+  /* ---- 折叠手势统一：点块头标题区（.rb-head-toggle）或 ▾ 图标折叠，放过勾选框与 ↑↓× ---- */
   check('点块头折叠，并且放过块头里的控件（勾选框 / ↑↓×）',
-    /const head = e\.target\.closest\('\.rb-head'\);[\s\S]{0,120}if \(head && !e\.target\.closest\('\.rb-on, \.rb-mini'\)\)/.test(opt));
-  check('▾ 不再是独立手势（它自己那条 toggle 分支已经删掉）',
-    !/btn\.classList\.contains\('rb-fold'\)/.test(opt));
-  check('块头 cursor: pointer + 文字不可选（拖选文字会顺手把块折了）',
-    /\.rb-head \{[\s\S]{0,260}cursor: pointer;[\s\S]{0,80}user-select: none;/.test(css));
+    opt.includes('trigger=".rb-head-toggle, .rb-fold"') &&
+      /if \(!btn \|\| btn\.classList\.contains\('rb-fold'\)\) return;/.test(opt));
+  check('块头不再依赖手动 .open class 切换，统一由 MDUI Collapse 管理',
+    !/node\.classList\.toggle\('open'/.test(opt) && opt.includes("e.target.classList?.contains('rb-collapse')"));
+  check('块头标题区 cursor: pointer + 文字不可选（拖选文字会顺手把块折了）',
+    /\.rb-head \{[^}]*user-select: none;/.test(css) && /\.rb-head-toggle \{[^}]*cursor: pointer;/.test(css));
   check('折叠图标使用统一 SVG，沿用请求启闭行为',
-    opt.includes('uiIcon("chevron")') && /\.rb-mini, \.rb-fold \{[^}]*border-color: transparent/.test(css));
-  check('往框里插标签前先把模板那层折块摊开（收起时 selectionStart 恒为 0）',
-    /textarea\.closest\('details\.tpl-fold'\)[\s\S]{0,80}fold\.open = true/.test(opt));
+    opt.includes('uiIcon("chevron")') && /\.rb-mini, \.rb-fold \{[^}]*width: (?:28|32)px/.test(css) &&
+    opt.includes('mdui-button-icon variant="standard" class="rb-fold"'));
+  check('往框里插标签前先把模板那层 MDUI Collapse 摊开（收起时 selectionStart 恒为 0）',
+    /textarea\.closest\('mdui-collapse\.tpl-collapse'\)[\s\S]{0,80}setCollapseOpen\(fold, true\)/.test(opt));
 
   /* ---- 同样的推进也要覆盖到 OCR 栏（kniph 2026-10-14）----
      OCR 那栏只有一段模板，所以是「换骨架」：原来 `.field` + label + 裸 textarea，现在和配置栏
@@ -2119,14 +2123,16 @@ section('15f. 设置页的「图片配置」那条线也认后备');
       /* 两栏都调同一个 `renderBlocksInto`，块 HTML 只有它一处在画（抄第二遍必然分叉） */
       /function renderBlocksInto\(host, owner, opts\) \{[\s\S]{0,600}blockHtml\(it, i, all\.length - 1, \{\.\.\.opts/.test(opt) &&
       /function renderOcrBlocks\(p\) \{\s*renderBlocksInto\(els\.ocrBlocks, p, \{ chips: OCR_CHIPS, ocr: true \}\);/.test(opt) &&
-      /<button type="button" id="btn-ocr-add-fallback"/.test(optHtml));
+      /<mdui-button[^>]*id="btn-ocr-add-fallback"/.test(optHtml));
   check('两栏都走同一个 renderBlocksInto（配置栏传 CHIPS，OCR 栏传 OCR_CHIPS + ocr）',
     /function renderBlocks\(cfg\) \{\s*renderBlocksInto\(els\.blocks, cfg, \{ chips: CHIPS \}\);/.test(opt) &&
       opt.includes('OCR_CHIPS') &&
       /* 别把绘制逻辑又搬回两栏各自里 */
       (opt.match(/blockHtml\(it, i, all\.length - 1/g) || []).length === 1);
   check('OCR 无图片模板及响应格式控件，并保留提取路径',
-    opt.includes("${ocr ? '' : templateFieldHtml({") && opt.includes('${ocr ? \'\' : `<label class="field rb-only-request">') && opt.includes('class="rb-path"'));
+    opt.includes("${ocr ? '' : templateFieldHtml({") &&
+      /\$\{ocr \? '' : `<(?:label|div) class="field rb-only-request">/.test(opt) &&
+      opt.includes('class="rb-path"'));
   check('OCR 供应商也能加后备（#btn-ocr-add-fallback + normalizeOcrItem）',
     opt.includes('els.btnOcrAddFallback.addEventListener') &&
       opt.includes('normalizeOcrItem({ request: p.request })') &&
@@ -2154,8 +2160,8 @@ section('15f. 设置页的「图片配置」那条线也认后备');
     /function moveOcrProvider\(id, to\)/.test(opt) &&
       /bindSortDrag\(els\.ocrList, moveOcrProvider\)/.test(opt) &&
       /onMove: moveOcrProvider/.test(opt));
-  check('桌面顺序控件尺寸固定并使用竖排',
-    /\.cfg-mv \.cfg-mv-btn\{[^}]*width:26px/.test(css) && /\.cfg-mv\{display:grid/.test(css));
+  check('桌面顺序控件尺寸固定并使用横向排列',
+    /\.cfg-mv \.cfg-mv-btn\{[^}]*width:2[46]px/.test(css) && /\.cfg-mv\{display:(?:flex|grid)/.test(css));
   /* 三处共用一套行 ⇒ CSS 里**不许再按 id 给某一处开特例**。以前那两条补丁
      （OCR 列表没有 .cfg-row 时的宽度 / 间距）统一之后一条是死的、另一条给条目加了 3px
      下外边距 —— 行高因此比另外两处高 3px（63 vs 60），肉眼就是「三个列表不一样高」。 */
@@ -2204,15 +2210,14 @@ section('15f. 设置页的「图片配置」那条线也认后备');
      （kniph 2026-10-14：「『供应商』也改成『配置』」）。判据：HTML 里再没有这个词。 */
   check('OCR 列表和图片配置使用明确定义的标题',
     opt.includes("T('opt_ui_ocr_list'") && opt.includes("T('opt_img_configs'") && optHtml.includes('id="btn-ocr-new"'));
-  const hintIds = [...optHtml.matchAll(/data-hint="([^"]+)"/g)].map(m => m[1]);
-  eq('图片配置提示沿用已保存的提示 ID', hintIds.join(), 'imgcfg-foot');
-  check('图片配置提示提供关闭和恢复入口',
-    optHtml.includes('id="btn-dismiss-image-hint"') && optHtml.includes('id="btn-restore-hints"'));
-  check('SVG 和 CSS 技术参考仍默认折叠，图片直传说明改用 Info',
-    (optHtml.match(/<details class="simple help-details">/g) || []).length === 2 &&
-    /data-setting-help="opt_hint_ocr_direct"[^>]*>\s*<span data-i18n="opt_image_help"/.test(optHtml));
-  check('恢复图片配置提示时保留其他存档项',
-    opt.includes('hiddenHints.filter(key => key !== id)'));
+  check('SVG 和 CSS 技术参考仍默认折叠，图片直传说明统一收敛至 Info（不再保留冗余可关闭底部提示）',
+    (optHtml.match(/<mdui-collapse-item value="open" class="help-details">/g) || []).length === 2 &&
+    /data-setting-help="opt_hint_ocr_direct"[^>]*>\s*<span data-i18n="opt_image_help"/.test(optHtml) &&
+    !optHtml.includes('id="imgcfg-foot"') &&
+    !optHtml.includes('id="btn-dismiss-image-hint"') &&
+    !optHtml.includes('id="btn-restore-hints"') &&
+    optHtml.includes('id="ocr-test-divider"') &&
+    optHtml.includes('id="cfg-list-foot"'));
 
   /* 字段顺序：**两段模板挨着、两个「响应」字段挨着收尾**。
      响应格式原来夹在两段模板中间 —— 读起来像「只管上面那一段」，而它管的是整条请求回来的东西
@@ -2329,15 +2334,15 @@ section('18. 目标语言：下拉挑语言，接口要的代码自动转');
   /* 早先是 <input list="…"> + datalist —— 输入框里已经有值时，
      点开只列出「匹配当前文字」的那几项（默认「简体中文」就只剩一项），
      看着像「下拉里没几个选项」。改成正经的 <select>。 */
-  const sel = (html.match(/<select[^>]*id="s-lang"[^>]*>/) || [])[0];
+  const sel = (html.match(/<mdui-select[^>]*id="s-lang"[^>]*>/) || [])[0];
   check('目标语言是个下拉框，不是输入框', !!sel, sel);
   check('页面上不再拿 datalist 糊',
     !html.includes('s-lang-presets') && !html.includes('<datalist'), 'datalist');
 
   const selStart = sel ? html.indexOf(sel) : -1;
-  const selBody = selStart < 0 ? '' : html.slice(selStart, html.indexOf('</select>', selStart));
+  const selBody = selStart < 0 ? '' : html.slice(selStart, html.indexOf('</mdui-select>', selStart));
   check('HTML 里那个下拉是空容器（不手抄第二份候选）',
-    !!sel && !/<option/i.test(selBody), selBody);
+    !!sel && !/<(option|mdui-menu-item)/i.test(selBody), selBody);
 
   /* 「自己填」输入框和「其他」哨兵项已删：加语言/改名字统一走下面那张语言代码表，
      同一个功能不留两个入口。 */
@@ -2345,7 +2350,7 @@ section('18. 目标语言：下拉挑语言，接口要的代码自动转');
   check('也没有「其他」哨兵项了', !/LANG_OTHER/.test(js));
   check('脚本把语言代码填进那个下拉', js.includes('currentLangMap') && js.includes('els.langSelect.appendChild'));
   check('存档里的代码不在表里时临时补一条顶上',
-    js.includes('function renderTargetLang') && js.includes('newOption(cur, targetDisplayOf(cur))'));
+    js.includes('function renderTargetLang') && js.includes('newMenuItem(cur, targetDisplayOf(cur))'));
 
   /* 语言代码表：code ↔ 名字，可改可排可加行 */
   check('设置页有那张语言代码表', /id="lang-map"/.test(html) && js.includes('function renderLangMap'));
@@ -2774,9 +2779,9 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     /* 判据改成「右侧确实用了 calc(... - 8px) 这个补偿」—— 上下留白是会调的
        （kniph 反复调过），但「右边扣掉滚动条宽度」这条规则不能变。 */
     check("右内边距扣掉了滚动条那 8px（左右才对称）",
-      /\.rt-out \{[^}]*padding:[^;]*calc\(\.7em - 8px\)/s.test(cssInline) &&
-        /\.rt-src \{[^}]*padding:[^;]*calc\(\.7em - 8px\)/s.test(cssInline) &&
-        (/\.rt-diag \{[^}]*padding:[^;]*calc\(\.7em - 8px\)/s.test(cssInline) ||
+      /\.rt-out \{[^}]*padding:[^;]*calc\((?:\.7em|9px) - 8px\)/s.test(cssInline) &&
+        /\.rt-src \{[^}]*padding:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) &&
+        (/\.rt-diag \{[^}]*padding:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) ||
           /\.rt-diag \{[^}]*padding: 10px 7px 10px 15px;/s.test(cssInline)));   // 15 - 8 = 7
     /* 滚动条宽度是这件事的前提：改宽了补偿值就得跟着改 */
     check("自绘滚动条仍是 8px（补偿值按它算的）",
@@ -2822,20 +2827,21 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
       /isSecretVar\(v\.name\) && v\.value/.test(options));
 }
 
-section('21. 结果区最大高度：默认值 = 原来写死的那个数，而且真的走变量');
+section('21. 原文区与结果区最大高度：默认值 = 33 / 50，且走 CSS 变量与统一开关');
 {
-  /* 这条设置的默认值**必须**是 46 —— 那是改动前 `.rt-out` 里写死的 `46vh`。
-     换成别的数，老用户升级后会发现面板高度变样了（等于偷偷改了行为）。 */
-  eq('默认值就是原来写死的 46（升级看不出变化）', DEFAULT_SETTINGS.panelMaxHeight, 46);
+  eq('原文区默认最大高度是 33vh', DEFAULT_SETTINGS.srcMaxHeight, 33);
+  eq('结果区默认最大高度是 50vh', DEFAULT_SETTINGS.panelMaxHeight, 50);
 
   // content.js 手抄了一份 prefs 初值（content script 不能 import），两边都得有
   const src = readContentSrc();
-  check('content.js 那份 prefs 初值里也有它（且同是 46）', /\bpanelMaxHeight:\s*46\b/.test(src));
-  /* CSS 部分改读唯一真相源 PANEL_CSS（2026-11-09 合并后 content.js 里没有样式表了）；
-     行为部分（classList.toggle）仍在 content.js。 */
-  check('上限读的是变量，没写死回去', PANEL_CSS.includes('var(--rt-max-h, 46vh)'));
-  check('填 0（不限）靠一个类显式关掉，而不是把变量设成 none',
+  check('content.js prefs 初值包含 srcMaxHeight: 33 与 panelMaxHeight: 50',
+    /\bsrcMaxHeight:\s*33\b/.test(src) && /\bpanelMaxHeight:\s*50\b/.test(src));
+  check('原文区和结果区上限都走 CSS 变量，没写死回去',
+    PANEL_CSS.includes('var(--rt-src-max-h, 33vh)') && PANEL_CSS.includes('var(--rt-max-h, 50vh)'));
+  check('填 0（不限）靠类显式关掉，而不是把变量设成 none',
+    PANEL_CSS.includes('.rt-panel.no-src-max-h .rt-src { max-height: none; }') &&
     PANEL_CSS.includes('.rt-panel.no-max-h .rt-out { max-height: none; }') &&
+    src.includes("classList.toggle('no-src-max-h'") &&
     src.includes("classList.toggle('no-max-h'"));
 }
 
@@ -2920,7 +2926,8 @@ section('23. 框选截图：覆盖层不铺位图，滚动条只在裁的那一�
     !src.includes('paintShot') && !src.includes('shotSrcW') && !src.includes('painted') &&
     !src.includes('hostEl.classList.add(\'loading\')'));
   check('覆盖层只剩挖洞那层 .sel（+ 提示条），没有 .img',
-    src.includes('const SHOT_TIP =') && src.includes('<div class="sel"></div>') &&
+    src.includes('<div class="tip"></div>') && src.includes('refreshShotTip(root);') &&
+    src.includes('<div class="sel"></div>') &&
     !src.includes('class="img"'));
   check('挖洞 = 超大 box-shadow（这是「页面压暗、框里透亮」的唯一手法）',
     src.includes('box-shadow: 0 0 0 100000px rgba(0, 0, 0, .45)'));
@@ -3148,10 +3155,11 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
   check('测试里覆盖的也是**命中的键名**（和后台同一处规矩）',
     optSrc.includes('{ ...vars, [mkey]: model }'));
   check('不轮换时徽章文案走 i18n（第 i 条拿到译文，后面 N 条没跑）',
-    /T\('opt_left_queued'/.test(optSrc) && /T\('opt_attempt_n'/.test(optSrc));
+    /localizedTextHtml\(rotating \? 'opt_left_rotating' : 'opt_left_queued', '', \[left\]\)/.test(optSrc) &&
+    /localizedTextHtml\('opt_attempt_n', [^,]+, \[i \+ 1\]\)/.test(optSrc));
   check('轮换时明说「最多发几次」+「第几个 model 成的」',
-    /T\('opt_tryall'/.test(optSrc) && /String\(total\)/.test(optSrc) &&
-    /T\('opt_attempt_n_m'/.test(optSrc));
+    /localizedTextHtml\('opt_tryall', [^,]+, \[total\]\)/.test(optSrc) &&
+    /localizedTextHtml\('opt_attempt_n_m', [^,]+, \[i \+ 1, j \+ 1\]\)/.test(optSrc));
   check('轮换时每块自带 model 徽章（好几块长得一样，得分得清哪块是哪个）',
     optSrc.includes('function testItemHtml(item, r, opts = {})') &&
       optSrc.includes('if (opts.model) badges.unshift'));
@@ -3176,9 +3184,8 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
   check('测试结果的外壳只有一处（resultBlockHtml：定义 1 处 + 配置栏 / OCR 栏各一个调用点）',
     /function resultBlockHtml\(\{ head = ''[\s\S]{0,60}fold, why = '' \}\)/.test(optSrc) &&
       (optSrc.match(/resultBlockHtml\(\{/g) || []).length === 3);
-  check('没拿到结果的那块包成 <details>（默认收起），拿到的不加',
-    optSrc.includes('<details class="test-fold">') &&
-      /<\/summary>` \+/.test(optSrc) &&
+  check('没拿到结果的那块包成 MDUI Collapse（默认收起），拿到的不加',
+    optSrc.includes('<mdui-collapse class="test-fold-collapse" accordion><mdui-collapse-item value="open" class="test-fold">') &&
       /fold: !r\.text/.test(optSrc) &&           // 配置栏：这条请求没译文
       /fold: !\(r && r\.text\)/.test(optSrc));   // OCR 栏：没认出文字
   check('折起来的块头挂一行「为什么挂」：从错误正文里捞 message（整体 parse 会挂 —— 后面还跟着我们自己加的提示）',
@@ -3187,9 +3194,9 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
       optSrc.includes('String(JSON.parse(') &&
       /fold && why \? `<span class="why">/.test(optSrc));
   const optCss = readFileSync(new URL('../options.css', import.meta.url), 'utf8');
-  check('折块的样式在（收起时图标转 -90°，原生三角要遮掉）',
-    /\.test-fold > summary::-webkit-details-marker \{ display: none; \}/.test(optCss) &&
-      /\.test-fold:not\(\[open\]\) > summary > \.icon \{ transform: rotate\(-90deg\); \}/.test(optCss));
+  check('测试诊断用共享 SVG 指示折叠状态',
+    optSrc.includes("<div slot=\"header\" class=\"result-head\" role=\"button\" tabindex=\"0\" aria-expanded=\"false\">${uiIcon('chevron')}") &&
+      /\.test-fold:not\(\.is-open\) > \.result-head > \.icon \{ transform: rotate\(-90deg\); \}/.test(optCss));
 }
 
 section('26. 打码跟着变量走：名字里含 key 的才是密钥');
@@ -3271,14 +3278,14 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
 
   const css = readFileSync(new URL('../options.css', import.meta.url), 'utf8');
   check('变量值使用可调整大小的独立编辑区',
-    /textarea\.variable-value\{[^}]*resize:vertical/.test(css));
+    /\.variable-value::part\(input\)\{[^}]*resize:vertical/.test(css));
   check('变量编辑不会在渲染时测量隐藏输入的高度',
-    !opt.includes('growTextarea(') && css.includes('min-height:142px'));
+    !opt.includes('growTextarea(') && css.includes('min-height:132px'));
   check('变量列表与编辑器共享一个响应式面板',
     opt.includes("openOptionsDetail($('#vars-editor').closest('.tabpanel'))") && css.includes('.tabpanel.show-detail > .list'));
 
   check('多行值编辑器保持最低可编辑高度',
-    /textarea\.variable-value\{[^}]*min-height:142px/.test(css));
+    /\.variable-value::part\(input\)\{[^}]*min-height:132px/.test(css));
   /* 一条变量 = 紧凑一行 + 点击编辑（kniph 2026-10-14：「不显示所有的内容，而是你点击
      的时候再让你修改，这样查找起来方便的多」—— 学华词翻译的设置列表）。
      两轮教训：一张表（名字列被压瘦）→ 上下两行（13 条摊 26 行，找一条滚很久）。 */
@@ -3291,7 +3298,9 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
   check('变量编辑器提供独立名称和值字段',
     opt.includes("$('#var-name')") && opt.includes("$('#var-value')"));
   check('变量宽屏具有单侧列表和独立编辑区',
-    css.includes('.variable-layout > .list') && css.includes('grid-template-rows: repeat(2, minmax(0, 1fr))'));
+    css.includes('.variable-layout > .list') &&
+      (css.includes('grid-template-rows: repeat(2, minmax(0, 1fr))') ||
+        css.includes('grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr)')));
   check('变量沿用指针排序及桌面顺序按钮',
     opt.includes('bindSortDrag(els.varsBody, moveVariable)') && opt.includes('onMove: moveVariable') && css.includes('touch-action:none'));
   check('变量摘要不渲染多行编辑器',
@@ -3445,10 +3454,13 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     /classList\.remove\('has-img'\)/.test(src));
 
   const css = PANEL_CSS;   // 唯一真相源在 lib/panel-core.js（2026-11-09 合并）
-  check('贴出来的图有尺寸上限（长截图不该把面板撑破）',
-    /\.rt-src \.rt-srcimg \{[\s\S]{0,400}max-height:\s*11em/.test(css));
-  check('原文区有图时高度上限抬高（不然 6em 里塞不下图 + 那句话）',
-    css.includes('.rt-src.has-img { max-height: 14em; }'));
+  check('贴出来的图按宽度等比例适配、不压缩强塞且与原文共享纵向滚动上限',
+    /\.rt-src \{[\s\S]{0,400}max-height:\s*calc\(var\(--rt-src-max-h, 33vh\)[\s\S]{0,120}overflow-y:\s*auto/.test(css) &&
+    /\.rt-src \.rt-srcimg \{[\s\S]{0,200}max-width:\s*100%;[\s\S]{0,80}max-height:\s*none/.test(css));
+  check('原文区和结果区在受限时均可收缩且结果区有最低保护高度',
+    /\.rt-src\.has-img \{\s*flex:\s*0 2 auto/.test(css) &&
+    /\.rt-out \{\s*flex:\s*0 1 auto/.test(css) &&
+    /\.rt-panel:not\(\.fixed-h\):has\(\.rt-src:not\(\.hidden\)\) \.rt-out:not\(\.empty\) \{\s*min-height: min\(3em,/.test(css));
 }
 
 
@@ -3678,6 +3690,31 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
         panelWidth: box.settings.panelWidth
       }, { fontSize: 22, panelWidth: 321 });
 
+      const left = await loadState();
+      const right = await loadState();
+      const [first, second] = right.configs;
+      left.configs.find(item => item.id === first.id).name = 'Window one';
+      left.configs.find(item => item.id === second.id).name = 'Window one, another config';
+      right.configs = moveItem(right.configs, 0, 1);
+      right.configs.find(item => item.id === first.id).request = 'GET https://demo.example/';
+      await Promise.all([saveState(left), saveState(right)]);
+      eq('并发修改同一配置的不同字段、另一条配置及排序互不覆盖',
+        box.configs.slice(0, 2).map(({id, name, request}) => ({id, name, request})), [
+          {id: second.id, name: 'Window one, another config', request: second.request},
+          {id: first.id, name: 'Window one', request: 'GET https://demo.example/'}
+        ]);
+
+      const remove = await loadState();
+      const change = await loadState();
+      const removedId = change.configs[0].id;
+      remove.configs.shift();
+      change.configs[0].name = 'Outdated edit';
+      change.configs.push({ ...change.configs[1], id: 'new-by-concurrent-writer' });
+      await Promise.all([saveState(remove), saveState(change)]);
+      check('并发删除后旧编辑不会恢复已删配置，同次新增仍然入库',
+        !box.configs.some(item => item.id === removedId) &&
+        box.configs.at(-1).id === 'new-by-concurrent-writer');
+
       const local = await loadState();
       const before = local.settings.showOriginal;
       await commitStateOperation({ type: 'patch', patch: { settings: { showOriginal: !before } } });
@@ -3721,6 +3758,14 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
         fontSize: box.settings.fontSize,
         panelWidth: box.settings.panelWidth
       }, { fontSize: 25, panelWidth: 333 });
+
+      const beforeClear = await loadState();
+      beforeClear.settings.fontSize = 26;
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: { ts: 3, src: 'concurrent', dst: '3' } });
+      await clearHistory(beforeClear);
+      check('清空针对最新记录执行并保留设置页未保存编辑',
+        box.history.length === 0 && beforeClear.history.length === 0 && beforeClear.settings.fontSize === 26);
+      await commitStateOperation({ type: 'appendHistory', max: 10, entry: { ts: 4, src: 'post-clear', dst: '4' } });
 
       const legacyHistory = JSON.parse(JSON.stringify(box));
       delete legacyHistory.history[0].id;
@@ -4329,7 +4374,7 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
    它同时被 offscreen.js（Chromium）和 background.js（Firefox 兜底）用，
    走错一条分支的后果是「截图翻译静默不工作」，所以关键判断要钉住。 */
 {
-  const { errText } = await import('../lib/clipboard-read.js');
+  const { errText, readClipboardImage } = await import('../lib/clipboard-read.js');
   eq('errText 取 message', errText(new Error('boom')), 'boom');
   eq('errText 取字符串', errText('plain'), 'plain');
   eq('errText 兜底（空值不返回空串）', errText(null).length > 0, true);
@@ -4344,6 +4389,36 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
   check('MIME 判断只认 image/ 开头（不把文字剪贴板当图）',
     /startsWith\('image\/'\)/.test(cbSrc));
   check('判断前先 toLowerCase（Image/PNG 也要认）', /toLowerCase\(\).*startsWith\('image\/'/.test(cbSrc));
+
+  const savedClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const empty = new Blob([], { type: 'image/png' });
+  const image = new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], { type: 'image/png' });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+    read: async () => [{ types: ['image/png'], getType: async () => empty }]
+  } });
+  const paste = (file) => {
+    let onPaste;
+    return {
+      createElement: () => ({ style: {}, setAttribute() {}, focus() {}, remove() {} }),
+      body: { appendChild() {} },
+      addEventListener: (type, handler) => { onPaste = handler; },
+      removeEventListener() {},
+      execCommand: () => {
+        onPaste({ preventDefault() {}, clipboardData: { files: [file] } });
+        return true;
+      }
+    };
+  };
+  try {
+    const recovered = await readClipboardImage(paste(image));
+    check('剪切板 API 返回零字节图片时走真实粘贴读取',
+      recovered.ok && recovered.bytes === 8 && recovered.dataUrl.length > 'data:image/png;base64,'.length);
+    eq('粘贴也只得到零字节时返回不可用，不伪造可发送的图片',
+      await readClipboardImage(paste(empty)), { ok: false, reason: 'unavailable' });
+  } finally {
+    if (savedClipboard) Object.defineProperty(navigator, 'clipboard', savedClipboard);
+    else delete navigator.clipboard;
+  }
 }
 /* ---- F1 翻译记录增强 / F2 导入勾选 ----
    这两条断言钉的是「功能还在」，不是逐字文案。原来的 confirm 式整体替换是**明确的坏体验**
@@ -4362,6 +4437,17 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
     /h\.id\s*\?\s*\{\s*id:\s*h\.id\s*\}/.test(optSrc) &&
     /\{\s*ts:\s*h\.ts,\s*src:\s*h\.src,\s*configName:\s*h\.configName\s*\}/.test(optSrc) &&
     /dst: String\(r\.text\)/.test(optSrc));
+  check('翻译记录：数量展示、工具栏清空、空原文省略、图标操作与按需展开',
+    /id="history-count"/.test(optHtml) &&
+    /class="history-toolbar"[\s\S]{0,400}id="btn-clear-history"/.test(optHtml) &&
+    /clearBtn\.disabled = all\.length === 0/.test(optSrc) &&
+    /hasSrc\s*\?/.test(optSrc) &&
+    !/flashButton\(/.test(optSrc) &&
+    /String\(h\.dst \|\| ''\)/.test(optSrc) &&
+    /String\(h\.src \|\| ''\)/.test(optSrc));
+  check('翻译记录：弹性占高规则仅作用于 history 子页，不影响其余设置页',
+    /\.settings-detail:has\(> \.set-group\[data-category="history"\]:not\(\[hidden\]\)\)/.test(optCss) &&
+    !/max-height:\s*320px/.test(optCss));
 
   check('导入：不再用 confirm 做整体替换',
     !/confirm\(\s*$/.test(optSrc) && !/会被替换掉/.test(optSrc));
@@ -4398,8 +4484,9 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
   }
   /* 弹层布局：.imp-box 是 .pass-box 的 grid 子项，用 flex 会把说明文字挤出容器（实测过）。
      这条钉住它保持 grid 两列。 */
-  check('导入弹层的勾选行用 grid 两列（flex 会把文字挤出弹层）',
-    /\.imp-all,\s*\n\.imp-mode \{[\s\S]{0,200}display: grid/.test(optCss));
+  check('导入弹层的勾选行使用 MDUI 复选框（不再被 flex 挤出弹层）',
+    /<mdui-checkbox[^>]*id="import-all"[^>]*class="imp-all"/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')) &&
+    /<mdui-checkbox[^>]*id="import-merge"[^>]*class="imp-mode"/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')));
 }
 /* ---- v9 → v10：外观默认值从大改小（2026-11-10）----
    这条钉的是「迁移不许冲掉用户自己调过的值」。做法是真的跑一遍 loadState：
@@ -4415,7 +4502,7 @@ await (async () => {
   globalThis.chrome.storage.local.set = async (o) => { box = o.state || box; };
 
   const OLD = { triggerSize: 45, triggerIdleSec: 5, triggerLeaveSec: 0.5, panelWidth: 460, fontSize: 20 };
-  const NEW = { triggerSize: 28, triggerIdleSec: 2, triggerLeaveSec: 0.4, panelWidth: 280, fontSize: 16 };
+  const NEW = { triggerSize: 28, triggerIdleSec: 2, triggerLeaveSec: 0.4, panelWidth: 320, fontSize: 16 };
 
   box = { version: 9, configs: [], vars: [], settings: { ...OLD }, ocr: {} };
   const a = await loadState();
@@ -4439,7 +4526,13 @@ await (async () => {
   eq('用户调过的字号(24)不会被冲掉', b.settings.fontSize, 24);
   eq('没调过的那三项照样跟着换',
     JSON.stringify([b.settings.triggerIdleSec, b.settings.triggerLeaveSec, b.settings.panelWidth]),
-    JSON.stringify([2, 0.4, 280]));
+    JSON.stringify([2, 0.4, 320]));
+
+  const legacyWidth = { version: 9, configs: [{ id: 'legacy-width' }], vars: [], settings: { ...OLD, panelWidth: 305 }, ocr: {} };
+  box = legacyWidth;
+  eq('升级沿用原先保存的 305px 面板宽度', (await loadState()).settings.panelWidth, 305);
+  eq('导入沿用原先保存的 305px 面板宽度',
+    importState(JSON.stringify({ ...legacyWidth, kind: 'request-translate' })).settings.panelWidth, 305);
 
   globalThis.chrome.storage.local.get = original;
   globalThis.chrome.storage.local.set = originalSet;
@@ -4522,9 +4615,12 @@ await (async () => {
     !shell.includes("title='x' onmouseover=") && shell.includes('&#39;'));
   check('操作按钮：属性和文本两处都转义',
     !acts.includes("title='x' onmouseover=") && !acts.includes("<span>x' onmouseover="));
-  check('截图提示与设置页历史按钮也经过转义/白名单清洗',
-    contentSrc.includes('window.RTPanelCore.esc(SHOT_TIP)') &&
-      optSrc2.includes("title=\"${escapeHtml(T('opt_copy_this_translation'"));
+  check('截图提示作为纯文本写入，设置页历史按钮属性经过转义',
+    contentSrc.includes("tip.textContent = T('panel_shot_tip'") &&
+      !contentSrc.includes('tip.innerHTML =') &&
+      optSrc2.includes("escapeHtml(T('opt_copy_this_translation'") &&
+      optSrc2.includes('aria-label="${copyLabel}"') &&
+      optSrc2.includes('escapeHtml(redoHint(h))'));
   /* 主题脚本先于 i18n；i18n 仍必须先于 panel-core 和 content 分片。 */
   check('manifest 里主题脚本在前且 i18n.js 排在 panel-core 和 content.js 之前',
     (() => {
@@ -4865,7 +4961,7 @@ await (async () => {
   {
     const storeSrc = readFileSync(new URL('../lib/store.js', import.meta.url), 'utf8');
     const contentSrcDefaults = readContentSrc();
-    const numKeys = ['triggerSize', 'triggerIdleSec', 'triggerLeaveSec', 'panelWidth', 'panelMaxHeight', 'fontSize', 'maxChars'];
+    const numKeys = ['triggerSize', 'triggerIdleSec', 'triggerLeaveSec', 'panelWidth', 'srcMaxHeight', 'panelMaxHeight', 'fontSize', 'maxChars'];
     for (const k of numKeys) {
       const a = (storeSrc.match(new RegExp(k + ':\\s*([\\d.]+)')) || [])[1];
       const b = (contentSrcDefaults.match(new RegExp(k + ':\\s*([\\d.]+)')) || [])[1];
@@ -4979,12 +5075,12 @@ await (async () => {
     const popupHtml = readFileSync(new URL('../popup.html', import.meta.url), 'utf8');
     const popupJs = readFileSync(new URL('../popup.js', import.meta.url), 'utf8');
     check('popup.html 的按钮/占位符都带 data-i18n（不再是裸中文）',
-      (popupHtml.match(/data-i18n(?:-title|-ph)?=/g) || []).length >= 7,
-      String((popupHtml.match(/data-i18n(?:-title|-ph)?=/g) || []).length) + ' 处');
+      (popupHtml.match(/data-i18n(?:-title|-ph|-label)?=/g) || []).length >= 7,
+      String((popupHtml.match(/data-i18n(?:-title|-ph|-label)?=/g) || []).length) + ' 处');
     check('popup.js 会载入下载语言包（不是只查 chrome.i18n）',
       /rt_i18n/.test(popupJs) && /loadPopupPack/.test(popupJs));
     check('popup.js 启动时先载包再铺界面',
-      /await loadPopupPack\(\)[\s\S]{0,200}applyPopupI18n\(\)/.test(popupJs));
+      /await (?:Promise\.all\(\[\s*)?loadPopupPack\(\)[\s\S]{0,200}applyPopupI18n\(\)/.test(popupJs));
   }
 
   /* **切回中文必须把语言代码表的名字也重建回中文**（kniph 2026-11-24 报的）：
@@ -5045,12 +5141,16 @@ await (async () => {
      而且 `|| 46` 把合法的 0（= 不限高度）吞成 46。 */
   {
     const optSrc = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+    const optHtmlSrc = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
     check('预览宽度兜底走 DEFAULT_SETTINGS（不写死 460）',
       !/Number\(s\.panelWidth\) \|\| 460/.test(optSrc) &&
         /Number\(s\.panelWidth\) \|\| DEFAULT_SETTINGS\.panelWidth/.test(optSrc));
-    check('预览高度不把合法的 0 吞成 46（用 isFinite 判，不用 ||）',
-      !/Number\(s\.panelMaxHeight\) \|\| 46/.test(optSrc) &&
-        /Number\.isFinite\(mhRaw\)/.test(optSrc));
+    check('预览与表单支持原文区和结果区任意整数高度且不把 0 吞成默认值',
+      !/Number\(s\.panelMaxHeight\) \|\| (?:46|50)/.test(optSrc) &&
+        /Number\.isFinite\(smhRaw\)/.test(optSrc) &&
+        /Number\.isFinite\(mhRaw\)/.test(optSrc) &&
+        /id="s-src-maxh"[^>]*step="1"/.test(optHtmlSrc) &&
+        /id="s-maxh"[^>]*step="1"/.test(optHtmlSrc));
   }
 
 /* ---- check 不许嵌套（第九版 §2 P2）----
@@ -5288,7 +5388,8 @@ section('批次 A 闭环：用户可见修复的行为断言');
     eq('数字下限：50 被钳到 100', clamp({ value: '50' }, 8000, 100, 200000), 100);
     eq('数字上限：300000 被钳到 200000', clamp({ value: '300000' }, 8000, 100, 200000), 200000);
     eq('清空输入框回默认值', clamp({ value: '' }, 8000, 100, 200000), 8000);
-    eq('非法数字回默认值', clamp({ value: 'abc' }, 280, 280, 1600), 280);
+    eq('非法数字回默认值', clamp({ value: 'abc' }, 320, 320, 1600), 320);
+    eq('低于下限的值被强制覆盖为 320', clamp({ value: '280' }, 320, 320, 1600), 320);
   }
 
   /* ARIA：四个页签和四个面板双向对应，键盘可切换。 */
@@ -5414,6 +5515,17 @@ section('语言包下发 / 入口去重（2026-11-15 实测反馈）');
     const body = iSrc2.slice(st, iSrc2.indexOf('\n  }', st) + 4);
     return !/fetchAny|downloadPack|fetch\(/.test(body);
   })());
+  check('Popup 设置入口位于顶栏快捷操作最右侧',
+    /<mdui-top-app-bar[\s\S]*class="popup-top-actions"[\s\S]*id="btn-ocr-clipboard"[\s\S]*id="btn-shot-translate"[\s\S]*id="link-options"[^>]*data-ui-icon="settings"[\s\S]*<\/mdui-top-app-bar>/.test(popupHtml2) &&
+    !/class="selects"[\s\S]*id="link-options"/.test(popupHtml2));
+  check('设置说明由 Info 按钮展示',
+    /data-setting-help="opt_lang_map_hint"[^>\n]*>.*opt_lang_map_label/.test(optHtml2) &&
+    !optHtml2.includes('class="setting-note"'));
+  const zhHelp = JSON.parse(readFileSync(new URL('../_locales/zh_CN/messages.json', import.meta.url), 'utf8'));
+  const enHelp = JSON.parse(readFileSync(new URL('../i18n/en.json', import.meta.url), 'utf8')).strings;
+  const helpKeys = [...optHtml2.matchAll(/data-setting-help="([^"]+)"/g)].flatMap(match => match[1].split(' '));
+  check('设置说明在中英文语言包中都有文案',
+    helpKeys.length > 0 && helpKeys.every(key => zhHelp[key]?.message && enHelp[key]));
   check('popup 只保留一个「打开完整设置」入口',
     !/id="btn-open"/.test(popupHtml2) && (popupHtml2.match(/id="link-options"/g) || []).length === 1);
   check('语言代码表说明仍可访问（新设置页归入 search/help 目录）',
@@ -5470,8 +5582,8 @@ section('变异测试补盲（2026-11-16，注入 bug 实测的 9 个漏网）')
   const eSrc2 = readFileSync(new URL('../lib/engine.js', import.meta.url), 'utf8');
   check('取消走 setErr（两处都带 err_cancelled）',
     (eSrc2.match(/setErr\('err_cancelled'/g) || []).length >= 2);
-  check('验包比对 .json/.md（raw_names + slim_messages）',
-    /raw_names = \[n for n in names if n\.endswith\(\("\.json", "\.md"\)\) and n != "manifest\.json"\]/.test(vpSrc) &&
+  check('验包比对 .json/.md 与 lib/vendor（raw_names + slim_messages）',
+    /raw_names = \[[\s\S]{0,160}n\.endswith\(\("\.json", "\.md"\)\) and n != "manifest\.json"/.test(vpSrc) &&
     /slim_messages\(/.test(vpSrc));
   const msgSrc3 = readFileSync(new URL('../lib/i18n-msg.js', import.meta.url), 'utf8');
   check('$N$ 参数取下标是 n-1（不是 n）', /params\[Number\(n\) - 1\]/.test(msgSrc3));
@@ -5628,6 +5740,80 @@ section('请求字段：内置模板的严格识别与定点编辑');
   const deeplFields = requestFields(customMap);
   const changedKey = updateRequestField(customMap, deeplFields, 'key', '{{deepLKey}}');
   eq('DeepL 编辑认证时保留语言映射及注释', changedKey, customMap.replace('{{apiKey}}', '{{deepLKey}}'));
+}
+
+/* 原文区 & 结果区最大高度：旧配置兼容、任意整数（含奇数 33/45/97）、0 不限高、导入导出。 */
+{
+  const { STORAGE_VERSION } = await import('../lib/store.js');
+  const originalGet = globalThis.chrome?.storage?.local?.get;
+  const originalSet = globalThis.chrome?.storage?.local?.set;
+  let mem = null;
+  globalThis.chrome.storage.local.get = async () => ({ state: mem });
+  globalThis.chrome.storage.local.set = async (o) => { mem = o.state || mem; };
+  try {
+    // 1. 旧配置缺少 srcMaxHeight 时补 33，同时保留已保存的自定义 panelMaxHeight（如 46 / 25）
+    mem = {
+      version: STORAGE_VERSION,
+      configs: DEFAULT_CONFIGS,
+      vars: [],
+      settings: { panelWidth: 320, panelMaxHeight: 46 },
+      ocr: {}
+    };
+    const compat = await loadState();
+    eq('旧配置缺少 srcMaxHeight 时默认补 33', compat.settings.srcMaxHeight, 33);
+    eq('旧配置自定义 panelMaxHeight (46) 不被默认值覆盖', compat.settings.panelMaxHeight, 46);
+
+    // 2. 任意整数（含奇数 33 / 45 / 97）与 0 正常保留；越界/非法值兜底
+    mem = {
+      version: STORAGE_VERSION,
+      configs: DEFAULT_CONFIGS,
+      vars: [],
+      settings: { panelWidth: 320, srcMaxHeight: 45, panelMaxHeight: 97 },
+      ocr: {}
+    };
+    const odd = await loadState();
+    eq('支持奇数 srcMaxHeight = 45', odd.settings.srcMaxHeight, 45);
+    eq('支持奇数 panelMaxHeight = 97', odd.settings.panelMaxHeight, 97);
+
+    mem = {
+      version: STORAGE_VERSION,
+      configs: DEFAULT_CONFIGS,
+      vars: [],
+      settings: { panelWidth: 320, srcMaxHeight: 0, panelMaxHeight: 0 },
+      ocr: {}
+    };
+    const zero = await loadState();
+    eq('保留 0 语义（srcMaxHeight = 0）', zero.settings.srcMaxHeight, 0);
+    eq('保留 0 语义（panelMaxHeight = 0）', zero.settings.panelMaxHeight, 0);
+
+    // 3. 导入配置：保留奇数与 0，缺失回落 33/50，越界钳到 [0, 100]
+    const importedOdd = importState(JSON.stringify({
+      kind: 'request-translate',
+      configs: DEFAULT_CONFIGS,
+      settings: { srcMaxHeight: 33, panelMaxHeight: 97 }
+    }));
+    eq('导入保留 srcMaxHeight = 33', importedOdd.settings.srcMaxHeight, 33);
+    eq('导入保留 panelMaxHeight = 97', importedOdd.settings.panelMaxHeight, 97);
+
+    const importedCompat = importState(JSON.stringify({
+      kind: 'request-translate',
+      configs: DEFAULT_CONFIGS,
+      settings: { panelMaxHeight: 27 }
+    }));
+    eq('导入旧配置缺失 srcMaxHeight 时用 33', importedCompat.settings.srcMaxHeight, 33);
+    eq('导入保留原自定义 panelMaxHeight = 27', importedCompat.settings.panelMaxHeight, 27);
+
+    const importedClamp = importState(JSON.stringify({
+      kind: 'request-translate',
+      configs: DEFAULT_CONFIGS,
+      settings: { srcMaxHeight: 150, panelMaxHeight: -5 }
+    }));
+    eq('导入超上限钳制到 100', importedClamp.settings.srcMaxHeight, 100);
+    eq('导入负数回落默认 50', importedClamp.settings.panelMaxHeight, 50);
+  } finally {
+    globalThis.chrome.storage.local.get = originalGet;
+    globalThis.chrome.storage.local.set = originalSet;
+  }
 }
 
 console.log('\n' + '='.repeat(46));

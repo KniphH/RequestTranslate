@@ -22,6 +22,7 @@ const SHARED_LIBS = new Set([
   'lib/m3-palettes.js',
   'lib/m3-theme.js',
   'lib/i18n.js',
+  'lib/ui-icons.generated.js',
   'lib/panel-core.js'
 ]);
 
