@@ -6393,12 +6393,13 @@ try {
   // 勾一条没在槽位里的 → 顶掉队首（甲出局），新的排在队尾
   await opt4.evaluate(
     async (url) => {
-      const { state } = await chrome.storage.local.get('state');
-      const cfg = { id: 'e2e-slot-c', name: '对比丙', note: '', adapter: '', request: `curl ${url}?tag=sc`, path: '', responseMode: 'text' };
-      const i = state.configs.findIndex((c) => c.id === 'e2e-slot-c');
-      if (i >= 0) state.configs[i] = cfg;
-      else state.configs.push(cfg);
-      await chrome.storage.local.set({ state });
+      const { updateState } = await import(chrome.runtime.getURL('lib/store.js'));
+      await updateState(state => {
+        const cfg = { id: 'e2e-slot-c', name: '对比丙', note: '', adapter: '', request: `curl ${url}?tag=sc`, path: '', responseMode: 'text' };
+        const i = state.configs.findIndex((c) => c.id === 'e2e-slot-c');
+        if (i >= 0) state.configs[i] = cfg;
+        else state.configs.push(cfg);
+      });
     },
     `http://127.0.0.1:${port}/text`
   );
