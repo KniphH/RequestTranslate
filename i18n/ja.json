@@ -1,0 +1,973 @@
+{
+  "lang": "ja",
+  "name": "日本語",
+  "strings": {
+    "adapter_bing_hint": "Bing の Web エンドポイントを使用し、初回リクエストで認証情報を取得します。",
+    "adapter_bing_label": "Bing 翻訳 · 無料、API Key 不要",
+    "adapter_unknown": "$1$ という名前のビルトインアダプターはありません",
+    "cmdOcrClipboard": "クリップボードのスクリーンショットを翻訳",
+    "cmdShotTranslate": "範囲を選択してスクリーンショットを翻訳",
+    "cmdTranslateSelection": "選択したテキストを翻訳",
+    "menuOcrClipboard": "クリップボードのスクリーンショットを翻訳",
+    "menuShotTranslate": "範囲を選択してスクリーンショットを翻訳",
+    "menuTranslate": "RequestTranslate で選択内容を翻訳",
+    "ocr_preview_summary_img": "送信されるリクエスト（サンプル画像 · キーはマスク済み）",
+    "ocr_test_label_img": "画像設定をテスト",
+    "ocr_test_title_img": "左側の設定の画像リクエストテンプレートを使用します",
+    "ocr_test_title_none": "画像リクエストテンプレートを持つ設定がありません。「設定」タブで追加してください",
+    "opt_adapter_prefix": "ビルトインアダプター: ",
+    "opt_block_off": "（チェック解除、ローテーションから除外）",
+    "opt_cfg_004": "構成",
+    "opt_chain": "チェーン内に $1$ 件のリクエスト",
+    "opt_chip_apikey": "「変数」タブの apiKey。翻訳構成と共有します",
+    "opt_chip_date": "今日の日付",
+    "opt_chip_image": "ダイレクトモードでの画像 data URL。通常の翻訳時は空です。",
+    "opt_chip_imageb64": "素の base64。data: プレフィックスなし。",
+    "opt_chip_imagepart": "画像部分（先頭のカンマを含む）。画像がない場合は空です。",
+    "opt_chip_imageurl": "base64 をさらに URL エンコードしたもの。",
+    "opt_chip_target": "設定の目標言語をそのまま渡します（チャットモデル向け）",
+    "opt_chip_targetcode": "API コードにマッピングします。ビルトインは DeepL の言語コード（ZH-HANS / JA）に従います。サービス変更時はリクエスト本文に #@lang 表を言語コードをキーにして書いてください",
+    "opt_chip_text": "選択／翻訳対象のテキスト",
+    "opt_chip_title": "ページタイトル",
+    "opt_chip_url": "ページ URL",
+    "opt_compare": "$1$ 件を比較",
+    "opt_compare_cleared": "比較をクリアしました",
+    "opt_copy_suffix": " のコピー",
+    "opt_del_confirm_a": "「",
+    "opt_del_confirm_b": "」を削除しますか？この操作は取り消せません。",
+    "opt_del_fallback": "このフォールバックを削除",
+    "opt_down": "下に移動",
+    "opt_empty": "空",
+    "opt_encrypt_export": "暗号化してエクスポート",
+    "opt_err_boot": "設定ページの起動に失敗しました: ",
+    "opt_fallback_n": "フォールバック ",
+    "opt_fallback_word": "フォールバック",
+    "opt_fold": "折りたたむ / 展開（この行をクリックしても可）",
+    "opt_hint_dismiss": "再表示しない",
+    "opt_hint_imgcfg_foot": "画像リクエストテンプレートは「設定」タブで編集できます。",
+    "opt_hint_maxh": "パネルの高さが 0 の場合に適用されます。1 vh はビューポートの高さの 1% です。上限を超えた結果はスクロールして表示できます。0 にすると高さの制限はありません。",
+    "opt_hint_src_maxh": "パネルの高さが 0 の場合に適用されます。1 vh はビューポートの高さの 1% です。上限を超えたテキストや画像はスクロールして表示できます。0 にすると高さの制限はありません。",
+    "opt_hint_ocr_direct": "スクリーンショットは選択した画像構成に送られます。画像リクエストテンプレートは「構成」タブで編集してください。画像構成が空の場合、スクリーンショット翻訳は現在の翻訳構成を使用します。",
+    "opt_hint_ocr_test": "ファイルが選択されていない場合、クリップボードの最初の画像を読み込みます。",
+    "opt_hint_panelcss": "パネルはこの CSS を Shadow DOM 内に読み込みます。パネルには <code>#rt-panel</code>、特定のテーマには <code>[data-rt-theme=\"dark\"]</code> または <code>[data-rt-theme=\"light\"]</code> を使用します。個々のコントロールには次のセレクターを使用します。<br><code>.rt-head</code> <code>.rt-cfg</code> <code>.rt-lang</code> <code>.rt-out</code> <code>.rt-src</code> <code>.rt-slot</code> <code>.rt-slot-h</code> <code>.rt-slot-name</code> <code>.rt-slot-b</code> <code>.rt-acts</code> <code>.rt-act</code> <code>.rt-foot</code> <code>.rt-msg</code> <code>.rt-more</code> <code>.rt-diag</code> <code>.d-k</code> <code>.d-v</code> <code>.rt-btn</code> <code>.rt-dot</code>。",
+    "opt_hint_trigidle": "ポインターが止まるとカウントダウンを開始し、ボタン上では一時停止します。0 にするとタイマーを無効にします。",
+    "opt_hint_trigleave": "ポインターがボタンから離れるとカウントダウンを開始し、ボタンに戻るとキャンセルされます。0 にするとタイマーを無効にします。",
+    "opt_hint_trigsvg": "完全な <code>&lt;svg&gt;…&lt;/svg&gt;</code> を貼り付けてください。プリセットではアイコンとして使用し、「カスタム」ではボタン全体を描画します。<code>currentColor</code> はテーマに追従します。SVG はローカルの図形のみ使用してください。スクリプト、イベント属性、外部リンクは拒否されます。",
+    "opt_hint_vars": "ここで定義した値は <code>{{name}}</code> として使用できます。同名の場合は後で定義したものが優先されます。",
+    "opt_hist_empty": "翻訳履歴はまだありません。",
+    "opt_hist_nomatch_a": "「",
+    "opt_hist_nomatch_b": "」に一致する履歴はありません。",
+    "opt_hotkey_unset": "未設定",
+    "opt_img_badge": "画像リクエストテンプレートが入力されています。画像ダイレクトモードではこれが使用されます",
+    "opt_imgtpl_hint": "<b>この設定を画像設定一覧に表示するには、メインリクエストかフォールバックのいずれかに画像リクエストテンプレートを入力してください。</b>画像を扱うのはこのテンプレートです。上のテンプレートは選択テキストを扱い、空欄の場合はそちらに切り替わります。<br>マルチモーダルリクエストとして書きます。例: <code>{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"{{image}}\"}},{\"type\":\"text\",\"text\":\"Translate the text in this image to {{target}}, output only the translation\"}]}</code><br>ここでは <code>{{text}}</code> は空です。ダイレクトモードでは画像自体が入力となります。",
+    "opt_imgtpl_ph": "空欄 = 画像でも上のテンプレートを使用",
+    "opt_imgtpl_sep": "══════ 画像リクエストテンプレート（画像ダイレクト時に使用）══════",
+    "opt_imgtpl_title": "画像リクエストテンプレート（任意、クリックして入力）",
+    "opt_label_adapter": "ビルトインアダプター",
+    "opt_label_mode": "レスポンス形式",
+    "opt_label_name": "名前",
+    "opt_lang_samehint": "パネルのヘッダーにもあり、値は共通です。一時的な言語切り替えのためにここに戻る必要はありません。",
+    "opt_main_req": "メインリクエスト",
+    "opt_mode_auto": "自動検出",
+    "opt_mode_json": "JSON 全体",
+    "opt_mode_sse": "SSE ストリーム",
+    "opt_mode_text": "プレーンテキスト",
+    "opt_model_rotate_a": "model ローテーション: ",
+    "opt_model_rotate_b": " に ",
+    "opt_model_rotate_c": " 個の候補、上に表示しているのは最初のもの（",
+    "opt_model_rotate_d": "）; ",
+    "opt_model_rotate2": "テストと実際の翻訳はここから順に試します",
+    "opt_move_down_word": "下に移動",
+    "opt_move_up_word": "上に移動",
+    "opt_need_one_cfg": "構成は少なくとも 1 件残してください。",
+    "opt_new_cfg": "新規構成",
+    "opt_no_request": "（リクエストテンプレートがまだありません）",
+    "opt_no_rotate": "チェックを外すとローテーションから除外されます（テストも行いません）",
+    "opt_ocr_intro": "<b>クリップボードのスクリーンショットを翻訳</b> と <b>範囲を選択してスクリーンショットを翻訳</b> は、いずれも <b>ここで選択した</b> プロバイダで画像をテキストに変換し、そのテキストを設定に渡して翻訳します。",
+    "opt_path_hint_ocr": "ドットとインデックス。例: Baidu の <code>words_result</code>（1 オブジェクト 1 行、1 段落に連結）。空欄の場合は一般的なレスポンス構造を順に試します。",
+    "opt_path_hint_text": "ドットとインデックス。例: <code>data.translations[0].translatedText</code>。空欄の場合は各プロバイダの一般的なレスポンス構造を順に試します。",
+    "opt_ph_211": "/* 例: #rt-panel { border-radius: 8px } */",
+    "opt_ph_212": "原文、翻訳結果、構成名を検索…",
+    "opt_ph_213": "パスフレーズ",
+    "opt_ph_214": "もう一度入力",
+    "opt_row_actual": "送信されたリクエスト",
+    "opt_row_error": "エラー",
+    "opt_row_raw": "生のレスポンス",
+    "opt_row_text": "抽出された翻訳",
+    "opt_sample_page": "サンプルページ",
+    "opt_send": "送信",
+    "opt_sending": "送信中…",
+    "opt_set_006": "設定",
+    "opt_set_007": "構成一覧",
+    "opt_set_012": "テスト",
+    "opt_set_013": "送信",
+    "opt_set_014": "有効なリクエストを順にテストし、翻訳が取れた時点で停止します。",
+    "opt_set_015": "複製",
+    "opt_set_016": "構成を削除",
+    "opt_set_017": "左側で構成を作成して始めましょう",
+    "opt_set_033": "左側で OCR 構成を作成して始めましょう",
+    "opt_set_034": "カスタム変数",
+    "opt_set_037": "＋ 変数を追加",
+    "opt_set_038": "ビルトイン変数",
+    "opt_set_039": "選択動作",
+    "opt_set_040": "テキストを選択したら",
+    "opt_set_041": "翻訳ボタンを表示",
+    "opt_set_042": "すぐに翻訳",
+    "opt_set_043": "右クリックメニューのみ使用",
+    "opt_set_044": "ショートカット",
+    "opt_set_045": "ブラウザーのショートカット設定を開く",
+    "opt_set_047": "iframe 内の選択",
+    "opt_set_049": "右クリックメニュー",
+    "opt_set_050": "選択したテキストを翻訳",
+    "opt_set_051": "クリップボードのスクリーンショットを翻訳",
+    "opt_set_052": "範囲を選択してスクリーンショットを翻訳",
+    "opt_set_053": "翻訳",
+    "opt_set_055": "1 回のリクエストの最大文字数",
+    "opt_set_056": "パネルに表示する結果数",
+    "opt_set_057": "1 件の結果",
+    "opt_set_058": "2 件を比較",
+    "opt_set_059": "3 件を比較",
+    "opt_set_060": "4 件を比較",
+    "opt_set_061": "「構成」一覧でクリックすると比較に追加し、右クリックで削除します。結果は構成一覧の順序で表示されます。枠がいっぱいのときに新しい構成を追加すると最初の項目が外れます。リストが空の場合は現在の構成を使用します。",
+    "opt_set_062": "パネル内で新たに選んだ構成の位置",
+    "opt_set_063": "一番下",
+    "opt_set_064": "一番上",
+    "opt_set_066": "履歴の件数",
+    "opt_set_067": "成功した翻訳の原文、翻訳結果、構成名はこのブラウザーにのみ保存されます。履歴はアップロードされず、構成のエクスポートにも含まれません。0 にすると履歴を保存しません。",
+    "opt_set_068": "翻訳ボタン",
+    "opt_set_069": "ボタンのスタイル",
+    "opt_set_073": "ボタンのサイズ",
+    "opt_set_074": "ボタンの自動非表示",
+    "opt_set_075": "マウスが離れたら非表示",
+    "opt_set_076": "カスタムアイコン（SVG）",
+    "opt_set_080": "サンプルアイコンを挿入",
+    "opt_set_081": "クリア",
+    "opt_set_082": "パネル",
+    "opt_set_083": "ライブプレビュー",
+    "opt_set_084": "プレビューパネル",
+    "opt_set_086": "パネルの幅",
+    "opt_set_087": "パネルの高さ",
+    "opt_set_088": "結果エリアの最大高さ",
+    "opt_set_src_maxh": "原文エリアの最大高さ",
+    "opt_set_089": "パネルのフォントサイズ",
+    "opt_set_090": "テーマ",
+    "opt_set_091": "システムに合わせる",
+    "opt_set_092": "ダーク",
+    "opt_set_093": "ライト",
+    "opt_set_094": "原文を表示",
+    "opt_set_095": "パネルのカスタムスタイル（CSS）",
+    "opt_set_096": "暖色のサンプルを挿入",
+    "opt_set_103": "バックアップと復元",
+    "opt_set_104": "構成をバックアップ",
+    "opt_set_106": "暗号化しないバックアップには平文の API キーが含まれます。暗号化したバックアップの復元には元のパスフレーズが必要です。",
+    "opt_set_107": "構成を共有",
+    "opt_set_109": "共有用エクスポートでは、名前に key を含む変数の値をクリアします。リクエストテンプレートに直接書かれたキーやその他の機密情報はそのままエクスポートされます。共有前にファイルを確認してください。",
+    "opt_set_110": "構成をインポート",
+    "opt_set_111": "ファイルからインポート",
+    "opt_set_112": "置換インポートは現在の構成、変数、OCR、設定項目を上書きします。カスタムのパネル CSS は保持されます。",
+    "opt_set_113": "翻訳履歴",
+    "opt_set_114": "最近の履歴",
+    "opt_set_115": "翻訳履歴をクリア",
+    "opt_history_count_all": "$1$ 件",
+    "opt_history_count_match": "$1$ / $2$ 件",
+    "opt_hist_expand": "さらに表示",
+    "opt_hist_collapse": "折りたたむ",
+    "opt_set_117": "すべてのデフォルト構成を復元",
+    "opt_set_118": "インポートする構成を選択",
+    "opt_set_119": "すべて選択 / 解除",
+    "opt_set_120": "選択した構成をマージ",
+    "opt_set_121": "キャンセル",
+    "opt_set_122": "選択したものをインポート",
+    "opt_set_123": "パスフレーズを設定",
+    "opt_set_125": "OK",
+    "opt_style_auto": "（自動検出）",
+    "opt_style_prefix": "形式: ",
+    "opt_style_raw": "生の HTTP メッセージ",
+    "opt_t_body": "—— 実際に送信されるリクエスト本文 ——",
+    "opt_t_fix": "修正: ",
+    "opt_t_headers": "ヘッダー: ",
+    "opt_t_hintlbl": "ヒント: ",
+    "opt_t_method": "メソッド: ",
+    "opt_t_noadapter": "（利用可能なビルトインアダプターがありません）",
+    "opt_t_nobody": "（このリクエストには本文がありません）",
+    "opt_t_noreq": "（リクエストがありません）",
+    "opt_t_note": "—— メモ ——",
+    "opt_t_notpl": "（リクエストテンプレートが空です）",
+    "opt_t_nourl": "（URL がありません）",
+    "opt_t_problem": "問題: ",
+    "opt_t_undef": "未定義の変数（空文字に置き換えられます）:",
+    "opt_t_url": "URL: ",
+    "opt_test_page": "RequestTranslate テスト",
+    "opt_tpl_hint_ocr": "プレースホルダー以外はそのまま送信されます。プロンプトはプレースホルダーではなくテキストに直接書いてください。",
+    "opt_tpl_hint_text": "curl または生の HTTP メッセージ。プレースホルダー以外はそのまま送信されます。JSON 内の改行は <code>\\n</code> と書いてください。",
+    "opt_tpl_ph": "ここに curl を貼り付けるか、生の HTTP メッセージを書いてください",
+    "opt_tpl_title": "リクエストテンプレート",
+    "opt_tryall": "model を順に試し、最大 $1$ 回送信",
+    "opt_unknown_adapter": "（不明なアダプター）",
+    "opt_unnamed": "無名",
+    "opt_untitled": "無題",
+    "opt_untitled_cfg": "無題の構成",
+    "opt_up": "上に移動（上位ほど先に試されます）",
+    "opt_var_005": "変数",
+    "panel_cfg_only": "エンドポイント",
+    "panel_cfg_title": "エンドポイント",
+    "panel_cfg_with": "エンドポイント: $1$",
+    "panel_close": "閉じる (Esc)",
+    "panel_compare_note": "（比較中: 全 $1$ 件）",
+    "panel_copy": "コピー",
+    "panel_copy_title": "この翻訳をコピー",
+    "panel_error_fallback": "問題が発生しました",
+    "panel_img_cfg_with": "画像エンドポイント: $1$",
+    "panel_img_none": "画像リクエストテンプレートを持つ構成がまだありません。現在は「$1$」を使用しています",
+    "panel_lang_title": "目標言語",
+    "panel_lang_with": "目標言語: $1$",
+    "panel_more_title": "詳細を見る",
+    "panel_no_config": "（構成がありません）",
+    "panel_retry": "再翻訳",
+    "panel_retry_title": "これだけ再試行",
+    "panel_slot_remove": "この結果を非表示にする（今回のみ。デフォルトの組み合わせは変更されません）",
+    "panel_speak": "読み上げ",
+    "panel_speak_title": "この翻訳を読み上げる",
+    "panel_src_hidden": "原文を表示（現在は非表示）",
+    "panel_src_showing": "原文を非表示（現在は表示中）",
+    "panel_src_toggle": "原文を表示 / 非表示",
+    "panel_status_done": "完了",
+    "panel_status_failed": "失敗",
+    "panel_status_translating": "翻訳中…",
+    "panel_status_waiting": "待機中…",
+    "panel_stop": "停止",
+    "panel_stop_title": "読み上げを停止",
+    "panel_waiting": "結果を待っています…",
+    "trigger_dot_err": "翻訳に失敗しました",
+    "trigger_dot_ok": "翻訳しました",
+    "trigger_dot_on": "翻訳中…",
+    "trigger_hint_badge": "中央に文字を配置した、角丸の紫グラデーションタイルです。デフォルトサイズは 28px で、下の設定で変更できます。",
+    "trigger_hint_custom": "土台はありません。貼り付けた SVG がそのままボタンになります",
+    "trigger_hint_globe": "円形の土台 + 線画の地球（経緯線あり）",
+    "trigger_style_badge": "文字タイル",
+    "trigger_style_custom": "カスタム",
+    "trigger_style_globe": "地球",
+    "trigger_translate": "選択内容を翻訳",
+    "varhint_date": "今日の日付 YYYY-MM-DD",
+    "varhint_image": "ダイレクトモードでの画像 data URL。通常の翻訳時は空です。",
+    "varhint_imageb64": "素の base64。data: プレフィックスなし。",
+    "varhint_imagepart": "画像部分（先頭のカンマを含む）。画像がない場合は空です。",
+    "varhint_imageurl": "base64 をさらに URL エンコードしたもの。",
+    "varhint_selection": "{{text}} と同じ",
+    "varhint_target": "設定の目標言語をそのまま渡します（チャットモデル向け）",
+    "varhint_targetcode": "API コードにマッピングします。ビルトインは DeepL の言語コードに従います。",
+    "varhint_targetlang": "{{target}} と同じ",
+    "varhint_text": "選択／翻訳対象のテキスト",
+    "varhint_title": "現在のページのタイトル",
+    "varhint_url": "現在のページの URL",
+    "opt_grp_lang": "言語",
+    "opt_ui_lang": "表示言語",
+    "opt_ui_lang_builtin": "中国語（ビルトイン）",
+    "opt_ui_lang_checking": "利用可能な言語パックを確認中…",
+    "opt_ui_lang_count_pre": "利用可能な言語が",
+    "opt_ui_lang_count_post": "件あります。選択するとダウンロードされます。",
+    "opt_ui_lang_dl": "ダウンロード中…",
+    "opt_ui_lang_fail": "ダウンロードに失敗しました: ",
+    "opt_ui_lang_none": "利用可能な言語パックが一覧にありません。",
+    "opt_ui_lang_offline": "言語一覧を取得できません。中国語のままにします。",
+    "opt_ui_lang_ok_pre": "インストール完了:",
+    "opt_ui_lang_ok_post": "件。",
+    "opt_ui_lang_reset": "中国語に戻しました。再読み込み中…",
+    "opt_ui_lang_same": "すでに現在の言語です。",
+    "diag_first": "最初の文字",
+    "diag_first_hint": "最初の翻訳チャンクが現れるまでの時間。待っていたのはこれです",
+    "diag_total": "合計時間",
+    "diag_mode": "レスポンス形式",
+    "diag_chunks": "チャンク",
+    "diag_bytes": "レスポンスサイズ",
+    "diag_path": "一致したパス",
+    "diag_model": "モデル",
+    "diag_model_hint": "このリクエストに書かれたモデル名（本文 / URL から読み取ったもの。推測ではありません）",
+    "diag_think": "モデルの思考",
+    "diag_think_on": " 文字 —— 思考がオンです。翻訳では reasoning_effort を \"none\" にすると高速です",
+    "diag_think_off": "なし（直接回答）",
+    "diag_missing": "不足している変数",
+    "diag_warn": "ヒント",
+    "diag_err": "エラー",
+    "panel_pin_title": "パネルの位置を固定",
+    "panel_unpin_title": "固定中。クリックすると再び選択範囲に追従します",
+    "ocr_note_siliconflow": "「変数」タブで apiKey を設定してください。OCR と翻訳構成でこの変数を共有します。",
+    "ocr_note_baidu": "API Key と Secret Key で access_token を取得します。トークンの有効期限が切れたらリクエスト URL を更新してください。",
+    "ocr_note_openai_vl": "OpenAI 形式の画像を受け付けるエンドポイントとモデル名を入力してください。「変数」タブで apiKey を設定してください。",
+    "opt_pick_file": "ファイルを選択",
+    "opt_no_file": "ファイルが選択されていません",
+    "langname_ZH_HANS": "簡体字中国語",
+    "langname_ZH_HANT": "繁体字中国語",
+    "langname_EN": "英語",
+    "langname_JA": "日本語",
+    "langname_KO": "韓国語",
+    "langname_FR": "フランス語",
+    "langname_DE": "ドイツ語",
+    "langname_ES": "スペイン語",
+    "langname_RU": "ロシア語",
+    "langname_PT": "ポルトガル語",
+    "langname_IT": "イタリア語",
+    "langname_AR": "アラビア語",
+    "langname_TH": "タイ語",
+    "langname_VI": "ベトナム語",
+    "langname_ID": "インドネシア語",
+    "langname_TR": "トルコ語",
+    "langname_NL": "オランダ語",
+    "langname_PL": "ポーランド語",
+    "langname_UK": "ウクライナ語",
+    "langname_CS": "チェコ語",
+    "langname_SV": "スウェーデン語",
+    "langname_NB": "ノルウェー語",
+    "langname_DA": "デンマーク語",
+    "langname_FI": "フィンランド語",
+    "langname_EL": "ギリシャ語",
+    "langname_HU": "ハンガリー語",
+    "langname_RO": "ルーマニア語",
+    "opt_lang_name_label": "表示名",
+    "opt_lang_name_ph": "簡体字中国語",
+    "opt_lang_map_label": "言語コード表",
+    "opt_lang_map_hint": "表示名は {{target}}、API コードは {{targetCode}} に入ります。ビルトインは DeepL の言語コードを使用します。",
+    "opt_lang_map_reset": "ビルトインの対応表を復元",
+    "opt_lang_map_add": "行を追加",
+    "opt_lang_map_code_ph": "新しいコード（例: YUE）",
+    "opt_lang_map_name_ph": "表示名",
+    "opt_lang_map_dup": "このコードはすでに表にあります。",
+    "opt_export_share_hardcoded": "リクエストテンプレートの本文にキーが直接書き込まれているようです。共有用エクスポートでは変数の値しかクリアできません。エクスポートしますか？",
+    "opt_lang_map_bad_code": "言語コードは文字で始まり、文字、数字、-、_ のみ使用できます。",
+    "panel_reconnect_interrupted": "バックグラウンドがシステムに回収され、このリクエストは中断しました —— 再度翻訳してください",
+    "panel_switched_to": "「$1$」に切り替えました。テキストを選択すると翻訳できます",
+    "panel_click_retry": "テキストを選択するかスクリーンショットを撮ると翻訳を開始します",
+    "panel_requesting_with": "リクエスト中… $1$",
+    "panel_requesting": "リクエスト中…",
+    "panel_translating_n": "翻訳中… ($1$)",
+    "panel_processing": "処理中…",
+    "panel_ocr_no_text": "文字が認識されませんでした",
+    "panel_ext_updated": "拡張が更新されました。ページを再読み込みして再度お試しください",
+    "panel_copied": "コピーしました",
+    "panel_copy_failed": "コピーに失敗しました",
+    "panel_slot_collapsed": "「$1$」を折りたたみました（今回のみ。デフォルトの組み合わせは変更されません）",
+    "panel_tts_unsupported": "このブラウザーは読み上げに対応していません",
+    "panel_target_lang": "目標言語: $1$",
+    "dot_idle_tip": "待機中",
+    "popup_copied": "コピーしました",
+    "popup_waiting_input": "入力を待っています…",
+    "popup_need_text": "まず翻訳するテキストを入力してください。",
+    "popup_no_config": "利用可能な構成がありません",
+    "popup_translating": "翻訳中…",
+    "popup_reasoning": "思考中",
+    "popup_no_result": "結果がありません",
+    "popup_failed": "翻訳に失敗しました",
+    "popup_translate": "翻訳",
+    "popup_init_failed": "初期化に失敗しました: ",
+    "panel_all_ok_n": "$1$ 件すべて翻訳できました",
+    "panel_all_fail_n": "$1$ 件すべて失敗しました",
+    "panel_mixed_n": "$1$ 件翻訳でき、$2$ 件失敗しました",
+    "panel_size_suffix": " · 画像 $1$",
+    "panel_shot_direct": "スクリーンショット · ダイレクト",
+    "panel_shot_ocr": "スクリーンショット OCR",
+    "panel_shot_direct_desc": "OCR なし — 画像がそのままリクエストに送られました",
+    "panel_shot_ocr_hint": "この原文はクリップボードのスクリーンショットから認識されました",
+    "svg_reason_start": "<svg> タグで始める必要があります",
+    "svg_reason_end": "閉じる </svg> タグで終わる必要があります",
+    "svg_reason_forbidden_tag": "script / foreignObject / use / image / a / style は使用できません",
+    "svg_reason_event": "onload / onclick などのイベント属性は使用できません",
+    "svg_reason_href": "外部 href は使用できません",
+    "panel_error": "エラー",
+    "panel_img_template_hint": "「外部 OCR を無効にする」がオンです。この画像は {{image}} でリクエストテンプレートに挿入されました",
+    "panel_no_translation": "翻訳結果が得られませんでした",
+    "panel_no_content": "内容が返されませんでした",
+    "panel_ocr_failed": "スクリーンショットの認識に失敗しました",
+    "panel_direct_note": "（このスクリーンショットは外部 OCR を経ずに直接モデルに送られました）",
+    "panel_shot_alt": "キャプチャした画像",
+    "panel_looking_at_image": "画像を確認中…",
+    "panel_truncated": "長すぎるため $1$ 文字に切り詰めました",
+    "panel_waiting_ocr": "認識を待っています…",
+    "panel_reading_clipboard": "クリップボードを読み取り中…",
+    "panel_retrying": "再試行中…",
+    "panel_shot_failed": "スクリーンショットに失敗しました: ",
+    "panel_shot_failed_short": "スクリーンショットに失敗しました",
+    "panel_shot_tip": "ドラッグして翻訳する領域を選択（スクロール可）· Esc または右クリックでキャンセル",
+    "panel_crop_failed": "切り抜きに失敗しました",
+    "panel_recognizing": "スクリーンショットを認識中…",
+    "panel_this_config": "この設定",
+    "opt_delete": "削除",
+    "opt_show": "表示",
+    "opt_hide": "非表示",
+    "opt_img_configs": "画像構成",
+    "opt_ocr_configs": "OCR 構成",
+    "opt_unnamed_provider": "無名のプロバイダ",
+    "opt_new_provider": "新規プロバイダ",
+    "opt_source_clipboard": "クリップボード",
+    "opt_testing": "テスト中…",
+    "opt_test": "テスト",
+    "opt_translating": "翻訳中…",
+    "opt_recognizing": "認識中…",
+    "opt_translation": "翻訳結果",
+    "opt_recognized_text": "認識されたテキスト",
+    "opt_hide_panel": "パネルを閉じる",
+    "opt_show_panel": "パネルを表示",
+    "opt_copied": "コピーしました",
+    "opt_copy_translation": "翻訳をコピー",
+    "opt_copy_failed": "コピーに失敗しました",
+    "opt_history_cleared": "翻訳履歴をクリアしました",
+    "opt_restored_defaults": "デフォルトに復元しました",
+    "opt_pick_at_least_one": "少なくとも 1 件選択してください",
+    "opt_password_mismatch": "2 回の入力が一致しません。もう一度お試しください",
+    "opt_password_empty": "パスフレーズを入力してください",
+    "opt_export_password_title": "エクスポート用のパスワードを設定",
+    "opt_export_password_note": "パスフレーズを保管してください。このバックアップの復元に必要です。",
+    "opt_import_password_title": "パスワードを入力",
+    "opt_import_password_note": "この構成ファイルは暗号化してエクスポートされています。",
+    "opt_editing": "編集中…",
+    "opt_confirm_del_backup": "「フォールバック $1$」を削除しますか？この操作は取り消せません。",
+    "opt_tpl_not_filled": "（リクエストテンプレートがまだ入力されていません）",
+    "opt_confirm_del_provider": "OCR プロバイダ「$1$」を削除しますか？",
+    "opt_truncated_suffix": "\n…（切り詰めました。全 $1$ 文字）",
+    "opt_source_local_image": "ローカル画像 $1$",
+    "opt_main_request": "メインリクエスト",
+    "opt_failed": "失敗",
+    "opt_no_text_recognized": "リクエストは成功しましたが、文字が認識されませんでした",
+    "opt_no_config": "（構成がありません）",
+    "opt_cfg_title_prefixed": "翻訳エンドポイント: $1$",
+    "opt_lang_title_prefixed": "目標言語: $1$",
+    "opt_redo_with_hint": "「$1$」で再翻訳（当時は「$2$」を使用していました）",
+    "opt_redo_hint": "現在の構成でこの原文を再翻訳",
+    "opt_confirm_clear_history": "翻訳履歴をすべてクリアしますか？元に戻せません。",
+    "opt_confirm_restore_defaults": "カスタム構成、変数、OCR、設定項目、翻訳履歴を削除します。",
+    "opt_exported_at": "$1$ にエクスポート",
+    "opt_import_note_n": "ファイルには $1$ 件の構成$2$があります。インポートするものを選択してください:",
+    "opt_import_note_when": "、$1$",
+    "opt_import_dup": "同名です。インポートすると既存のものを上書きします",
+    "opt_exported_encrypted_n": "エクスポートしました（暗号化）· $1$ 件の構成",
+    "opt_exported_n": "$1$ 件の構成をエクスポートしました",
+    "opt_exported_shared_cleared": "共有版をエクスポートしました（$1$ 件のキー値を削除）",
+    "opt_exported_shared_clean": "共有版をエクスポートしました（削除するキー値はありませんでした）",
+    "opt_import_failed": "インポートに失敗しました: ",
+    "opt_export_failed": "エクスポートに失敗しました: ",
+    "opt_import_no_config": "インポートに失敗しました: ファイルに構成がありません",
+    "opt_import_done_n": "インポート完了（$1$ 件の構成）",
+    "opt_save_failed": "保存に失敗しました: ",
+    "opt_chip_target_code_desc": "API が期待するコードにマッピングします。ビルトインは DeepL の言語コードを使用します。他のサービスでは、リクエスト本文に言語コードをキーにした #@lang 表を書いてください。",
+    "opt_chip_image_extra_desc": "画像部分（先頭のカンマを含む）で、content 配列の最後に置きます。画像がない場合は空文字です。これを使うと 1 つのテンプレートでテキストと画像の両方を翻訳できます。",
+    "opt_sample_text": "Hello, world! これはサンプルテキストです。",
+    "opt_attempt_n_m": "$1$ 件目、model $2$ が翻訳を取得しました",
+    "opt_attempt_n": "$1$ 件目が翻訳を取得しました",
+    "opt_left_rotating": "、あと $1$ 回送信していません",
+    "opt_left_queued": "、その後 $1$ 件は実行していません",
+    "opt_missing_vars": "未入力の変数 $1$",
+    "opt_no_image": "画像を取得できませんでした",
+    "opt_reason": "理由",
+    "opt_copy_this_translation": "この翻訳をコピー",
+    "opt_no_translation": "翻訳結果なし",
+    "opt_failed_prefix": "失敗: ",
+    "bg_no_ocr_provider": "OCR プロバイダが設定されていません。設定の「OCR」タブで追加してください。",
+    "bg_reading_clipboard": "クリップボードを読み取り中…",
+    "bg_recognizing": "スクリーンショットを認識中（$1$）…",
+    "bg_no_config": "利用可能な構成がありません。先に設定で作成してください",
+    "bg_no_image_template": "この構成には画像リクエストテンプレートがありません。画像を付けて翻訳できません",
+    "opt_img_none_left": "左側に画像に対応した構成がまだありません。「構成」タブで画像モデルを使う構成に画像リクエストテンプレートを入力すると、ここに表示されます。",
+    "opt_note_fake_image": "上の {{image}} は偽のサンプル画像です。実際のスクリーンショットは長い data URL です。「テスト」実行後の「実際のリクエスト」に本物が入ります。",
+    "opt_custom_icon_empty": "SVG を入力するまで、ページ上の翻訳ボタンはサンプルアイコンを使用します。",
+    "opt_icon_used": "この SVG が使用されています",
+    "opt_icon_not_used": "この SVG は使用されていません — ",
+    "opt_icon_not_used_tail": "。修正するまでボタンには上のプリセットが表示されます。",
+    "popup_lang_title": "目標言語",
+    "popup_open_settings": "設定を開く",
+    "popup_input_ph": "原文を入力または貼り付け",
+    "popup_copy": "コピー",
+    "popup_clear": "クリア",
+    "popup_open_full_settings": "すべての設定を開く",
+    "panel_retry_one": "再試行",
+    "panel_no_text_hint": "まずテキストを選択するか、スクリーンショット翻訳を使用してください",
+    "opt_test_fail_n": "$1$ 回試しましたが翻訳できませんでした",
+    "opt_test_fail_chain_n": "$1$ 件のリクエストから翻訳が得られませんでした",
+    "diag_no_content": "レスポンスに内容が見つかりません。構造: ",
+    "bg_no_image": "クリップボードに画像がありません",
+    "bg_clip_unavailable": "クリップボードを読み取れません。ブラウザーでクリップボード権限が拒否されていませんか？",
+    "bing_page_failed": "Bing 翻訳ページを読み込めませんでした: HTTP $1$",
+    "bing_parse_failed": "bing.com/translator から認証パラメーターを解析できませんでした（Bing が仕様変更した可能性があります）",
+    "bing_token_expired": "Bing のトークンが期限切れになりました。再取得して再試行しました",
+    "bing_empty": "Bing が空のレスポンスを返しました。通常はトークンの失効またはレート制限です。1 回再試行すれば直ることが多いです。毎回空になる場合は、プロキシのノードがこのエンドポイントをブロックしている可能性があります。プロキシクライアントで bing.com に直接接続ルール（DOMAIN-SUFFIX,bing.com,DIRECT）を追加してください。",
+    "bing_not_json": "Bing が JSON 以外を返しました: $1$",
+    "bing_http_error": "Bing が HTTP $1$ $2$ を返しました —— $3$",
+    "bing_no_translation": "Bing が翻訳を返しませんでした。構造: $1$",
+    "bing_failed": "Bing 翻訳に失敗しました: $1$",
+    "parse_no_url": "URL を解析できませんでした。リクエストに完全な https:// アドレスが含まれているか確認してください",
+    "parse_bad_url": "URL が絶対アドレスではないようです: 「$1$」",
+    "parse_get_body": "GET リクエストに本文があります。ブラウザーはこれを破棄します",
+    "parse_at_file": "本文が @ファイル です。curl ならローカルファイルを読みますが、拡張ではできないため、この @… を本文としてそのまま送信します",
+    "parse_upload": "-F / --form / -T などのファイルアップロード引数はローカルファイルを読みます。拡張は非対応のため、この部分は無視されました",
+    "parse_urlencode": "--data-urlencode の値が URL エンコードされていません（curl はエンコードしますが、ここではそのまま送信します）。必要な場合はテンプレート内でエンコードしてください",
+    "err_cancelled": "キャンセルしました",
+    "err_send_failed": "リクエストの送信に失敗しました: $1$（URL、プロキシによるブロック、対象サイトが拡張からのアクセスを許可しているかを確認してください）",
+    "err_no_extract": "リクエストは成功しましたが、翻訳を抽出できませんでした。構造: $1$",
+    "err_read_failed": "レスポンスの読み取りに失敗しました: $1$",
+    "warn_aborted_partial": "手動で中断しました。以下はそれまでに受信した内容です",
+    "panel_tts_no_voice": "この言語の音声パックがインストールされていません",
+    "popup_config": "翻訳構成",
+    "popup_source": "原文",
+    "popup_result": "翻訳結果",
+    "popup_retry": "再試行",
+    "popup_diagnostic": "診断情報",
+    "popup_loading_status": "翻訳中…",
+    "popup_clear_source": "原文をクリア",
+    "popup_copy_failed": "クリップボードにコピーできません。もう一度お試しください。",
+    "popup_check_config": "現在の構成または API キーを確認してください。",
+    "opt_ui_modules": "モジュール",
+    "opt_ui_github": "GitHub でプロジェクトを開く（新しいタブ）",
+    "opt_ui_theme": "ライト / ダークテーマを切り替え",
+    "opt_ui_new_config": "新規構成",
+    "opt_ui_back_list": "一覧に戻る",
+    "opt_ui_test_text": "テスト原文",
+    "opt_ui_add_fallback": "フォールバックリクエストを追加",
+    "opt_ui_config_name": "構成名",
+    "opt_ui_rename": "名前を編集",
+    "opt_ui_invalid_var": "変数名に使用できるのは文字、数字、アンダースコア、ピリオド、ハイフンのみです。",
+    "opt_ui_var_name": "変数名",
+    "opt_ui_var_value": "変数の値",
+    "opt_ui_value_lines": "全 $1$ 行",
+    "opt_ui_empty_vars": "カスタム変数はまだありません",
+    "opt_ui_delete_var": "「$1$」を削除しますか？",
+    "opt_ui_copy_variable": "$1$ をコピー",
+    "opt_ui_saved": "保存しました",
+    "opt_ui_order": "ドラッグまたはクリックで並べ替え",
+    "opt_ui_ocr_list": "OCR 一覧",
+    "opt_ui_ocr_test": "OCR テスト",
+    "opt_ui_ocr_template": "OCR リクエストテンプレート",
+    "opt_ui_image_test": "画像翻訳テスト",
+    "opt_ui_pick_image": "画像を選択",
+    "opt_ui_clear_file": "ファイルをクリア",
+    "opt_ui_search": "設定を検索",
+    "opt_ui_search_clear": "設定の検索をクリア",
+    "opt_ui_search_empty": "一致する設定が見つかりません。",
+    "opt_ui_summary_selection": "トリガー、ショートカット",
+    "opt_ui_summary_translation": "目標言語、文字数制限",
+    "opt_ui_summary_trigger": "ボタンのスタイル、非表示までの時間",
+    "opt_ui_summary_panel": "サイズ、テーマ、原文",
+    "opt_ui_summary_backup": "インポート、エクスポート、復元",
+    "opt_ui_summary_history": "検索、クリア",
+    "opt_ui_summary_language": "表示言語",
+    "opt_ui_alias_selection": "トリガー 自動翻訳 選択",
+    "opt_ui_alias_shortcuts": "ホットキー キーボード ショートカット",
+    "opt_ui_alias_theme": "ダーク ライト 外観 色",
+    "opt_ui_alias_language": "翻訳言語 対象言語 ロケール",
+    "opt_ui_alias_css": "外観 スタイルシート",
+    "opt_ui_alias_import": "復元 構成 バックアップ JSON",
+    "opt_ui_alias_history": "削除 履歴 クリア",
+    "opt_ui_response_path": "レスポンス抽出パス",
+    "opt_ui_auto_path": "空欄で自動検出",
+    "opt_ui_enable_request": "リクエストを有効にする",
+    "opt_ui_fallback_index": "フォールバック $1$",
+    "opt_ui_image_template": "画像リクエストテンプレート",
+    "opt_ui_slot_help": "パネルに 2 件以上表示するときに使用できます。枠がいっぱいの場合、一端に設定を追加すると反対端の設定が外れます。",
+    "opt_ui_import_file": "インポートするバックアップを選択",
+    "opt_ui_pick_json": "JSON ファイルを選択",
+    "opt_ui_continue": "続行",
+    "opt_image_help": "画像ダイレクト翻訳の仕組み",
+    "opt_image_list_empty": "「構成」タブでメインリクエストまたはフォールバックリクエストに画像テンプレートを入力すると、ここに表示されます。",
+    "opt_image_test_unavailable": "画像リクエストテンプレートを入力するとテストできます。",
+    "opt_svg_help": "SVG の使い方",
+    "opt_css_help": "CSS セレクター一覧",
+    "opt_share_export": "共有用にエクスポート",
+    "opt_request_management": "リクエスト",
+    "opt_request_mode": "リクエスト編集モード",
+    "opt_request_basic": "基本構成",
+    "opt_request_advanced": "詳細構成",
+    "opt_request_url": "API URL",
+    "opt_request_key": "API Key",
+    "opt_request_token": "Access Token",
+    "opt_request_model": "モデル",
+    "opt_request_language": "認識言語",
+    "opt_request_prompt": "プロンプト",
+    "opt_request_variable": "$1$ を使用",
+    "opt_request_public": "無料の公開エンドポイントで、テキストと画像の翻訳に対応しています。",
+    "opt_request_field_invalid": "この値は現在のテンプレートに書き込めません。",
+    "opt_request_auto": "自動検出",
+    "opt_request_zh_en": "中国語と英語の混在",
+    "lang_en": "英語",
+    "lang_ja": "日本語",
+    "lang_ko": "韓国語",
+    "opt_ocr_disable_short": "外部 OCR を無効にする",
+    "opt_restore_hint_action": "ヒントを復元",
+    "opt_reset_action": "デフォルトに復元",
+    "opt_height_detail": "0 にすると、パネルの高さが内容に合わせて調整されます。",
+    "opt_delete_request": "フォールバックリクエストを削除",
+    "opt_ui_delete_config": "構成を削除",
+    "opt_delete_variable": "変数を削除",
+    "opt_delete_ocr": "OCR 構成を削除",
+    "opt_delete_action": "削除",
+    "opt_clear_history_action": "翻訳履歴をクリア",
+    "popup_request_details": "リクエストの詳細",
+    "popup_http_status": "HTTP ステータス",
+    "popup_request_time": "時間",
+    "popup_response_path": "レスポンスパス",
+    "popup_request_warning": "警告",
+    "popup_auth_failed": "認証に失敗しました。API Key を確認してください。",
+    "opt_translate_test_heading": "翻訳テスト",
+    "opt_test_text_ph": "デフォルトは Hello, world!",
+    "opt_view_request_preview": "リクエストのプレビューを見る",
+    "opt_preview_masked": "認証情報はマスクされています。",
+    "opt_ui_bing_adapter": "Bing 翻訳",
+    "opt_preview_masked_image": "プレビューではサンプル画像を使用し、認証情報をマスクしています。",
+    "opt_source_image_template": "$1$ · 画像テンプレート。",
+    "opt_setting_info_label": "「$1$」の説明を見る",
+    "opt_setting_close": "閉じる",
+    "opt_target_language_help": "リクエストテンプレートの {{target}} は、選択した言語の表示名に置き換えられます。",
+    "opt_max_chars_help": "原文が上限を超えた場合、先頭から指定した文字数だけを送信します。",
+    "opt_export_plain_action": "暗号化しないバックアップをエクスポート",
+    "opt_import_merge_info": "マージインポートは選択した構成だけを取り込みます。同名の構成は上書きし、それ以外は追加します。",
+    "opt_ui_palette": "配色",
+    "opt_palette_purple": "パープル",
+    "opt_palette_blue": "ブルー",
+    "opt_palette_green": "グリーン",
+    "opt_palette_warm": "暖色",
+    "opt_palette_rose": "ローズ",
+    "opt_palette_gray": "ニュートラルグレー",
+    "diag_request_source": "リクエスト元",
+    "popup_tab_text": "テキスト翻訳",
+    "popup_clipboard_image": "クリップボード画像の翻訳",
+    "popup_region_translate": "範囲翻訳",
+    "popup_page_unsupported": "このページはブラウザーの内部ページまたは制限されたページで、この操作は使用できません。通常の Web ページでお試しください。",
+    "popup_page_capture_failed": "現在のタブをキャプチャできません。タブが表示されており、システムによる制限がないことを確認してください。",
+    "popup_page_refresh": "このページにコンテンツスクリプトが注入されていないか、拡張が更新されたばかりです。ページを再読み込みして再度お試しください。",
+    "popup_tab_unavailable": "現在のアクティブタブが見つかりません。",
+    "popup_shortcut_no_response": "拡張のバックグラウンドがショートカット操作に応答しません。再度お試しいただくか、拡張を再読み込みしてください。",
+    "diag_img_mode": "処理方式",
+    "diag_img_direct": "画像ダイレクト",
+    "diag_img_ocr": "外部 OCR",
+    "opt_lang_map_col_code": "コード",
+    "opt_lang_map_col_name": "表示名",
+    "opt_lang_map_col_order": "順序",
+    "opt_setting_done": "完了",
+    "opt_panel_size_group": "パネルのサイズ",
+    "opt_trigger_params_group": "ボタンのパラメーター",
+    "opt_export_encrypted_action": "暗号化したバックアップをエクスポート",
+    "opt_export_plain_warning": "暗号化しないバックアップには構成と変数に平文のキーが含まれます。ファイルを安全に保管するか、暗号化エクスポートを使用してください。",
+    "opt_compare_badge": "パネル比較に参加",
+    "opt_compare_footer": "パネル比較に参加 · $1$ 件",
+    "opt_compare_adjust": "調整"
+  },
+  "placeholders": {
+    "panel_switched_to": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_requesting_with": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_translating_n": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_slot_collapsed": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_target_lang": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "adapter_unknown": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_chain": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_compare": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_tryall": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_cfg_with": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_compare_note": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_img_cfg_with": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_img_none": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_lang_with": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_all_ok_n": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_all_fail_n": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_mixed_n": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    },
+    "panel_size_suffix": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "panel_truncated": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_confirm_del_backup": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_confirm_del_provider": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_truncated_suffix": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_source_local_image": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_cfg_title_prefixed": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_lang_title_prefixed": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_redo_with_hint": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    },
+    "opt_exported_at": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_import_note_n": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    },
+    "opt_import_note_when": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_exported_encrypted_n": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_exported_n": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_exported_shared_cleared": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_import_done_n": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_attempt_n_m": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    },
+    "opt_attempt_n": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_left_rotating": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_left_queued": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_missing_vars": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "bg_recognizing": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_compare_footer": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "bing_failed": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "bing_http_error": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      }
+    },
+    "bing_no_translation": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "bing_not_json": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "bing_page_failed": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "err_no_extract": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "err_read_failed": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "err_send_failed": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_history_count_all": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_history_count_match": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    },
+    "opt_request_variable": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_setting_info_label": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_source_image_template": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_test_fail_chain_n": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_test_fail_n": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_ui_copy_variable": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_ui_delete_var": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_ui_fallback_index": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_ui_value_lines": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "parse_bad_url": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  }
+}

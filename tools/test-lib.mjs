@@ -5097,6 +5097,40 @@ await (async () => {
     missingDeclarations.length === 0 && staleDeclarations.length === 0,
     `缺 ${missingDeclarations.slice(0, 8).join(', ')}；旧 ${staleDeclarations.slice(0, 8).join(', ')}`);
 
+  /* 日语包：键集合跟英文包对齐、占位符逐字相同，且不许把简体中文漏进去。
+     日语也用汉字，没法像英文那样整段查 CJK —— 只盯简体独有字，避免误报。 */
+  let jaPackAll = null;
+  try {
+    jaPackAll = JSON.parse(readFileSync(new URL('../i18n/ja.json', import.meta.url), 'utf8'));
+  } catch { /* 没有日语包时由下面的断言报出来 */ }
+  const jaShapeOk = !!jaPackAll && jaPackAll.lang === 'ja' &&
+    typeof jaPackAll.strings === 'object' &&
+    Object.values(jaPackAll.strings || {}).every((v) => typeof v === 'string') &&
+    typeof jaPackAll.placeholders === 'object';
+  check('i18n/ja.json 结构符合语言包格式', jaShapeOk);
+  if (jaPackAll) {
+    const jaStrings = jaPackAll.strings || {};
+    const jaSet = new Set(Object.keys(jaStrings));
+    const missingJa = [...enSet].filter((k) => !jaSet.has(k));
+    const extraJa = [...jaSet].filter((k) => !enSet.has(k));
+    check('日语包与英文包键集合一致',
+      missingJa.length === 0 && extraJa.length === 0,
+      `缺 ${missingJa.slice(0, 8).join(', ')}；多 ${extraJa.slice(0, 8).join(', ')}`);
+    const jaPlaceholderBad = [...enSet].filter((k) =>
+      JSON.stringify(placeholderNumbers(enStrings[k] || '')) !== JSON.stringify(placeholderNumbers(jaStrings[k] || '')));
+    check('日语包的 $N$ 占位符与英文包逐键一致',
+      jaPlaceholderBad.length === 0, jaPlaceholderBad.slice(0, 12).join(', '));
+    check('日语包 placeholders 声明与英文包逐字相同',
+      JSON.stringify(jaPackAll.placeholders || {}) === JSON.stringify(declaredPlaceholders));
+    const simpOnly = /[这们说时过让从页见选译设请问题单种语读记输认权删]/;
+    const simpJa = [...jaSet].filter((k) => simpOnly.test(jaStrings[k] || ''));
+    check('日语包不含简体中文残留', simpJa.length === 0, simpJa.slice(0, 12).join(', '));
+    check('日语包没有空文案', [...jaSet].every((k) => String(jaStrings[k] || '').trim().length > 0));
+    const langIndex = JSON.parse(readFileSync(new URL('../i18n/index.json', import.meta.url), 'utf8'));
+    check('语言清单收录日语且文件名对得上',
+      langIndex.ja?.file === 'ja.json' && langIndex.ja?.name === '日本語');
+  }
+
   /* **popup 整页必须走 i18n**（第十一版 §1：它当时 9 处中文、data-i18n 数 0，
      而且 popup.js 只查 chrome.i18n 不查下载包 → 装英文包仍全中文）。 */
   {
