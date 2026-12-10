@@ -5072,6 +5072,31 @@ await (async () => {
   check('代码里用到的 key 在英文包里也都有（不只是中文包）',
     orphanEn.length === 0, orphanEn.slice(0, 6).join(', '));
 
+  /* 语言包本身也要完整：代码扫描只覆盖“当前被引用”的键，动态语言名、
+     设置索引摘要等容易漏。中文包是唯一真相源，英文包必须逐键覆盖。 */
+  const enPackAll = JSON.parse(readFileSync(new URL('../i18n/en.json', import.meta.url), 'utf8'));
+  const enStrings = enPackAll.strings;
+  const missingEnKeys = [...zhSet].filter((k) => !enSet.has(k));
+  check('中文语言包的每个运行时键在英文包里都有',
+    missingEnKeys.length === 0, missingEnKeys.slice(0, 12).join(', '));
+
+  const placeholderNumbers = (text) => [...new Set([...String(text).matchAll(/\$(\d+)\$/g)].map((m) => m[1]))].sort();
+  const placeholderBad = [...zhSet].filter((k) =>
+    JSON.stringify(placeholderNumbers(zhAll[k].message)) !== JSON.stringify(placeholderNumbers(enStrings[k] || '')));
+  check('中英文文案的 $N$ 占位符完全一致',
+    placeholderBad.length === 0, placeholderBad.slice(0, 12).join(', '));
+
+  const cjkEn = [...enSet].filter((k) => /[\u3400-\u9fff]/.test(enStrings[k] || ''));
+  check('英文语言包不含中文残留', cjkEn.length === 0, cjkEn.slice(0, 12).join(', '));
+
+  const declaredPlaceholders = enPackAll.placeholders || {};
+  const neededPlaceholders = new Set([...enSet].filter((k) => /\$\d+\$/.test(enStrings[k] || '')));
+  const missingDeclarations = [...neededPlaceholders].filter((k) => !declaredPlaceholders[k]);
+  const staleDeclarations = Object.keys(declaredPlaceholders).filter((k) => !neededPlaceholders.has(k));
+  check('英文语言包占位符声明完整且没有过期项',
+    missingDeclarations.length === 0 && staleDeclarations.length === 0,
+    `缺 ${missingDeclarations.slice(0, 8).join(', ')}；旧 ${staleDeclarations.slice(0, 8).join(', ')}`);
+
   /* **popup 整页必须走 i18n**（第十一版 §1：它当时 9 处中文、data-i18n 数 0，
      而且 popup.js 只查 chrome.i18n 不查下载包 → 装英文包仍全中文）。 */
   {
