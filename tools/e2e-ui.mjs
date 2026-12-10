@@ -1156,6 +1156,38 @@ try {
 
   check('设置页打得开、没报错', errors.length === 0, errors.join(' | '));
 
+  /* tooltip 的重定位是 onWindowScroll 里 requestAnimationFrame 派发的，和组件生命周期脱钩：
+     组件已被移除，回调照样跑，而它第一句就读 this.popupRef.value.offsetHeight。
+     实测这条路径在没打保护时必抛两条 Cannot read properties of undefined (reading 'offsetHeight')
+     （控制台里显示成 mdui.global.js:22 —— 整包压缩成一行，列号没有意义）。
+     所以这里真的造一次竞态，而不是只断言补丁函数存在。 */
+  const tipErrBefore = errors.length;
+  await opt.evaluate(() => {
+    const host = document.createElement('div');
+    host.id = 'rt-tooltip-probe';
+    host.style.cssText = 'position:absolute;top:40px;left:40px;width:120px;overflow:auto';
+    const tip = document.createElement('mdui-tooltip');
+    tip.placement = 'bottom';
+    tip.content = 'probe';
+    const btn = document.createElement('mdui-button-icon');
+    host.append(tip);
+    tip.append(btn);
+    document.body.append(host);
+  });
+  await opt.waitForTimeout(250);
+  await opt.evaluate(() => {
+    const host = document.getElementById('rt-tooltip-probe');
+    window.dispatchEvent(new Event('scroll'));
+    host.dispatchEvent(new Event('scroll'));
+    host.remove();
+  });
+  await opt.waitForTimeout(400);
+  check(
+    'tooltip 在「滚动重定位 + 组件移除」竞态下不抛 offsetHeight 报错',
+    errors.length === tipErrBefore,
+    errors.slice(tipErrBefore).join(' | ')
+  );
+
   check('图片直传说明保留 Info 入口且不保留冗余可关闭提示',
     await opt.locator('[data-hint]').count() === 0 &&
     await opt.locator('#panel-ocr [data-setting-help="opt_hint_ocr_direct"]').count() === 1);
@@ -3092,7 +3124,15 @@ try {
     title: document.querySelector('#ocr-list-title').textContent,
     newHidden: document.querySelector('#btn-ocr-new').hidden,
     dividerVisible: document.querySelector('#ocr-test-divider').offsetParent !== null,
-    directTitle: document.querySelector('#ocr-editor-title').textContent,
+    // 标题只有一个宿主（#o-name）：直传模式下它转只读、显示图片配置名
+    directTitle: document.querySelector('#o-name').value,
+    titleReadOnly: document.querySelector('#o-name').readOnly,
+    titleHostCount: document.querySelectorAll('#ocr-editor-title input, #ocr-editor-title span').length,
+    // 直传模式没有「这一条供应商」可复制/删除：按钮藏起来但必须留占位盒，
+    // 收掉它整行会从 40px 塌回 38.2px，标题相对「配置」栏整体上移 0.9px
+    actionsHidden: getComputedStyle(document.querySelector('#ocr-editor .actions')).visibility === 'hidden',
+    actionsHeight: document.querySelector('#ocr-editor .actions').getBoundingClientRect().height,
+    barHeight: document.querySelector('#ocr-editor .editor-title').getBoundingClientRect().height,
     editorImgCfg: document.querySelector('#ocr-editor').classList.contains('is-imgcfg'),
     // 请求模板整块（现在是个 details）也得跟着收 —— 隐藏清单是按 #editor 的直接子元素逐个点的，
     // 漏一个就是「模式变了但旧东西还在」
@@ -3110,6 +3150,16 @@ try {
   check('图片直传详情标题明确，显示直传区与测试区分割线，并隐藏外置 OCR 请求字段',
     imgCfgMode.editorImgCfg && imgCfgMode.dividerVisible && imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
     JSON.stringify(imgCfgMode));
+  /* 标题文字只能有一个宿主：换模式若换成另一个元素，字体度量（letter-spacing / 基线行盒）必然细差，
+     肉眼就是「同一个头部换个模式名字就错位」。 */
+  check('直传模式的标题复用同一个输入框（转只读），没有另起一个元素',
+    imgCfgMode.titleReadOnly === true && imgCfgMode.titleHostCount === 1,
+    JSON.stringify({ readOnly: imgCfgMode.titleReadOnly, hosts: imgCfgMode.titleHostCount }));
+  check('直传模式收起「复制 / 删除」（这条供应商不存在）', imgCfgMode.actionsHidden === true, String(imgCfgMode.actionsHidden));
+  /* 按钮位必须留着：收掉整行塌回标题自身高度，标题就和「配置」栏差 0.9px（踩过）。 */
+  check('收起按钮但留住占位盒，行高与「配置」栏一致',
+    imgCfgMode.actionsHeight === imgCfgMode.barHeight && imgCfgMode.barHeight > 39,
+    JSON.stringify({ acts: imgCfgMode.actionsHeight, bar: imgCfgMode.barHeight }));
 
   const imgCfgConsistent = await opt.evaluate(async () => {
     // 行是 .cfg-row（id 挂在它身上），可点的是里面的 .cfg-item

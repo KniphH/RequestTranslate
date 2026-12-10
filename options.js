@@ -157,6 +157,7 @@ const els = {
   btnOcrAddFallback: $('#btn-ocr-add-fallback'),
   oPreview: $('#o-preview'),
   oDisabled: $('#o-disabled'),
+  btnOcrRename: $('#btn-ocr-rename'),
   btnOcrNew: $('#btn-ocr-new'),
   btnOcrDuplicate: $('#btn-ocr-duplicate'),
   btnOcrDelete: $('#btn-ocr-delete'),
@@ -2437,8 +2438,8 @@ function renderImageConfigList() {
 
   // 一条都没有：把引导摊在列表里，别只留个空框
   if (!list.length) {
-    $('#ocr-image-title').textContent = T('opt_img_configs', '图片配置');
-    $('#ocr-image-title').title = '';
+    els.oName.value = T('opt_img_configs', '图片配置');
+    els.oName.title = '';
     const empty = document.createElement('p');
     empty.className = 'hint';
     empty.textContent = T('opt_image_list_empty', '在“配置”页给主请求或后备请求填写图片模板后，配置会显示在这里。');
@@ -2465,8 +2466,8 @@ function renderImageConfigList() {
   const source = item.main ? T('opt_main_req', '主请求')
     : T('opt_ui_fallback_index', '后备 $1$', [String(index + 1)]);
   $('#image-request-source').textContent = T('opt_source_image_template', '$1$ · 图片模板。', [source]);
-  $('#ocr-image-title').textContent = imageName;
-  $('#ocr-image-title').title = imageName;
+  els.oName.value = imageName;
+  els.oName.title = imageName;
   const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
   const imgCompareSet = new Set(compareEnabled ? imgSlotConfigIds() : []);
   for (let i = 0; i < list.length; i++) {
@@ -2543,8 +2544,10 @@ function renderOcrDisabled() {
   els.imgcfgList.hidden = !off;
   els.ocrListTitle.textContent = off ? T('opt_img_configs', '图片配置') : T('opt_ui_ocr_list', 'OCR 列表');
   $('#image-config-picker').hidden = !off;
-  els.oName.hidden = off;
-  $('#ocr-image-title').hidden = !off;
+  /* 标题只有一个宿主（#o-name）：直传模式里它是只读的图片配置名，
+     不能换成另一个元素 —— 换了字体度量（letter-spacing/基线/行盒）必然细差。 */
+  els.oName.readOnly = off;
+  els.btnOcrRename.hidden = off;
   $('#o-save-status').hidden = off;
   // 图片配置不能在 OCR 栏新建 —— 数据只有一份，维护入口也只留一个
   els.btnOcrNew.hidden = off;
@@ -2580,9 +2583,12 @@ function renderOcrEditor() {
     return;
   }
 
-  els.oName.value = p.name || '';
-  els.oName.title = els.oName.value;
-  els.oName.placeholder = T('opt_unnamed', '(未命名)');
+  /* 直传模式下这个框显示的是图片配置名（renderImageConfigList 已写好），别被供应商名覆盖 */
+  if (!els.oName.readOnly) {
+    els.oName.value = p.name || '';
+    els.oName.title = els.oName.value;
+    els.oName.placeholder = T('opt_unnamed', '(未命名)');
+  }
   // 只翻译内置说明，用户自己编辑或导入的备注原样显示。
   const builtin = OCR_PROVIDERS.find(item => item.id === p.id && item.note === p.note);
   const noteText = builtin?.noteKey ? T(builtin.noteKey, p.note) : (p.note || '');
@@ -2660,7 +2666,8 @@ function collectOcrEditor() {
   if (!readyTabs.has('ocr')) return null;
   const p = currentOcrProvider();
   if (!p) return null;
-  p.name = els.oName.value.trim() || T('opt_unnamed_provider', '未命名供应商');
+  /* 直传模式下名称框显示的是图片配置名（另一个数据源），回写会把供应商改名 */
+  if (!els.oName.readOnly) p.name = els.oName.value.trim() || T('opt_unnamed_provider', '未命名供应商');
 
   for (const node of els.ocrBlocks.querySelectorAll('.req-block')) {
     const isMain = node.dataset.id === p.id;
@@ -2702,6 +2709,7 @@ function bindOcr() {
   });
 
   els.oName.addEventListener('input', () => {
+    if (els.oName.readOnly) return;
     els.oName.title = els.oName.value || T('opt_unnamed', '(未命名)');
     const p = currentOcrProvider();
     if (!p) return;
