@@ -12,7 +12,7 @@
 
 **关于报错栈的行号**（第七版 §3 指出文档说法已过时）：
 剥注释那一步**保留换行/空行**，所以只剥注释时行号仍然守恒；
-但 esbuild 那一步会把整文件压成几行（包内 content 侧那几份各只剩几十行、background.js 1 行），
+但 esbuild 那一步会把整文件压成几行，随后模块入口分包、content 侧脚本合并，
 **压缩过的文件行号不再能对上源码** —— 排查线上问题时请按函数名/字符串定位，
 或直接对照仓库源码。`verify-pack` 的「行号守恒」只对被剥注释、未压缩的文件成立。
 
@@ -66,9 +66,9 @@ ROOT_FILES = [
 
 DIRS = ["lib", "_locales", "icons"]
 
-# 已废弃的空壳文件，不进包（它自己写着「保留是为了让老链接不 404」，
-# 但扩展里没有"链接"这回事）。源码留着，免得老记忆指过来时找不到。
-EXCLUDE = {"lib/panel-styles.js"}
+# 运行时不加载的文件不进包：panel-styles 是已退役空壳；m3-palettes.json 只是
+# 生成器的中间产物，页面实际读取的是同目录的 m3-palettes.js。
+EXCLUDE = {"lib/panel-styles.js", "lib/m3-palettes.json"}
 
 EDGE_CANDIDATES = [
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -138,9 +138,8 @@ def strip_sources(files):
         sys.exit("剥注释失败（或剥坏了语法），没有打包。")
     print(r.stderr.strip())  # 「剥注释：277,765 → 181,051 字节…」
 
-    # 第二步：用 esbuild 把 .js 再压一遍（变量名缩短 + 去死代码）。
-    # 只压 JS —— CSS/HTML 剥注释就够了，esbuild 对它们没有额外收益。
-    # lib/panel-core.js 在脚本里被排除（内嵌 CSS 太多，压了反而更大）。
+    # 第二步：用 esbuild 把 .js/.css 再压一遍（变量名缩短 + 去空白 + 去死代码）。
+    # HTML 仍只剥注释，避免改动内联元素之间可能有语义的空白。
     # 没装 esbuild 时脚本自己 exit 0 并输出 skipped，这里照常往下走。
     r2 = subprocess.run(
         ["node", str(ROOT / "tools" / "esbuild-minify.mjs"), str(tmp)],
@@ -181,13 +180,51 @@ def slim_messages(data):
     return slim
 
 
-def make_zip(files, out, stripped=None, target="chromium"):
+def packaged_files(files, bundle_info):
+    """用分包产物替换被 bundle 吸收的源码文件。"""
+    if not bundle_info or bundle_info.get("skipped"):
+        return files
+    removable = set(bundle_info.get("removable", []))
+    outputs = bundle_info.get("outputs", [])
+    return [f for f in files if f not in removable] + [f for f in outputs if f not in files]
+
+
+def transform_manifest(data, target, bundle_info=None):
+    """按目标浏览器与打包产物形态裁 manifest；zip/crx 共用。"""
+    m = data
+    if bundle_info and not bundle_info.get("skipped"):
+        parts = set(bundle_info.get("contentParts", []))
+        scripts = m.get("content_scripts") or []
+        if scripts and isinstance(scripts[0].get("js"), list):
+            scripts[0]["js"] = [x for x in scripts[0]["js"] if x not in parts or x == "content.js"]
+
+    bg = m.get("background") or {}
+    if target == "firefox" and bg.get("service_worker"):
+        bg.pop("service_worker", None)
+        bg["scripts"] = ["background.js"]
+        m["background"] = bg
+    if target == "firefox":
+        m.pop("minimum_chrome_version", None)
+        m.pop("declarative_net_request", None)
+        perms = m.get("permissions")
+        if isinstance(perms, list):
+            perms = [x for x in perms if x not in ("offscreen", "declarativeNetRequest")]
+            for extra in ("webRequest", "webRequestBlocking"):
+                if extra not in perms:
+                    perms.append(extra)
+            m["permissions"] = perms
+    else:
+        m.pop("browser_specific_settings", None)
+        if bg.get("scripts"):
+            bg.pop("scripts", None)
+            m["background"] = bg
+    return m
+
+
+def make_zip(files, out, stripped=None, target="chromium", bundle_info=None):
     """写 zip。`stripped` 非空时用剥过注释的版本（那个目录里没有的文件照旧读源码）。"""
 
-    # **火狐包要丢掉 Chromium 专有的配套文件**（第九版 §1 指出）：
-    #   offscreen.html / offscreen.js —— 火狐的后台是事件页，自己有 DOM，不用 offscreen
-    #   lib/ua-rules.json           —— 只服务于 declarativeNetRequest（火狐包里已经卸掉）
-    # 留着它们等于让火狐包带 3 个永远不被加载的死文件，包体积和审核都白担。
+    # 火狐包丢掉 Chromium 专有的配套文件。
     if target == "firefox":
         drop = {"offscreen.html", "offscreen.js", "lib/ua-rules.json"}
         files = [f for f in files if f not in drop]
@@ -202,59 +239,17 @@ def make_zip(files, out, stripped=None, target="chromium"):
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name in files:
             if name.startswith("_locales/") and name.endswith("/messages.json"):
-                # messages.json 里的 description 字段是**给人看的**（Chrome 不读它），
-                # 308 条合计 9.4 KB 源文件、deflate 后 1.4 KB（kniph 2026-11-12）。
-                # 打包时剥掉，源码里保留；规则见 slim_messages（验包也用它）。
                 loc = json.loads(source(name).read_text(encoding="utf-8"))
-                z.writestr(name, json.dumps(slim_messages(loc), ensure_ascii=False, indent=2) + "\n")
+                z.writestr(name, json.dumps(slim_messages(loc), ensure_ascii=False, separators=(",", ":")) + "\n")
                 continue
             if name != "manifest.json":
                 z.write(source(name), name)
                 continue
-            # manifest.json 单独处理：按目标浏览器裁 background 段。
-            #
-            # 仓库里那份**只写 Chromium 的合法形态**（service_worker + type），
-            # 因为它在 Chrome 里要被「加载解压文件夹」直接吃 —— 一旦多写一个 scripts，
-            # Chrome 立刻报「'background.scripts' requires manifest version of 2 or lower」
-            # （kniph 2026-11-12 在扩展管理页实测到这条警告）。
-            #
-            # 火狐不认 service_worker（BCD version_added: false），它要 scripts。
-            # 所以**只在打 firefox 包时注入** scripts、去掉 service_worker：
-            #   chromium -> 原样（service_worker + type）
-            #   firefox  -> scripts + type（type 必须留，background.js 是 ES module，
-            #               删了会按普通脚本解析、import 直接语法错误 → 白屏，2026-11-08 踩过）
             m = json.loads(source(name).read_text(encoding="utf-8"))
-            bg = m.get("background") or {}
-            if target == "firefox" and bg.get("service_worker"):
-                bg.pop("service_worker", None)
-                bg["scripts"] = ["background.js"]
-                m["background"] = bg
-            # 按目标浏览器裁掉对方不认的字段（第八版 §1 指出：双向都不干净）
-            #   firefox : minimum_chrome_version / declarative_net_request 字段、
-            #             permissions 里的 offscreen 和 declarativeNetRequest
-            #             —— 后两个剥了字段却留着权限，等于声明了一个不存在的能力
-            #   chromium: browser_specific_settings（gecko 专有键）
-            if target == "firefox":
-                m.pop("minimum_chrome_version", None)
-                m.pop("declarative_net_request", None)
-                perms = m.get("permissions")
-                if isinstance(perms, list):
-                    perms = [x for x in perms if x not in ("offscreen", "declarativeNetRequest")]
-                    # 火狐没有 DNR 改头这条路，改用 blocking webRequest
-                    # （2026-11-16：bilibili 通道在火狐上 412，就是因为头没改出去）
-                    for extra in ("webRequest", "webRequestBlocking"):
-                        if extra not in perms:
-                            perms.append(extra)
-                    m["permissions"] = perms
-            else:
-                m.pop("browser_specific_settings", None)
-                if bg.get("scripts"):
-                    # 兜底：万一仓库里又被人加回双字段，出 chromium 包时也裁掉
-                    bg.pop("scripts", None)
-                    m["background"] = bg
-            z.writestr(name, json.dumps(m, ensure_ascii=False, indent=2) + "\n")
+            z.writestr(name, json.dumps(transform_manifest(m, target, bundle_info), ensure_ascii=False, indent=2) + "\n")
     if out.read_bytes()[:2] != b"PK":
         sys.exit("写出来的不是 zip（魔数不对）！")
+    return len(files)
 
 
 # ------------------------------------------------------------------ crx
@@ -334,7 +329,7 @@ def crx_inner_zip(crx_path):
     return data[16 + pk + sig :]
 
 
-def make_crx(files, version, out_dir, stripped=None):
+def make_crx(files, version, out_dir, stripped=None, bundle_info=None):
     edge = next((p for p in EDGE_CANDIDATES if Path(p).is_file()), None)
     if not edge:
         sys.exit("没找到 Edge，没法打 crx（zip 已经出好了）")
@@ -350,6 +345,13 @@ def make_crx(files, version, out_dir, stripped=None):
         # 和 zip 用同一份内容（剥过注释的），否则 zip 和 crx 里是两个东西
         src = stripped / name if (stripped and (stripped / name).is_file()) else ROOT / name
         shutil.copy2(src, dst)
+
+    manifest_path = staging / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_path.write_text(
+        json.dumps(transform_manifest(manifest, "chromium", bundle_info), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
 
     cmd = [edge, f"--pack-extension={staging}", "--no-message-box", f"--user-data-dir={profile}"]
     if key.is_file():
@@ -448,12 +450,36 @@ def main():
     out = out.resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    files = collect()
-    stripped = None if args.no_strip else strip_sources(files)
-    make_zip(files, out, stripped, args.target)
+    source_files = collect()
+    stripped = None if args.no_strip else strip_sources(source_files)
+    bundle_info = None
+    if stripped:
+        r3 = subprocess.run(
+            ["node", str(ROOT / "tools" / "bundle-pack.mjs"), str(stripped)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        if r3.returncode != 0:
+            print(r3.stdout)
+            print(r3.stderr)
+            sys.exit("分包失败，没有打包。")
+        try:
+            bundle_info = json.loads(r3.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            sys.exit("分包结果解析不了，没有打包。")
+        if bundle_info.get("skipped"):
+            print("  bundle: 跳过 (%s)" % bundle_info.get("reason", ""))
+        else:
+            print("  bundle: %d → %d 个文件（移除 %d 个被吸收的源码文件）" % (
+                len(source_files), len(packaged_files(source_files, bundle_info)), len(bundle_info.get("removable", []))
+            ))
+    files = packaged_files(source_files, bundle_info)
+    zip_count = make_zip(files, out, stripped, args.target, bundle_info)
     size = out.stat().st_size
     print(f"版本 {version} → {out}")
-    print(f"zip：{len(files)} 个文件，{size:,} 字节（{size / 1024:.1f} KB），魔数 PK ✓")
+    print(f"zip：{zip_count} 个文件，{size:,} 字节（{size / 1024:.1f} KB），魔数 PK ✓")
 
     # 火狐包：**不能再直接拷 zip** —— 两者的 manifest 必须不同。
     #
@@ -462,14 +488,14 @@ def main():
     # 所以 zip 和 xpi 各自按自己的 target 出包，manifest 分别裁一次。
     if args.xpi:
         xpi = out.with_suffix(".xpi")
-        make_zip(files, xpi, stripped, "firefox")
+        xpi_count = make_zip(files, xpi, stripped, "firefox", bundle_info)
         xsize = xpi.stat().st_size
         if xpi.read_bytes()[:2] != b"PK":
             sys.exit("xpi 魔数不对！")
-        print(f"xpi：{xpi}，{len(files)} 个文件，{xsize:,} 字节（{xsize / 1024:.1f} KB），魔数 PK ✓")
+        print(f"xpi：{xpi}，{xpi_count} 个文件，{xsize:,} 字节（{xsize / 1024:.1f} KB），魔数 PK ✓")
 
     if args.crx:
-        crx = make_crx(files, version, out.parent, stripped)
+        crx = make_crx(files, version, out.parent, stripped, bundle_info)
         csize = crx.stat().st_size
         print(f"crx：{crx}，{csize:,} 字节（{csize / 1024:.1f} KB）")
 

@@ -1,0 +1,11 @@
+chore(build): 按需构建 MDUI + 模块分包 + CSS 压缩，包体 276KB → 228KB
+
+- tools/sync-mdui.mjs 按实际使用的 29 个组件 + snackbar 构建 mdui.global.js（362,818 → 250,089 B），
+  npm run check / npm test 接入 --check 防止产物与清单漂移
+- tools/bundle-pack.mjs：4 个 ESM 入口 tree-shaking + 共享 chunk，content 侧 7 份脚本合并为单文件；
+  仅作用于打包产物，仓库源码保持原样
+- tools/esbuild-minify.mjs 扩展为 JS/CSS，取消 panel-core.js 的跳过规则
+- lib/m3-palettes.json 是生成器中间产物，移出发布包；语言包消息紧凑序列化
+- i18n/en.json 补齐缺失键，_locales/zh_CN 去掉未使用消息
+
+zip 52 文件 / 276,302 B → 31 文件 / 227,991 B（-17.5%）

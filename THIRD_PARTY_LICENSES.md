@@ -7,6 +7,7 @@ The complete, unmodified license texts are included below.
 
 - Project: https://www.mdui.org
 - Bundled files: `lib/vendor/mdui.global.js`, `lib/vendor/mdui.css`
+- Build note: `mdui.global.js` is selectively bundled from the components used by RequestTranslate; `mdui.css` is unmodified.
 - License: MIT
 
 ```text

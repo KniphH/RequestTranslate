@@ -4,7 +4,7 @@
 
 For people changing this repo. **The README explains how to use it; this explains how it's built and how it's verified.**
 
-Offline runtime with local MDUI 2.1.5 + pre-built Iconify icons + 6 M3 palettes; MV3 loaded directly via "Load unpacked" (build/pack scripts use devDependencies including `esbuild`).
+Offline runtime with selectively bundled MDUI 2.1.5 + pre-built Iconify icons + 6 M3 palettes; MV3 loaded directly via "Load unpacked" (build/pack scripts use devDependencies including `esbuild`).
 
 ---
 
@@ -49,7 +49,7 @@ lib/
   store.js             Config storage, built-in samples, import/export, version migration
   mdui-helpers.js      MDUI 2 select/adaptive-menu/snackbar/collapse/tooltip helpers
   ui-icons.generated.js Build-time offline SVG registry for 39 semantic Iconify icons
-  vendor/              Bundled MDUI 2.1.5 assets (mdui.global.js / mdui.css)
+  vendor/              Selective MDUI 2.1.5 JS and full CSS (mdui.global.js / mdui.css)
   crypto.js            Passphrase encryption for exports (Web Crypto; key derived from the passphrase, never stored)
   ua-rules.json        Declarative User-Agent rewrite rules (declarativeNetRequest ruleset)
   content-state.js     Content side: module-level state, T() lookups, SVG guards and button presets
@@ -67,6 +67,7 @@ tools/
   pack-source.py       Build reviewable source archive including build scripts
   strip-comments.mjs   Comment stripper used when packing (lexical, see below) + test-strip.mjs for its self-test
   esbuild-minify.mjs   Esbuild minification helper for non-vendor extension assets
+  bundle-pack.mjs      Module splitting/tree-shaking + content-script merge (pack output only)
   verify-pack.py       Post-pack checks: syntax / line-number preservation / idempotent stripping / zero dev leftovers
   check-globals.mjs    Static check: calls to functions that were never defined
   check-dom.mjs        Static check: ids/classes referenced from JS actually exist
@@ -97,7 +98,7 @@ run it by hand when you need it:
   `::picker(select)` isn't supported, a fake 400 endpoint carrying a secret, …). Folding them into the default
   chain would count "skipped" as "passed" and blur the signal.
 - **One-off / experimental scripts** (`e2e-stage02*.mjs`, `e2e-approved-design.mjs`, `e2e-*-toolbar.mjs`,
-  `e2e-firefox.py`, `esbuild-minify.mjs`, `pack-source.py` and friends): they need `.design-flow` / an XPI / a
+  `e2e-firefox.py`, `pack-source.py` and friends): they need `.design-flow` / an XPI / a
   **headed** browser (`e2e-popup-toolbar.mjs` sets `headless: false`), or they're leftovers from comparing
   approaches.
 
@@ -469,7 +470,7 @@ npm run pack          # npm test → strip comments → build → verify (syntax
 
 ### UI Architecture & Runtime Boundaries
 
-- **MDUI 2 & Build-time Iconify**: Options and Popup use the locally bundled `MDUI 2.1.5` (`lib/vendor/`). After any MDUI version update, run `npm run mdui` and verify with `npm run mdui:check`. Third-party open-source attributions live in `THIRD_PARTY_LICENSES.md`.
+- **MDUI 2 & Build-time Iconify**: Options and Popup use a selectively bundled `MDUI 2.1.5` (`lib/vendor/`, 29 components + snackbar). When adding a component, update the list in `tools/sync-mdui.mjs` and run `npm run mdui`; `npm run mdui:check` verifies reproducibility. Third-party open-source attributions live in `THIRD_PARTY_LICENSES.md`.
 - **Six M3 Color Palettes**: Pre-generated via `@material/material-color-utilities` (`npm run colors`) and shared across Options, Popup, and the webpage panel (`purple`, `blue`, `green`, `warm`, `rose`, `gray`).
 - **Content Script Isolation Boundary**: The webpage floating panel renders in Shadow DOM (`#request-translate-host`) with native HTML/CSS/JS — intentionally without loading MDUI, Custom Elements polyfills, or MAIN world scripts. It consumes shared M3 tokens and static Iconify SVGs via `lib/panel-core.js`, preserving zero idle overhead and full isolation from host page styles.
 - **Unpacked Loading & Compatibility**: The repository root works directly via "Load unpacked" in Chrome/Edge with zero runtime network dependencies. Firefox MV3 uses `webRequest` blocking fallback for bilibili headers whereas Chromium uses static DNR (`lib/ua-rules.json`); restricted browser internal pages / Web Store origins disallow content-script injection and surface friendly guidance in Popup shortcuts.
@@ -540,7 +541,7 @@ Reloading the extension alone isn't enough: an already-open page keeps running *
 
 - **Stripping must be lexical, not regex**: `//` inside `"https://a.com"`, regex literals `/a\/b/`, and template strings with `${x} // text` all get mangled by regex. `tools/strip-comments.mjs` is a character-by-character lexer (distinguishing code / line comment / block comment / string / regex / template), and `tools/test-strip.mjs` is its self-test (19 cases, focused on "everything that should stay, stayed").
   `check-globals.mjs` has a lexer too, but it **also erases string contents** (it only cares about structure), so it can't be used for packing.
-- After esbuild minification **line numbers are no longer preserved** (each packaged content-side file shrinks to a few dozen lines, `background.js` to 1 line) — debug in production by function name / string, or cross-reference the repo source. The comment-stripping pass alone keeps newlines, so line numbers survive it.
+- After esbuild minification **line numbers are no longer preserved**; release packs also split module entries and merge the 7 content-side scripts into `content.js` — debug in production by function name / string, or cross-reference the repo source. The comment-stripping pass alone keeps newlines, so line numbers survive it.
 - **Syntax is verified on the spot**: every `.js` goes through `node --check`, and breaking one exits non-zero immediately — finding out the panel won't open after installing is too late.
 - **`tools/verify-pack.py` checks three things**: ① all `.js` files inside the package (including `lib/vendor`) pass `node --check`; ② unminified file line counts match the repo; ③ **idempotence** with zero `node_modules` / `@iconify` / `.map` / `.d.ts` or remote font/icon URLs.
   The third is the only defensible criterion for "stripped cleanly". **Don't use "anything in the repo must appear in the package"**: examples in comments (`{{var}}`, `https://x`) are supposed to disappear, and that check produces a pile of false positives (tried it).

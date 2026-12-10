@@ -4,7 +4,7 @@
 
 面向改这个仓库的人。**README 只讲怎么用，这里讲怎么实现的、怎么验证的。**
 
-扩展运行期完全离线（本地完整引入 MDUI 2.1.5 + 构建期静态 Iconify 图标 + 6 套 M3 色板）；可直接「加载解压缩的扩展」，构建与打包脚本通过 devDependencies（esbuild 等）生成静态产物并压缩发布包。
+扩展运行期完全离线（本地按需构建 MDUI 2.1.5 + 构建期静态 Iconify 图标 + 6 套 M3 色板）；可直接「加载解压缩的扩展」，构建与打包脚本通过 devDependencies（esbuild 等）生成静态产物并压缩发布包。
 
 ---
 
@@ -49,7 +49,7 @@ lib/
   store.js             配置存储、内置示例、导入导出、版本迁移
   mdui-helpers.js      MDUI 2 选择器/菜单自适应/提示框/折叠组件辅助封装
   ui-icons.generated.js 由 @iconify-json/* 构建期生成的 39 个离线 SVG 图标清单
-  vendor/              MDUI 2.1.5 本地 JS/CSS（mdui.global.js / mdui.css）
+  vendor/              MDUI 2.1.5 按需 JS 与完整 CSS（mdui.global.js / mdui.css）
   crypto.js            导出文件的口令加密（Web Crypto，口令派生密钥、不落盘）
   ua-rules.json        声明式 User-Agent 改写规则（declarativeNetRequest 的 ruleset）
   content-state.js     content 侧：模块级状态、T() 查表、SVG 守卫与按钮预设
@@ -67,6 +67,7 @@ tools/
   pack-source.py       生成 AMO/审核用源码压缩包（含构建工具与源码清单）
   strip-comments.mjs   打包时用的注释剥离器（词法级，见下）+ test-strip.mjs 它的自测
   esbuild-minify.mjs   发布包非 vendor 脚本与样式压缩脚本
+  bundle-pack.mjs      模块入口分包/tree-shaking + content script 合并（仅打包产物）
   verify-pack.py       打包后验包：语法 / 行号守恒 / 剥得干净（幂等） / 无开发期残留
   check-globals.mjs    静态检查：找出「调用了但没定义」的函数
   check-dom.mjs        静态检查：JS 里引用的 id / class 是否真实存在
@@ -95,7 +96,7 @@ tools/
   本目录，但各自要专属夹具（命中不了定制 `::picker(select)` 就 SKIP、要造 400 带密钥的假接口…），
   混进默认链路只会把「跳过」算成「通过」，反而模糊了信号。
 - **一次性 / 实验脚本**（`e2e-stage02*.mjs`、`e2e-approved-design.mjs`、`e2e-*-toolbar.mjs`、
-  `e2e-firefox.py`、`esbuild-minify.mjs`、`pack-source.py` 等）：依赖 `.design-flow` / XPI / **有头**浏览器
+  `e2e-firefox.py`、`pack-source.py` 等）：依赖 `.design-flow` / XPI / **有头**浏览器
   （`e2e-popup-toolbar.mjs` 是 `headless: false`），或是当时对比方案留下的。
 
 跑之前先看文件头。**默认链路不碰它们。**
@@ -500,7 +501,7 @@ npm run pack          # 跑 npm test → 剥注释出包 → 验包（语法 / �
 
 ### UI 设计体系与运行时边界
 
-- **MDUI 2 与静态 Iconify**：Options 与 Popup 使用本地完整引入的 `MDUI 2.1.5`（`lib/vendor/`），依赖变动后需运行 `npm run mdui` 并用 `npm run mdui:check` 校验。第三方开源许可声明见根目录 `THIRD_PARTY_LICENSES.md`。
+- **MDUI 2 与静态 Iconify**：Options 与 Popup 使用本地按需构建的 `MDUI 2.1.5`（`lib/vendor/`，29 个组件 + snackbar），新增组件时需更新 `tools/sync-mdui.mjs` 的清单并运行 `npm run mdui`；`npm run mdui:check` 会校验产物可复现。第三方开源许可声明见根目录 `THIRD_PARTY_LICENSES.md`。
 - **6 套 M3 主题色板**：通过 `@material/material-color-utilities` 构建时生成（`npm run colors`），Options、Popup 与网页悬浮窗共用同一套 M3 Token（`purple` / `blue` / `green` / `warm` / `rose` / `gray`）。
 - **Content Script 原生隔离边界**：网页翻译悬浮窗运行在 Shadow DOM（`#request-translate-host`）内，刻意不注入 MDUI 运行时、Custom Elements Polyfill 或 MAIN world 脚本，通过 `lib/panel-core.js` 复用 M3 色板与静态 Iconify SVG，保持零空闲开销与对页面样式的完全隔离。
 - **未打包调试与兼容性边界**：直接用 Chrome / Edge「加载解压缩的扩展」指向仓库根目录即可离线运行（无需打包步骤）；Firefox MV3 使用 `webRequest` blocking 改写 B 站接口请求头（Chromium 端使用静态 DNR 规则 `lib/ua-rules.json`）；浏览器内置页与扩展商店页等受限页面无法挂载内容脚本，工具栏快捷操作会返回明确的错误提示。
@@ -583,7 +584,7 @@ export PYTHONIOENCODING=utf-8
 
 - **必须词法地剥，不能用正则**：`"https://a.com"` 里的 `//`、正则字面量 `/a\/b/`、模板串 `${x} // 文本` 都会被正则误伤。`tools/strip-comments.mjs` 是一个逐字符的词法器（区分代码/行注释/块注释/字符串/正则/模板串），`tools/test-strip.mjs` 是它的自测（19 项，重点全在「该留的留住了」）。
   `check-globals.mjs` 里也有一个词法器，但那个把**字符串内容也抹了**（它只想看代码结构），打包不能用。
-- esbuild 压缩后**行号不再守恒**（包内 content 侧那几份各只剩几十行、background.js 1 行）——线上排查请按函数名/字符串定位，或对照仓库源码。只剥注释那一步仍保留换行，行号守恒。
+- esbuild 压缩后**行号不再守恒**；发布包还会把模块入口分包、将 content 侧 7 份脚本合并为 `content.js`——线上排查请按函数名/字符串定位，或对照仓库源码。只剥注释那一步仍保留换行，行号守恒。
 - **剥完当场验语法**：每个 `.js` 都过一遍 `node --check`，剥坏了直接退出非零 —— 装上才发现面板打不开就晚了。
 - **`tools/verify-pack.py` 验三件事**：① 包内所有 `.js`（含 `lib/vendor`）全过 `node --check`；② 未压缩文件行数与仓库一致；③ **幂等** 且不含 `node_modules` / `@iconify` / `.map` / `.d.ts` / 在线字体与图标外链。
   第三条是唯一站得住的「剥干净了」判据。**别用「仓库里有的字样包里也得有」**：注释里举的例子（`{{变量}}`、`https://x`）本来就该消失，这么判会误报一串（真踩过）。

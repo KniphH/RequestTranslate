@@ -118,10 +118,14 @@ def main():
 #      · 留了不该留的（有漏剥的注释）→ 再剥还有变化
 #    判据不能是「仓库里有的字样包里也得有」—— 注释里举的例子（{{变量}}、https://x）
 #    本来就该消失，这么判会误报一串（真踩过）。
+        # 分包后的产物不能再当源码剥：esbuild 会把模板字符串改写成普通字符串，
+        # 其中的 URL（https://...）会被误认成注释。幂等只对剥注释后、未分包的源码成立。
+        bundled = {"background.js", "options.js", "popup.js", "offscreen.js", "content.js"}
         texts = {
             n: z.read(n).decode("utf-8")
             for n in names
             if n.endswith((".js", ".css", ".html")) and not n.startswith("lib/vendor/")
+            and n not in bundled and not n.startswith("chunk-")
         }
         again = subprocess.run(
             ["node", str(ROOT / "tools" / "strip-comments.mjs"), "--json"],
@@ -240,10 +244,18 @@ def main():
         pass
     tmp.mkdir(parents=True, exist_ok=True)
     try:
-        # a) 从 git HEAD 取每个 .js（不是工作区 —— 未提交改动不该让检查变绿）
-        src_names_js = [n for n in names if n.endswith((".js", ".css", ".html")) and not n.startswith("lib/vendor/")]
-        # .json/.md 及预构建第三方静态资源（lib/vendor/）不走剥注释/esbuild，但同样必须与 git HEAD 同源
-        # （manifest.json 按 target 裁过，单独验形态，不在这里比）。
+        # a) 从 git HEAD 取全部运行时源码。分包后包内不再包含被吸收的 lib/*.js，
+        # 因此不能只按「包内文件列表」取源码，否则重建不出入口与共享 chunk。
+        tree = subprocess.run(
+            ["git", "ls-tree", "-r", "--name-only", "HEAD"],
+            cwd=str(repo_root), capture_output=True, text=True, encoding="utf-8", check=True
+        ).stdout.splitlines()
+        src_names_js = [
+            n for n in tree
+            if n.endswith((".js", ".css", ".html"))
+            and not n.startswith("lib/vendor/")
+            and (n.startswith("lib/") or "/" not in n)
+        ]
         raw_names = [
             n for n in names
             if (n.endswith((".json", ".md")) and n != "manifest.json") or n.startswith("lib/vendor/")
@@ -256,19 +268,13 @@ def main():
                     cwd=str(repo_root), capture_output=True, check=True
                 ).stdout
             except subprocess.CalledProcessError:
-                stale.append(f"{n} 在包里但 git HEAD 里没有")
+                stale.append(f"{n} 在 git HEAD 里没有")
                 continue
-            # **行尾要统一成工作区的形状**：`git show` 给的是仓库里的 LF，
-            # 而打包读的是工作区（Windows 上 core.autocrlf 让它是 CRLF）。
-            # 不统一的话，剥注释后的字节数必然不同 → 天天报假红。
-            # 判据是「仓库源码经同一套变换后是否等于包内字节」，
-            # 行尾属于检出细节，不该参与这个比较。
-            # 做法：按 \n 切成行、去掉尾部 \r、再按工作区的形状重新拼。
             dst = tmp / n
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(data)
             got.append(n)
-        # b) 重跑同一套变换（minify-sources 剥注释 → esbuild 压缩）
+        # b) 重跑同一套变换（剥注释 → esbuild → 模块分包/content 合并）
         if got:
             args = ["node", str(repo_root / "tools" / "minify-sources.mjs"), str(tmp), *got]
             r1 = subprocess.run(args, cwd=str(repo_root), capture_output=True, text=True, encoding="utf-8")
@@ -281,14 +287,23 @@ def main():
                 )
                 if r2.returncode != 0:
                     problems.append("同源检查：重跑 esbuild 失败\n" + (r2.stderr or "")[:400])
-        # c) 比 md5
-        for n in got:
+                else:
+                    r3 = subprocess.run(
+                        ["node", str(repo_root / "tools" / "bundle-pack.mjs"), str(tmp)],
+                        cwd=str(repo_root), capture_output=True, text=True, encoding="utf-8"
+                    )
+                    if r3.returncode != 0:
+                        problems.append("同源检查：重跑分包失败\n" + (r3.stderr or "")[:400])
+        # c) 包内每个文本产物都与「HEAD 源码重跑同一套变换」的结果比 md5
+        for n in names:
+            if not n.endswith((".js", ".css", ".html")) or n.startswith("lib/vendor/"):
+                continue
             rebuilt = tmp / n
             if not rebuilt.is_file():
                 stale.append(f"{n} 重跑变换后没有产物")
                 continue
             compared += 1
-            norm = lambda b: b.replace(b"\r\n", b"\n")   # 行尾是检出细节，不参与比较
+            norm = lambda b: b.replace(b"\r\n", b"\n")
             if hashlib.md5(norm(z.read(n))).hexdigest() != hashlib.md5(norm(rebuilt.read_bytes())).hexdigest():
                 stale.append(
                     f"{n} 与「git HEAD 源码重跑变换」的结果不同"

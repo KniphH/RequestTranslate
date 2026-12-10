@@ -255,22 +255,6 @@
     "message": "在“变量”页填写 apiKey。OCR 与翻译配置共用这个变量。",
     "description": "OCR 内置供应商的备注"
   },
-  "ocr_preview_summary_img": {
-    "message": "这次会发出去的请求（示例图 · Key 已打码）",
-    "description": "OCR 栏：图片直传模式下的测试"
-  },
-  "ocr_test_label_img": {
-    "message": "测试图片配置",
-    "description": "OCR 栏：图片直传模式下的测试"
-  },
-  "ocr_test_title_img": {
-    "message": "用的是左边选中那条「图片配置」的图片请求模板",
-    "description": "OCR 栏：图片直传模式下的测试"
-  },
-  "ocr_test_title_none": {
-    "message": "还没有配置填过「图片请求模板」，去「配置」栏给能看图的那条填上",
-    "description": "OCR 栏：图片直传模式下的测试"
-  },
   "opt_adapter_prefix": {
     "message": "内置适配器：",
     "description": "内置适配器条目的前缀"
@@ -429,10 +413,6 @@
     "message": "复制这条译文",
     "description": "设置页"
   },
-  "opt_copy_translation": {
-    "message": "复制译文",
-    "description": "设置页"
-  },
   "opt_custom_icon_empty": {
     "message": "填写 SVG 前，网页上的翻译按钮使用示例图标。",
     "description": "设置页"
@@ -475,10 +455,6 @@
   },
   "opt_export_password_note": {
     "message": "请保管口令。恢复这份备份时需要它。",
-    "description": "设置页"
-  },
-  "opt_export_password_title": {
-    "message": "设置导出口令",
     "description": "设置页"
   },
   "opt_exported_at": {
@@ -541,10 +517,6 @@
     "message": "折叠 / 展开（点这一行也行）",
     "description": "设置页 JS 动态文案"
   },
-  "opt_grp_lang": {
-    "message": "语言",
-    "description": "界面语言切换"
-  },
   "opt_hide": {
     "message": "隐藏",
     "description": "设置页"
@@ -552,15 +524,6 @@
   "opt_hide_panel": {
     "message": "收起面板",
     "description": "设置页"
-  },
-  "opt_hint_dismiss": {
-    "message": "不再显示",
-    "description": "设置页 JS 动态文案"
-  },
-  "opt_hint_imgcfg_foot": {
-    "message": "在“配置”页编辑图片请求模板。",
-    "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
-    "html": true
   },
   "opt_hint_maxh": {
     "message": "面板高度设为 0 时生效。1 vh 等于视口高度的 1%。超出上限的结果可滚动查看，设为 0 则不限高。",
@@ -594,11 +557,6 @@
   },
   "opt_hint_trigsvg": {
     "message": "粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。<code>currentColor</code> 跟随主题。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。",
-    "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
-    "html": true
-  },
-  "opt_hint_vars": {
-    "message": "这里定义的值可在模板里用 <code>{{名字}}</code> 引用；同名时以下面的为准。",
     "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
     "html": true
   },
@@ -646,10 +604,6 @@
     "message": "左边还没有能翻图的配置。去「配置」栏给能看图的那条填上「图片请求模板」，这里就会摊出来。",
     "description": "设置页"
   },
-  "opt_imgtpl_hint": {
-    "message": "<b>填了这段（主请求或哪条后备都行），这条配置才会出现在 OCR 栏的「图片配置」列表里。</b>它管翻图，上面那段继续管划词翻译；留空就回退到上面那段。<br>写成多模态的样子，比如：<code>{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"{{image}}\"}},{\"type\":\"text\",\"text\":\"把图里的文字翻成{{target}}，只输出译文\"}]}</code><br>这段里 <code>{{text}}</code> 是空串 —— 直传时图片本身就是原文。",
-    "description": "图片请求模板下方的说明"
-  },
   "opt_imgtpl_ph": {
     "message": "留空 = 图片那次也用上面那段模板",
     "description": "图片请求模板输入框占位"
@@ -657,10 +611,6 @@
   "opt_imgtpl_sep": {
     "message": "══════ 图片请求模板（截图直传那一次用它）══════",
     "description": "设置页：测试/轮换/配置操作"
-  },
-  "opt_imgtpl_title": {
-    "message": "图片请求模板（可选 · 点开填）",
-    "description": "配置编辑器：图片请求模板折叠块的标题"
   },
   "opt_import_done_n": {
     "message": "导入完成（$1$ 条配置）",
@@ -724,10 +674,6 @@
     "message": "响应格式",
     "description": "设置页 JS 动态文案"
   },
-  "opt_label_name": {
-    "message": "名称",
-    "description": "设置页 JS 动态文案"
-  },
   "opt_lang_map_add": {
     "message": "加一行",
     "description": "语言代码表"
@@ -763,18 +709,6 @@
     "message": "恢复内置对照",
     "description": "语言代码表"
   },
-  "opt_lang_name_label": {
-    "message": "它的名字",
-    "description": "目标语言：显示名编辑"
-  },
-  "opt_lang_name_ph": {
-    "message": "Simplified Chinese",
-    "description": "目标语言：显示名编辑"
-  },
-  "opt_lang_samehint": {
-    "message": "划词面板顶栏也有一个，两边是同一个值，想临时换一门语言不用特意回这儿。",
-    "description": "设置页：目标语言下方的说明"
-  },
   "opt_lang_title_prefixed": {
     "message": "目标语言：$1$",
     "description": "设置页",
@@ -805,10 +739,6 @@
   "opt_main_req": {
     "message": "主请求",
     "description": "设置页：测试/轮换/配置操作"
-  },
-  "opt_main_request": {
-    "message": "主请求",
-    "description": "设置页"
   },
   "opt_missing_vars": {
     "message": "未填变量 $1$",
@@ -879,10 +809,6 @@
     "message": "（没有配置）",
     "description": "设置页"
   },
-  "opt_no_file": {
-    "message": "未选择文件",
-    "description": "OCR 测试：选图按钮与文件名"
-  },
   "opt_no_image": {
     "message": "没拿到图片",
     "description": "设置页"
@@ -911,10 +837,6 @@
     "message": "OCR 配置",
     "description": "设置页"
   },
-  "opt_ocr_intro": {
-    "message": "<b>「翻译剪切板中的截图」</b>和<b>「框选截图翻译」</b>都先用这里<b>选中</b>的配置把图转成文字，再交给「配置」翻译。",
-    "description": "设置页：OCR 栏头部说明（含内联标签）"
-  },
   "opt_password_empty": {
     "message": "口令不能是空的",
     "description": "设置页"
@@ -922,14 +844,6 @@
   "opt_password_mismatch": {
     "message": "两次输入的不一致，再试一次",
     "description": "设置页"
-  },
-  "opt_path_hint_ocr": {
-    "message": "点号 + 下标，例如百度的 <code>words_result</code>（一行一个对象，会按行拼成一段）。留空时依次尝试各家常见的返回结构。",
-    "description": "响应提取路径下方说明（OCR）"
-  },
-  "opt_path_hint_text": {
-    "message": "点号 + 下标，例如 <code>data.translations[0].translatedText</code>。留空时会依次尝试各家常见的返回结构。",
-    "description": "响应提取路径下方说明（文本）"
   },
   "opt_ph_211": {
     "message": "/* 例： #rt-panel { border-radius: 8px } */",
@@ -950,10 +864,6 @@
   "opt_pick_at_least_one": {
     "message": "至少勾一条",
     "description": "设置页"
-  },
-  "opt_pick_file": {
-    "message": "选择文件",
-    "description": "OCR 测试：选图按钮与文件名"
   },
   "opt_reason": {
     "message": "原因",
@@ -1472,14 +1382,6 @@
     "message": "测试中…",
     "description": "设置页"
   },
-  "opt_tpl_hint_ocr": {
-    "message": "除占位符外原样发出；提示词直接写在文本里，不是占位符。",
-    "description": "请求模板下方的说明（OCR）"
-  },
-  "opt_tpl_hint_text": {
-    "message": "curl 或原始报文都行，除占位符外原样发出；JSON 里换行写 <code>\\n</code>。",
-    "description": "请求模板下方的说明（文本翻译）"
-  },
   "opt_tpl_not_filled": {
     "message": "(还没填请求模板)",
     "description": "设置页"
@@ -1785,15 +1687,6 @@
     "message": "请求中…",
     "description": "面板状态行"
   },
-  "panel_requesting_with": {
-    "message": "请求中…$1$",
-    "description": "面板状态行",
-    "placeholders": {
-      "1": {
-        "content": "$1"
-      }
-    }
-  },
   "panel_retry": {
     "message": "重新翻译",
     "description": "面板状态行"
@@ -1808,14 +1701,6 @@
   },
   "panel_shot_alt": {
     "message": "截取的图",
-    "description": "面板"
-  },
-  "panel_shot_direct": {
-    "message": "截图直传",
-    "description": "面板"
-  },
-  "panel_shot_direct_desc": {
-    "message": "没有走 OCR，图片直接进了请求",
     "description": "面板"
   },
   "panel_shot_failed": {
@@ -1847,15 +1732,6 @@
       }
     }
   },
-  "panel_slot_collapsed": {
-    "message": "已收起「$1$」（本次显示，不改设置里的默认组合）",
-    "description": "面板状态行",
-    "placeholders": {
-      "1": {
-        "content": "$1"
-      }
-    }
-  },
   "panel_slot_remove": {
     "message": "不再显示这一条（只影响这次，不改设置里的默认组合）",
     "description": "对比槽位上的 × 的 title"
@@ -1879,10 +1755,6 @@
   "panel_src_toggle": {
     "message": "显示 / 隐藏原文",
     "description": "顶栏眼睛按钮的 title"
-  },
-  "panel_status_done": {
-    "message": "完成",
-    "description": "状态行：完成"
   },
   "panel_status_failed": {
     "message": "失败",
@@ -1915,19 +1787,6 @@
   },
   "panel_target_lang": {
     "message": "目标语言：$1$",
-    "description": "面板状态行",
-    "placeholders": {
-      "1": {
-        "content": "$1"
-      }
-    }
-  },
-  "panel_this_config": {
-    "message": "这条配置",
-    "description": "面板"
-  },
-  "panel_translating_n": {
-    "message": "翻译中…（$1$ 条）",
     "description": "面板状态行",
     "placeholders": {
       "1": {
@@ -1996,20 +1855,8 @@
     "message": "没有可用配置",
     "description": "popup"
   },
-  "popup_no_result": {
-    "message": "没有拿到结果",
-    "description": "popup"
-  },
   "popup_open_full_settings": {
     "message": "打开完整设置",
-    "description": "popup"
-  },
-  "popup_open_settings": {
-    "message": "打开设置",
-    "description": "popup"
-  },
-  "popup_reasoning": {
-    "message": "思考",
     "description": "popup"
   },
   "popup_translate": {
@@ -2019,30 +1866,6 @@
   "popup_translating": {
     "message": "翻译中…",
     "description": "popup"
-  },
-  "popup_waiting_input": {
-    "message": "等待输入…",
-    "description": "popup"
-  },
-  "svg_reason_end": {
-    "message": "要以 ␣/svg␣ 结尾",
-    "description": "面板"
-  },
-  "svg_reason_event": {
-    "message": "不能带 onload / onclick 这类事件属性",
-    "description": "面板"
-  },
-  "svg_reason_forbidden_tag": {
-    "message": "不能有 script / foreignObject / use / image / a / style 这类标签",
-    "description": "面板"
-  },
-  "svg_reason_href": {
-    "message": "不能带 href 外链",
-    "description": "面板"
-  },
-  "svg_reason_start": {
-    "message": "要以 ␣svg 开头（尖括号会被转义）",
-    "description": "面板"
   },
   "trigger_dot_err": {
     "message": "翻译失败",
@@ -2056,10 +1879,6 @@
     "message": "正在翻译…",
     "description": "小圆点提示：翻译中"
   },
-  "trigger_hint_badge": {
-    "message": "紫色渐变圆角方块，中间一个「译」字。默认样式",
-    "description": "触发按钮预设的说明"
-  },
   "trigger_hint_custom": {
     "message": "没有底座，粘进来的 SVG 就是按钮本身",
     "description": "触发按钮预设的说明"
@@ -2067,10 +1886,6 @@
   "trigger_hint_globe": {
     "message": "正圆底 + 线描地球（带经纬线）",
     "description": "触发按钮预设的说明"
-  },
-  "trigger_style_badge": {
-    "message": "译字方块",
-    "description": "触发按钮的三个预设名"
   },
   "trigger_style_custom": {
     "message": "自定义",
@@ -2134,9 +1949,6 @@
   },
   "panel_retry_one": {
     "message": "重试"
-  },
-  "panel_no_text_hint": {
-    "message": "先划选文字，或用截图翻译"
   },
   "opt_test_fail_n": {
     "message": "$1$ 次都没拿到译文",
@@ -2286,9 +2098,6 @@
   },
   "popup_retry": {
     "message": "重试"
-  },
-  "popup_diagnostic": {
-    "message": "查看诊断"
   },
   "popup_loading_status": {
     "message": "正在翻译…"
@@ -2549,9 +2358,6 @@
   "opt_ocr_disable_short": {
     "message": "禁用外置 OCR"
   },
-  "opt_restore_hint_action": {
-    "message": "恢复提示"
-  },
   "opt_reset_action": {
     "message": "恢复默认"
   },
@@ -2578,18 +2384,6 @@
   },
   "popup_request_details": {
     "message": "请求详情"
-  },
-  "popup_http_status": {
-    "message": "HTTP 状态"
-  },
-  "popup_request_time": {
-    "message": "耗时"
-  },
-  "popup_response_path": {
-    "message": "提取路径"
-  },
-  "popup_request_warning": {
-    "message": "警告"
   },
   "popup_auth_failed": {
     "message": "鉴权失败，请检查 API Key。"

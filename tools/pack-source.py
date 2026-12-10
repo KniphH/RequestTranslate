@@ -24,12 +24,12 @@ RUNTIME = [
 ]
 DIRS = ["lib", "_locales", "icons"]
 # AMO 要求提供「能执行所有必要技术步骤的构建脚本」
-TOOLS = ["pack.py", "pack-source.py", "minify-sources.mjs", "esbuild-minify.mjs", "strip-comments.mjs", "verify-pack.py", "generate-m3-palettes.mjs", "generate-icons.mjs", "sync-mdui.mjs"]
+TOOLS = ["pack.py", "pack-source.py", "minify-sources.mjs", "esbuild-minify.mjs", "bundle-pack.mjs", "strip-comments.mjs", "verify-pack.py", "generate-m3-palettes.mjs", "generate-icons.mjs", "sync-mdui.mjs"]
 
 BUILD_MD = "\n".join([
     "# 如何重建本扩展的 .xpi",
     "",
-    "本扩展**运行时零依赖**。打包会剥注释，装了 esbuild 时再压缩 JS；两种处理都不改运行逻辑。",
+    "本扩展**运行时零依赖**。打包会剥注释，装了 esbuild 时再压缩 JS/CSS、对模块入口分包并合并 content script；这些处理都不改运行逻辑。",
     "",
     "## 环境",
     "",
@@ -54,8 +54,8 @@ BUILD_MD = "\n".join([
     "- 把注释**内容清空**，但**不删行** —— 所以行号守恒",
     "- 对每个 .js 跑一次 `node --check`，剥坏了当场非零退出",
     "",
-    "只剥注释、未启用 esbuild 时，包内每个 .js 与仓库里的**行数完全一致**",
-    "（content 侧是 7 份：lib/content-*.js 6 份 + content.js）。启用 esbuild 后行号会压缩，",
+    "只剥注释、未启用 esbuild 时，包内每个 .js 与仓库里的**行数完全一致**。",
+    "启用 esbuild 后行号会压缩；模块入口会分包/tree-shake，content 侧 7 份脚本会合并为 content.js。",
     "请以 SOURCE 包与函数名对照。",
     "",
     "",
