@@ -23,17 +23,17 @@
 
 ## 它是什么
 
-<img src="docs/shots/00-overview.png" width="100%" alt="选词 → 小圆点 → 面板；配置就是一段请求文本">
+<img src="docs/shots/00-overview.png" width="100%" alt="选词 → 小按钮 → 面板；配置就是一段请求文本">
 
 ## 演示
 
 面板流式显示译文，每条结果的「查看详细信息」可查看首字时间、耗时、分片和响应路径。
 
-<img src="docs/demo.gif" width="100%" alt="划词翻译 + 图片直传演示">
+<img src="docs/demo.gif" width="100%" alt="划词 → 小按钮 → 流式译文，展开可看首字与耗时">
 
-选中文字，小圆点贴手边；点开就是结果：
+选中文字，小按钮贴手边；点开就是结果：
 
-<img src="docs/shots/02-panel.png" width="100%" alt="选词后出现小圆点，点开面板出译文">
+<img src="docs/shots/02-panel.png" width="100%" alt="选词后出现小按钮，点开面板出译文">
 
 MDUI 配置页的左侧列表可拖动排序。右侧可编辑基础字段或切换到高级配置查看请求模板。展开「查看请求预览」可查看请求方法、地址、脱敏后的请求头和替换占位符后的请求体。
 
@@ -69,6 +69,7 @@ curl https://api.ant-ling.com/v1/chat/completions \
 | Firefox | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/requesttranslate/) |
 
 两边的功能一样。权限也是一套：读取剪贴板、在所有页面上划词、访问你要翻译的接口。
+压缩包不到 230 KB，运行时没有任何第三方依赖。
 
 不装商店版也可以：下载 release 里的包解压，Edge / Chrome 走「加载解压缩的扩展」，
 Firefox 装正式版去 [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/requesttranslate/)；

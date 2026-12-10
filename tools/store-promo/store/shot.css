@@ -1,0 +1,119 @@
+/* RequestTranslate 商店详情页截图（1280×800）共用样式。
+   沿用 tools/store-promo/promo.css 的视觉语言：浅薰衣草底 + 紫色品牌 + 深色请求卡片，
+   只是这里的主角换成真实界面截图。四张共用同一套版式常量，改这里就四张一起变。 */
+
+:root {
+  --bg: #f3f1f8;
+  --ink: #1b1826;
+  --ink-2: #4f4a60;
+  --ink-3: #7a7490;
+  --brand: #65558f;
+  --brand-line: #cfc6e8;
+  --sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { background: var(--bg); }
+
+body {
+  font-family: var(--sans);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  overflow: hidden;
+}
+
+/* 画布 = 导出尺寸 */
+.canvas {
+  position: relative;
+  width: 1280px;
+  height: 800px;
+  overflow: hidden;
+  background:
+    radial-gradient(880px 520px at 86% 112%, rgba(101, 85, 143, .14), transparent 62%),
+    radial-gradient(620px 420px at 2% -10%, rgba(101, 85, 143, .10), transparent 60%),
+    var(--bg);
+}
+
+/* 极淡点阵，只在右上角 */
+.canvas::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(101, 85, 143, .16) 1.1px, transparent 1.2px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(115deg, rgba(0,0,0,0) 48%, rgba(0,0,0,.8) 100%);
+          mask-image: linear-gradient(115deg, rgba(0,0,0,0) 48%, rgba(0,0,0,.8) 100%);
+  pointer-events: none;
+}
+
+/* ── 顶部：短标题 + 灰色说明 ─────────────────── */
+.head {
+  position: absolute;
+  left: 56px; right: 56px; top: 44px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 40px;
+}
+.head .txt { min-width: 0; }
+.head h1 {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.26;
+  letter-spacing: -.01em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.head h1 .em { color: var(--brand); }
+.head p {
+  margin-top: 10px;
+  font-size: 19px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* 右上角品牌标记：图标 + 字标，四张完全一致 */
+.mark {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 7px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.008em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.mark img { display: block; width: 26px; height: 26px; border-radius: 7px; }
+
+/* ── 真实界面截图：像贴在页面上的窗口 ───────── */
+.win {
+  position: absolute;
+  left: 56px;
+  top: 166px;
+  width: 1168px;
+  height: 592px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+  /* 细边用外扩阴影画，不占布局尺寸，截图区恒为 1168×592 */
+  box-shadow:
+    0 0 0 1px var(--brand-line),
+    0 34px 64px -32px rgba(40, 28, 78, .46),
+    0 10px 22px -14px rgba(40, 28, 78, .22);
+}
+/* 等比缩放 + 裁切：只给宽度，高度自动，比例绝不变形。
+   每张 HTML 只提供三个无单位数：--sx/--sy 裁切起点、--sw 裁切宽度（源图 2560×1600 的像素）。
+   缩放系数 = 窗口宽 1168 / 裁切宽，四张共用同一条公式。 */
+.win img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  width: calc(2560px * 1168 / var(--sw));
+  left: calc(-1 * var(--sx) * 1168px / var(--sw));
+  top: calc(-1 * var(--sy) * 1168px / var(--sw));
+}

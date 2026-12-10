@@ -1,0 +1,215 @@
+/* RequestTranslate 商店宣传图共用样式。
+   视觉语言：浅薰衣草底 + 紫色图标做主角 + 深色「请求文本」卡片。
+   大图 1400×560 与小图 440×280 共用同一套变量，只是小图把元素砍到最少。 */
+
+:root {
+  --bg: #f3f1f8;
+  --ink: #1b1826;
+  --ink-2: #4f4a60;
+  --ink-3: #7a7490;
+  --brand: #65558f;        /* 图标本身的紫，不改 */
+  --brand-soft: #e6e1f4;
+  --brand-line: #cfc6e8;
+  --card: #17141f;
+  --card-2: #211d2c;
+  --card-line: rgba(255, 255, 255, .09);
+  --c-method: #7fe3b9;
+  --c-url: #eceaf4;
+  --c-key: #9db8ff;
+  --c-str: #f2c078;
+  --c-punct: #6d6883;
+  --c-comment: #5d586f;
+  --c-ph: #d9ccff;
+  --sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: Consolas, "Cascadia Mono", "Courier New", monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { background: var(--bg); }
+
+body {
+  font-family: var(--sans);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  overflow: hidden;
+}
+
+/* 画布：尺寸即导出尺寸，body 不滚动 */
+.canvas {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(900px 520px at 82% 108%, rgba(101, 85, 143, .13), transparent 62%),
+    radial-gradient(620px 420px at 4% -8%, rgba(101, 85, 143, .10), transparent 60%),
+    var(--bg);
+}
+
+/* 极淡的点阵，只在右上角，给平面一点呼吸感 */
+.canvas::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(101, 85, 143, .16) 1.1px, transparent 1.2px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(115deg, rgba(0,0,0,.0) 46%, rgba(0,0,0,.85) 100%);
+          mask-image: linear-gradient(115deg, rgba(0,0,0,.0) 46%, rgba(0,0,0,.85) 100%);
+  pointer-events: none;
+}
+
+/* ── 图标 + 字标 ───────────────────────────── */
+.brand { display: flex; align-items: center; }
+.brand img { display: block; }
+.brand .name {
+  font-weight: 600;
+  letter-spacing: -.012em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* ── 中文主张 ─────────────────────────────── */
+.headline {
+  font-weight: 700;
+  letter-spacing: -.01em;
+  line-height: 1.26;
+  color: var(--ink);
+}
+.headline .em { color: var(--brand); }
+
+.sub {
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.points { list-style: none; }
+.points li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.points li::before {
+  content: "";
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--brand);
+  flex: none;
+}
+
+/* ── 「选中文字 → 小按钮」浮条 ─────────────── */
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px 9px 16px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--brand-line);
+  box-shadow: 0 10px 26px -14px rgba(40, 28, 78, .45);
+}
+.pick .sel {
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--ink);
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(101, 85, 143, .20);
+  white-space: nowrap;
+}
+.pick .hint {
+  font-size: 13px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.pick img { display: block; border-radius: 8px; }
+
+/* ── 请求文本卡片 ─────────────────────────── */
+.card {
+  background: var(--card);
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, .07);
+  box-shadow:
+    0 30px 60px -28px rgba(28, 18, 60, .62),
+    0 2px 0 0 rgba(255, 255, 255, .04) inset;
+  overflow: hidden;
+}
+.card .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  height: 44px;
+  background: var(--card-2);
+  border-bottom: 1px solid var(--card-line);
+}
+.card .bar .t {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #e7e3f2;
+  white-space: nowrap;
+}
+.card .bar .t i {
+  width: 8px; height: 8px; border-radius: 2px;
+  background: #9a86d8; display: block;
+}
+.card .bar .r {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: #8d87a3;
+  white-space: nowrap;
+}
+
+pre.code {
+  font-family: var(--mono);
+  color: var(--c-url);
+  white-space: pre;
+  tab-size: 2;
+}
+.code .m { color: var(--c-method); font-weight: 700; }
+.code .u { color: var(--c-url); }
+.code .k { color: var(--c-key); }
+.code .s { color: var(--c-str); }
+.code .b { color: #ff9db0; }
+.code .p { color: var(--c-punct); }
+.code .c { color: var(--c-comment); }
+/* 占位符：整张图的记忆点 */
+.code .ph {
+  color: var(--c-ph);
+  background: rgba(139, 120, 209, .26);
+  border: 1px solid rgba(154, 134, 216, .55);
+  border-radius: 5px;
+  padding: 1px 3px;
+  margin: 0;
+}
+
+/* 卡片底部：占位符按钮排（与设置页一致） */
+.vars {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.vars .lbl {
+  font-size: 12.5px;
+  color: #8d87a3;
+  white-space: nowrap;
+  margin-right: 2px;
+}
+.vars span.v {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: #cfc4f0;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(154, 134, 216, .38);
+  background: rgba(139, 120, 209, .12);
+  white-space: nowrap;
+}
+
+/* 面板/译文画面一律用真实截图（panel-crop.png），这里不再保留任何手写译文条的样式。 */

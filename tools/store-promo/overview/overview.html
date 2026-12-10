@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>RequestTranslate · overview 1600×900</title>
+<style>
+:root {
+  --bg: #f3f1f8;
+  --ink: #1b1826;
+  --ink-2: #4f4a60;
+  --ink-3: #7a7490;
+  --brand: #65558f;          /* 图标本身的紫，不改 */
+  --brand-soft: #e6e1f4;
+  --brand-line: #d6cfe9;
+  --card: #17141f;
+  --card-2: #211d2c;
+  --card-line: rgba(255, 255, 255, .09);
+  --c-method: #7fe3b9;
+  --c-url: #eceaf4;
+  --c-key: #9db8ff;
+  --c-str: #f2c078;
+  --c-punct: #6d6883;
+  --c-ph: #e6dcff;
+  --sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: Consolas, "Cascadia Mono", "Courier New", monospace;
+  /* 面板（深色主题）真实取值，取自 lib/panel-core.js 的 PANEL_CSS */
+  --p-bg: #141218;
+  --p-head: #211f24;
+  --p-line: #49454e;
+  --p-border: #948f99;
+  --p-text: #e6e0e9;
+  --p-dim: #cac4cf;
+  --p-accent: #cfbdfe;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); }
+body {
+  font-family: var(--sans);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  overflow: hidden;
+}
+
+/* 画布 = 导出尺寸 */
+.canvas {
+  position: relative;
+  width: 1600px; height: 900px;
+  overflow: hidden;
+  background:
+    radial-gradient(980px 620px at 86% 112%, rgba(101, 85, 143, .16), transparent 62%),
+    radial-gradient(700px 480px at 2% -10%, rgba(101, 85, 143, .11), transparent 60%),
+    var(--bg);
+}
+.canvas::after {
+  content: "";
+  position: absolute; inset: 0;
+  background-image: radial-gradient(rgba(101, 85, 143, .15) 1.1px, transparent 1.2px);
+  background-size: 24px 24px;
+  -webkit-mask-image: linear-gradient(118deg, rgba(0,0,0,0) 44%, rgba(0,0,0,.9) 100%);
+          mask-image: linear-gradient(118deg, rgba(0,0,0,0) 44%, rgba(0,0,0,.9) 100%);
+  pointer-events: none;
+}
+
+/* ── 左栏：图标 + 主张 ───────────────────────── */
+.left { position: absolute; left: 72px; top: 112px; width: 620px; }
+.brand { display: flex; align-items: center; gap: 20px; }
+.brand .mark { width: 76px; height: 76px; display: block; filter: drop-shadow(0 12px 18px rgba(72, 52, 128, .28)); }
+.brand .name { font-size: 31px; font-weight: 600; letter-spacing: -.012em; white-space: nowrap; }
+
+.headline {
+  margin-top: 38px;
+  font-size: 58px; line-height: 1.26; font-weight: 700; letter-spacing: -.012em;
+}
+.headline .em { color: var(--brand); }
+.sub {
+  margin-top: 22px;
+  font-size: 24px; line-height: 1.62; color: var(--ink-2);
+}
+.sub .ln { display: block; white-space: nowrap; }
+.sub code {
+  font-family: var(--mono); font-size: 22px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-line);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+/* ── 右栏：请求文本卡片（主视觉） ─────────────── */
+.card {
+  position: absolute; left: 748px; top: 112px; width: 780px;
+  background: var(--card);
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, .07);
+  box-shadow:
+    0 44px 80px -34px rgba(28, 18, 60, .60),
+    0 2px 0 0 rgba(255, 255, 255, .04) inset;
+  overflow: hidden;
+}
+.card .bar {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 50px; padding: 0 24px;
+  background: var(--card-2);
+  border-bottom: 1px solid var(--card-line);
+}
+.card .bar .t {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 16px; font-weight: 600; color: #e7e3f2; white-space: nowrap;
+}
+.card .bar .t i { width: 9px; height: 9px; border-radius: 2px; background: #9a86d8; display: block; }
+.card .bar .r { font-family: var(--mono); font-size: 14px; color: #8d87a3; white-space: nowrap; }
+
+pre.code {
+  font-family: var(--mono);
+  font-size: 22px; line-height: 1.8;
+  color: var(--c-url);
+  white-space: pre;
+  padding: 24px 28px 18px;
+}
+.code .m { color: var(--c-method); font-weight: 700; }
+.code .k { color: var(--c-key); }
+.code .s { color: var(--c-str); }
+.code .p { color: var(--c-punct); }
+.code .b { color: #c9a2ff; }
+.code .ph {
+  color: var(--c-ph);
+  background: rgba(139, 120, 209, .26);
+  border: 1px solid rgba(154, 134, 216, .55);
+  border-radius: 6px;
+  padding: 2px 5px;
+  margin: 0 1px;
+}
+/* {{text}} 是这张图的记忆点：单独加亮 */
+.code .ph.hot {
+  color: #fff;
+  background: rgba(139, 120, 209, .46);
+  border-color: rgba(190, 172, 245, .95);
+  box-shadow: 0 0 0 4px rgba(139, 120, 209, .18);
+}
+
+.vars {
+  display: flex; align-items: center; gap: 9px;
+  padding: 0 28px 24px;
+}
+.vars .lbl { font-size: 14px; color: #8d87a3; white-space: nowrap; margin-right: 3px; }
+.vars span.v {
+  font-family: var(--mono); font-size: 14.5px; color: #cfc4f0;
+  padding: 4px 10px; border-radius: 7px;
+  border: 1px solid rgba(154, 134, 216, .38);
+  background: rgba(139, 120, 209, .12);
+  white-space: nowrap;
+}
+
+/* ── 下排：三步小示意 ───────────────────────── */
+.steps {
+  position: absolute; left: 72px; right: 72px; top: 580px; height: 272px;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px;
+}
+.step {
+  background: #fff;
+  border: 1px solid var(--brand-line);
+  border-radius: 18px;
+  padding: 16px 22px;
+  box-shadow: 0 18px 34px -26px rgba(40, 28, 78, .42);
+  display: flex; flex-direction: column;
+}
+.step .hd { display: flex; align-items: center; gap: 12px; height: 28px; }
+.step .no {
+  flex: none; width: 28px; height: 28px; border-radius: 9px;
+  background: var(--brand); color: #fff;
+  font-family: var(--mono); font-size: 15px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.step .lb { font-size: 21px; font-weight: 600; letter-spacing: -.008em; white-space: nowrap; }
+.step .fig {
+  position: relative; margin-top: 12px;
+  width: 425px; height: 200px;
+  border-radius: 12px; overflow: hidden;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(38, 28, 70, .10);
+}
+
+/* 1 / 3 · 直接引用真实截图（docs/shots/*.png，2560×1600 的 2x 图），
+      用 background-size / position 做「等比缩放 + 裁切」，不重绘、不二次压缩。
+      裁切框都落在段落 / 控件边界上，不从半句话或半个控件中间切断。 */
+.shot { position: absolute; inset: 0; background-repeat: no-repeat; }
+/* 01-selection.png：裁 (570,470) 起 1420×668 —— 整段蓝色选区 + 真实小按钮 + 下一整段原文，
+   上下边缘都落在段落之间的空白里，不切断任何一行文字 */
+.shot.sel {
+  background-image: url("../../../docs/shots/01-selection.png");
+  background-size: 766.2px 478.87px;        /* 2560×1600 × (425 / 1420) */
+  background-position: -170.6px -140.67px;  /* -(570,470) × 0.29929577 */
+}
+/* 02-panel.png：裁 (560,656) 起 1432×674 —— 完整面板（四角 + 投影）+ 左右原文列，
+   面板在裁切框里水平居中；上边缘落在蓝色选区之下、面板顶边之上，
+   下边缘落在投影末端与下一行原文之间 */
+.shot.pnl {
+  background-image: url("../../../docs/shots/02-panel.png");
+  background-size: 759.78px 474.86px;       /* 2560×1600 × (425 / 1432) */
+  background-position: -166.2px -194.69px;  /* -(560,656) × 0.29678771 */
+}
+
+/* 2 · 点一下（只有按钮本身，不是界面，保留矢量放大） */
+.trigger { display: block; filter: drop-shadow(0 5px 8px rgba(52, 36, 104, .34)); }
+.tap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.tap .ring {
+  position: absolute; left: 50%; top: 50%;
+  width: 104px; height: 104px; margin: -52px 0 0 -52px;
+  border-radius: 34px;
+  border: 1.5px solid rgba(101, 85, 143, .28);
+  background: rgba(101, 85, 143, .06);
+}
+.tap .ring2 {
+  position: absolute; left: 50%; top: 50%;
+  width: 142px; height: 142px; margin: -71px 0 0 -71px;
+  border-radius: 46px;
+  border: 1.5px solid rgba(101, 85, 143, .14);
+}
+.tap .cursor { position: absolute; left: 50%; top: 50%; margin: 18px 0 0 14px; }
+</style>
+</head>
+<body>
+<div class="canvas" id="shot">
+
+  <!-- 左栏 -->
+  <div class="left">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 128 128" aria-label="RequestTranslate 图标">
+        <rect width="128" height="128" rx="40" fill="#65558f"/>
+        <path transform="translate(17.05 17.05) scale(5.161)" fill="#fff" stroke="#fff"
+              stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" paint-order="stroke"
+              d="M4.4 6.5h7M13.7 6.5l-2.9-1.9v3.8zM13.6 11.5h-7M4.3 11.5l2.9 1.9V9.6z"/>
+      </svg>
+      <div class="name">RequestTranslate</div>
+    </div>
+    <h1 class="headline">划词翻译，<br>配置是<span class="em">一整段请求</span></h1>
+    <p class="sub"><span class="ln">粘贴 curl 或原始报文，<code>{{text}}</code> 换成选中的文字，</span><span class="ln">其余一个字节都不改。</span></p>
+  </div>
+
+  <!-- 右栏：一整段可编辑的 HTTP 请求 -->
+  <div class="card">
+    <div class="bar">
+      <span class="t"><i></i>请求模板</span>
+      <span class="r">HTTP / curl</span>
+    </div>
+<pre class="code"><span class="m">POST</span> https://api.your-gateway.com/v1/chat/completions
+<span class="k">Authorization:</span> Bearer <span class="ph">{{apiKey}}</span>
+<span class="k">Content-Type:</span> application/json
+
+<span class="p">{</span><span class="k">"model"</span><span class="p">:</span> <span class="s">"</span><span class="ph">{{model}}</span><span class="s">"</span><span class="p">,</span> <span class="k">"stream"</span><span class="p">:</span> <span class="b">true</span><span class="p">,</span>
+ <span class="k">"messages"</span><span class="p">: [{</span><span class="k">"role"</span><span class="p">:</span> <span class="s">"user"</span><span class="p">,</span>
+   <span class="k">"content"</span><span class="p">:</span> <span class="s">"翻译成简体中文：\n</span><span class="ph hot">{{text}}</span><span class="s">"</span><span class="p">}]}</span></pre>
+    <div class="vars">
+      <span class="lbl">占位符</span>
+      <span class="v">{{text}}</span>
+      <span class="v">{{target}}</span>
+      <span class="v">{{model}}</span>
+      <span class="v">{{apiKey}}</span>
+      <span class="v">{{image}}</span>
+    </div>
+  </div>
+
+  <!-- 下排：三步 -->
+  <div class="steps">
+
+    <div class="step">
+      <div class="hd"><span class="no">1</span><span class="lb">在网页上选中文字</span></div>
+      <div class="fig"><div class="shot sel" role="img" aria-label="真实截图：网页上选中一段文字，手边出现小按钮"></div></div>
+    </div>
+
+    <div class="step">
+      <div class="hd"><span class="no">2</span><span class="lb">点一下手边的小按钮</span></div>
+      <div class="fig">
+        <div class="tap">
+          <span class="ring2"></span>
+          <span class="ring"></span>
+          <svg class="trigger" width="72" height="72" viewBox="0 0 128 128">
+            <rect width="128" height="128" rx="40" fill="#65558f"/>
+            <path transform="translate(17.05 17.05) scale(5.161)" fill="#fff" stroke="#fff"
+                  stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" paint-order="stroke"
+                  d="M4.4 6.5h7M13.7 6.5l-2.9-1.9v3.8zM13.6 11.5h-7M4.3 11.5l2.9 1.9V9.6z"/>
+          </svg>
+          <svg class="cursor" width="30" height="34" viewBox="0 0 30 34">
+            <path d="M3 2l0 22 6-5.5 4 9.5 4.2-1.8-4-9.4 8-.4z" fill="#1b1826" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="hd"><span class="no">3</span><span class="lb">面板流式出译文</span></div>
+      <div class="fig"><div class="shot pnl" role="img" aria-label="真实截图：翻译面板显示原文与流式译文"></div></div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

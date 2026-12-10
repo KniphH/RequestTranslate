@@ -21,17 +21,17 @@ Variables can be reordered by dragging, and so can the config list.
 
 ## What it is
 
-<img src="docs/shots/00-overview.png" width="100%" alt="Select text → dot appears → panel opens; the config is a request">
+<img src="docs/shots/00-overview.png" width="100%" alt="Select text → button appears → panel opens; the config is a request">
 
 ## Demo
 
 The panel streams translations. Each result has a details button showing time to first text, total time, chunk count, and the response path.
 
-<img src="docs/demo.gif" width="100%" alt="Selection translation and direct image translation">
+<img src="docs/demo.gif" width="100%" alt="Select text → button → streaming translation; expand for time to first text">
 
-Select some text, a small dot appears next to it; click it to get the result:
+Select some text, a small button appears next to it; click it to get the result:
 
-<img src="docs/shots/02-panel.png" width="100%" alt="A dot appears after selecting text; click to open the panel">
+<img src="docs/shots/02-panel.png" width="100%" alt="A button appears after selecting text; click to open the panel">
 
 Drag entries in the left-hand list to reorder them. On the right, edit basic fields or switch to Advanced to view the request template. Expand Request preview to see the method, URL, redacted headers, and body with placeholders filled in.
 
@@ -67,6 +67,7 @@ Whether or not the extension "supports" tweaking some parameter — the request 
 | Firefox | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/requesttranslate/) |
 
 Both are feature-identical, and use the same permissions: read the clipboard, capture selections on any page, and reach whatever translation endpoint you configure.
+The package is under 230 KB zipped, with no third-party runtime dependencies.
 
 Not using the store? Download a release, unzip it, and load it via "Load unpacked" on Edge / Chrome.
 For Firefox, install the official build from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/requesttranslate/);

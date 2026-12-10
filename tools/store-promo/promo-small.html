@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>RequestTranslate · promo-small 440×280</title>
+<link rel="stylesheet" href="promo.css">
+<style>
+  .canvas { width: 440px; height: 280px; }
+
+  .wrap {
+    position: absolute;
+    left: 30px; right: 30px; top: 0; bottom: 0;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .brand { gap: 12px; }
+  .brand img { width: 46px; height: 46px; filter: drop-shadow(0 8px 12px rgba(72, 52, 128, .28)); }
+  .brand .name { font-size: 21px; }
+
+  .headline { font-size: 24px; margin-top: 13px; }
+
+  .card { margin-top: 13px; border-radius: 13px; }
+  .card .code { padding: 12px 15px 13px; font-size: 12.5px; line-height: 1.85; }
+  .code .ph { padding: 0 3px; }
+</style>
+</head>
+<body>
+<div class="canvas" id="shot">
+
+  <div class="wrap">
+    <div class="brand">
+      <img src="../../icons/icon128.png" alt="RequestTranslate 图标">
+      <div class="name">RequestTranslate</div>
+    </div>
+    <h1 class="headline">配置不是一堆输入框，<br>而是<span class="em">一整段请求</span></h1>
+
+    <div class="card">
+<pre class="code"><span class="m">POST</span> <span class="u">/v1/chat/completions</span>
+<span class="k">Authorization:</span> Bearer <span class="ph">{{apiKey}}</span>
+<span class="k">"content"</span><span class="p">:</span> <span class="s">"翻译成简体中文：</span><span class="ph">{{text}}</span><span class="s">"</span></pre>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

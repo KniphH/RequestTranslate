@@ -187,8 +187,10 @@ await page.evaluate(() => {
   const p = document.getElementById("lead");
   const t = p.firstChild;
   const r = document.createRange();
-  r.setStart(t, 10);
-  r.setEnd(t, 150);
+  r.setStart(t, 0);
+  // 选到第一个逗号前：面板里的「原文」正好两行，不会在第三行被行数上限截断
+  const comma = t.nodeValue.indexOf(",");
+  r.setEnd(t, comma > 20 ? comma : t.nodeValue.length);
   const s = window.getSelection();
   s.removeAllRanges();
   s.addRange(r);

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>RequestTranslate · promo-large 1400×560</title>
+<link rel="stylesheet" href="promo.css">
+<style>
+  .canvas { width: 1400px; height: 560px; }
+
+  /* 左栏：图标 + 主张 */
+  .left {
+    position: absolute;
+    left: 64px; top: 0; bottom: 0;
+    width: 548px;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .brand { gap: 20px; }
+  .brand img { width: 104px; height: 104px; filter: drop-shadow(0 14px 22px rgba(72, 52, 128, .30)); }
+  .brand .name { font-size: 37px; }
+
+  .headline { font-size: 46px; margin-top: 30px; }
+  .sub { font-size: 19px; margin-top: 18px; }
+  .points { margin-top: 28px; display: flex; flex-direction: column; gap: 11px; }
+  .points li { font-size: 18px; }
+
+  /* 右栏：请求卡片在上；下方一行 = 左侧「选中文字」浮条 + 右侧真实面板截图 */
+  .right {
+    position: absolute;
+    left: 716px; right: 64px; top: 0; bottom: 0;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .below {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 14px;
+  }
+  .pick { flex: none; }
+  .pick img { width: 34px; height: 34px; }
+
+  .card .bar { height: 40px; }
+  .card .code { padding: 12px 22px 11px; font-size: 15px; line-height: 1.75; }
+  .card .vars { padding: 0 22px 12px; }
+
+  /* 真实面板截图（tools/store-promo/crop-panel.py 从 docs/shots/02-panel.png 裁出）。
+     只做等比缩放 + 圆角，不改任何像素内容，面板里的字全部来自截图本身。 */
+  .panel {
+    display: block;
+    flex: none;
+    width: 340px;
+    height: auto;                 /* 等比：由宽度推高度，不拉伸 */
+    margin-left: auto;
+    border-radius: 10px;
+    box-shadow:
+      0 24px 48px -26px rgba(28, 18, 60, .72),
+      0 0 0 1px rgba(255, 255, 255, .06);
+  }
+</style>
+</head>
+<body>
+<div class="canvas" id="shot">
+
+  <div class="left">
+    <div class="brand">
+      <img src="../../icons/icon128.png" alt="RequestTranslate 图标">
+      <div class="name">RequestTranslate</div>
+    </div>
+    <h1 class="headline">配置不是一堆输入框，<br>而是<span class="em">一整段请求</span></h1>
+    <p class="sub">选中网页文字，点一下旁边的小按钮，译文流式出来</p>
+    <ul class="points">
+      <li>任意 OpenAI 兼容接口，自建网关也行</li>
+      <li>主请求失败，自动按顺序试后备</li>
+      <li>文字只发往你自己填的地址</li>
+    </ul>
+  </div>
+
+  <div class="right">
+    <div class="card">
+      <div class="bar">
+        <span class="t"><i></i>请求模板</span>
+        <span class="r">HTTP / curl</span>
+      </div>
+<pre class="code"><span class="m">POST</span> <span class="u">https://api.your-gateway.com/v1/chat/completions</span>
+<span class="k">Authorization:</span> Bearer <span class="ph">{{apiKey}}</span>
+<span class="p">{</span><span class="k">"model"</span><span class="p">:</span> <span class="s">"</span><span class="ph">{{model}}</span><span class="s">"</span><span class="p">,</span> <span class="k">"stream"</span><span class="p">:</span> <span class="b">true</span><span class="p">,</span>
+ <span class="k">"messages"</span><span class="p">:</span> <span class="p">[{</span><span class="k">"role"</span><span class="p">:</span> <span class="s">"user"</span><span class="p">,</span>
+   <span class="k">"content"</span><span class="p">:</span> <span class="s">"翻译成简体中文：\n</span><span class="ph">{{text}}</span><span class="s">"</span><span class="p">}]}</span></pre>
+      <div class="vars">
+        <span class="lbl">占位符</span>
+        <span class="v">{{text}}</span>
+        <span class="v">{{target}}</span>
+        <span class="v">{{model}}</span>
+        <span class="v">{{apiKey}}</span>
+      </div>
+    </div>
+
+    <div class="below">
+      <div class="pick">
+        <span class="sel">选中网页上的任意文字</span>
+        <img src="../../icons/icon128.png" alt="划词后出现的小按钮">
+      </div>
+      <!-- 真实扩展面板截图，不是手写的假 UI -->
+      <img class="panel" src="panel-crop.png" alt="扩展面板真实截图：模型选择、目标语言、原文与译文、底部操作行">
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
