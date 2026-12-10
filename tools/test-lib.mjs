@@ -5125,6 +5125,11 @@ await (async () => {
     const simpOnly = /[这们说时过让从页见选译设请问题单种语读记输认权删]/;
     const simpJa = [...jaSet].filter((k) => simpOnly.test(jaStrings[k] || ''));
     check('日语包不含简体中文残留', simpJa.length === 0, simpJa.slice(0, 12).join(', '));
+    /* 语言包只允许 b/strong/code/br/i/em 内联标签；写成 <svg> 这种会被 validatePack 整包拒掉 */
+    const allowedTag = /^<\/?(b|strong|code|br|i|em)>$/i;
+    const badTagsJa = [...jaSet].filter((k) =>
+      ((jaStrings[k] || '').match(/<\/?[a-zA-Z][^>]*>/g) || []).some((t) => !allowedTag.test(t)));
+    check('日语包的标签都在白名单里', badTagsJa.length === 0, badTagsJa.slice(0, 12).join(', '));
     check('日语包没有空文案', [...jaSet].every((k) => String(jaStrings[k] || '').trim().length > 0));
     const langIndex = JSON.parse(readFileSync(new URL('../i18n/index.json', import.meta.url), 'utf8'));
     check('语言清单收录日语且文件名对得上',
