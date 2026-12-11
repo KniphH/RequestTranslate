@@ -71,7 +71,7 @@ import { localizeResult } from './lib/localize.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
 import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
-import { animateOptionsNavigation, bindOptionsNavigation, bindSettingsDirectory, narrowOptions, openOptionsDetail } from './lib/options-navigation.js';
+import { animateOptionsNavigation, bindOptionsNavigation, bindSettingsDirectory, compactOptions, narrowOptions, openOptionsDetail } from './lib/options-navigation.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
 import { ADAPTERS } from './lib/adapters.js';
 import { BUILTIN_VAR_HINTS, VAR_HINT_KEYS, TARGET_PRESETS, orderedLangCodes, defaultTargetNames, langDisplayName, isSecretVar, modelCandidates, modelVarFor } from './lib/template.js';
@@ -395,21 +395,17 @@ async function init() {
   document.querySelector('.brand .mark').innerHTML = BRAND_MARK_SVG;
   bindCollapseA11y(document);
   prepareScope(document.querySelector('.top'));
+  prepareScope($('#ui-lang-status'));
   prepareScope(document.getElementById('mobile-nav-shell'));
   prepareScope(document.getElementById('panel-configs'));
   for (const dialog of document.querySelectorAll('mdui-dialog')) prepareScope(dialog);
 
   bindOptionsNavigation(() => syncNavSelection(currentTab));
   bindPalette();
+  bindTopActions();
   bindTabs();
   bindFilePicker(els.ocrTestImg);
   bindFilePicker(els.fileImport);
-  $('#theme-toggle').addEventListener('click', () => {
-    const index = THEME_MODES.findIndex(([mode]) => mode === state.settings.theme);
-    state.settings.theme = THEME_MODES[(index + 1) % THEME_MODES.length][0];
-    applyTheme();
-    persist(false);
-  });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     if (state.settings.theme === 'auto') applyTheme();
   });
@@ -3998,6 +3994,68 @@ const THEME_MODES = [
   ['dark', 'themeDark', 'opt_theme_dark']
 ];
 
+function bindTopActions() {
+  const more = $('#top-more');
+  const toggle = $('#top-more-toggle');
+  const tip = toggle.closest('mdui-tooltip');
+  const pickers = [$('#palette-dropdown'), $('#ui-lang-dropdown')];
+  const directLink = $('.direct-top-actions .github-link');
+  const menuLink = $('.github-menu-link');
+  for (const name of ['href', 'target', 'rel']) menuLink.setAttribute(name, directLink.getAttribute(name));
+
+  const cycleTheme = () => {
+    const index = THEME_MODES.findIndex(([mode]) => mode === state.settings.theme);
+    state.settings.theme = THEME_MODES[(index + 1) % THEME_MODES.length][0];
+    applyTheme();
+    persist(false);
+  };
+  $('#theme-toggle').addEventListener('click', cycleTheme);
+  $('#top-more-theme').addEventListener('click', cycleTheme);
+
+  let nextPicker;
+  more.addEventListener('click', event => {
+    const item = event.target.closest('mdui-menu-item');
+    if (!item || item.disabled) return;
+    nextPicker = pickers.find(picker => picker.id === item.dataset.topDropdown);
+    more.open = false;
+  });
+  more.addEventListener('open', event => {
+    if (event.target !== more) return;
+    tip.open = false;
+    tip.disabled = true;
+    toggle.setAttribute('aria-expanded', 'true');
+  });
+  more.addEventListener('close', event => {
+    if (event.target === more) toggle.setAttribute('aria-expanded', 'false');
+  });
+
+  for (const dropdown of [more, ...pickers]) {
+    let returnFocus = false;
+    dropdown.addEventListener('close', event => {
+      if (event.target === dropdown) returnFocus = dropdown.contains(document.activeElement);
+    });
+    dropdown.addEventListener('closed', event => {
+      if (event.target !== dropdown) return;
+      const focused = document.activeElement;
+      if (returnFocus && compactOptions.matches && (focused === document.body || dropdown.contains(focused))) {
+        toggle.focus();
+      }
+    });
+  }
+  more.addEventListener('closed', event => {
+    if (event.target !== more) return;
+    tip.disabled = false;
+    if (nextPicker && compactOptions.matches) nextPicker.open = true;
+    nextPicker = undefined;
+  });
+
+  window.addEventListener('resize', () => {
+    nextPicker = undefined;
+    more.open = false;
+    for (const picker of pickers) picker.open = false;
+  });
+}
+
 function applyTheme() {
   const { theme, themeColor } = state.settings;
   const [configuredMode, icon, label] = THEME_MODES.find(([mode]) => mode === theme) || THEME_MODES[0];
@@ -4009,8 +4067,13 @@ function applyTheme() {
     button.innerHTML = uiIcon(icon);
     button.dataset.uiIcon = icon;
     button.dataset.themeMode = configuredMode;
+    const menuIcon = $('#top-more-theme [slot="icon"]');
+    menuIcon.innerHTML = uiIcon(icon);
+    menuIcon.dataset.uiIcon = icon;
   }
-  setIconBtnTip(button, T(label));
+  const title = T(label);
+  setIconBtnTip(button, title);
+  $('#top-more-theme [data-theme-label]').textContent = title;
   updatePalette();
   if ($('#panel-preview')?.shadowRoot) renderPanelPreview();
   renderPreview();
@@ -4388,6 +4451,7 @@ function downloadJson(text) {
 async function bindUiLang() {
   const dropdown = $('#ui-lang-dropdown');
   const toggle = $('#ui-lang-toggle');
+  const moreItem = $('#top-more-menu [data-top-dropdown="ui-lang-dropdown"]');
   const sel = $('#s-ui-lang');
   const status = $('#ui-lang-status');
   const statusText = $('#ui-lang-status-text');
@@ -4530,12 +4594,14 @@ async function bindUiLang() {
     }
     say(T('opt_ui_lang_dl', '正在下载…'));
     if (toggle) toggle.disabled = true;
+    moreItem.disabled = true;
     localSwitch = true;
     let r;
     try {
       r = await api.downloadPack(code, langFiles[code] || '');
     } finally {
       if (toggle) toggle.disabled = false;
+      moreItem.disabled = false;
       localSwitch = false;
     }
     if (r.ok) {

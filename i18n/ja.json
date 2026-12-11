@@ -616,6 +616,7 @@
     "opt_max_chars_help": "原文が上限を超えた場合、先頭から指定した文字数だけを送信します。",
     "opt_export_plain_action": "暗号化しないバックアップをエクスポート",
     "opt_import_merge_info": "マージインポートは選択した構成だけを取り込みます。同名の構成は上書きし、それ以外は追加します。",
+    "opt_ui_more_actions": "その他の操作",
     "opt_ui_palette": "配色",
     "opt_palette_purple": "パープル",
     "opt_palette_blue": "ブルー",

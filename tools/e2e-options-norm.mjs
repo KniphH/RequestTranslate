@@ -473,8 +473,8 @@ try {
   for (const [w, h] of [[1440, 900], [1024, 720], [768, 720], [640, 800], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
     await page.waitForTimeout(120);
-    await page.locator(w <= 640 ? '#mobile-nav [data-tab="settings"]' : '#desktop-tabs [data-tab="settings"]').click();
-    if (w <= 640) {
+    await page.locator(w < 960 ? '#mobile-nav [data-tab="settings"]' : '#desktop-tabs [data-tab="settings"]').click();
+    if (w < 960) {
       await page.locator('#panel-settings .settings-entry[data-category="panel"]').click().catch(() => {});
     } else {
       await page.locator('#settings-categories [data-category="panel"]').click();

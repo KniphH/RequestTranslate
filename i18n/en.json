@@ -616,6 +616,7 @@
     "opt_max_chars_help": "If the text exceeds the limit, the request sends only the first characters up to that limit.",
     "opt_export_plain_action": "Export unencrypted backup",
     "opt_import_merge_info": "Merge imports the selected configs. It replaces configs with matching names and adds the rest.",
+    "opt_ui_more_actions": "More actions",
     "opt_ui_palette": "Color palette",
     "opt_palette_purple": "Purple",
     "opt_palette_blue": "Blue",

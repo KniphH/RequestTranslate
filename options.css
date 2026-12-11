@@ -8,12 +8,14 @@
   --danger: var(--bad); --danger-fg: var(--bad); --warn: var(--muted);
   --chip-bg: var(--code); --badge-bg: var(--quiet);
   --scroll: var(--strong); --scroll-hover: var(--muted);
-  --sidebar-width: 296px;
-  --editor-pad: 32px;
-  --pane-top: 24px;
+  --page-max-width: 1328px;
+  --page-edge: clamp(24px, 3vw, 48px);
+  --pane-gap: 28px;
+  --pane-top: 4px;
   --pane-heading-height: 48px;
   --pane-heading-gap: 12px;
-  --list-inline-pad: 12px;
+  --navigation-surface: var(--m3-surface-container-high);
+  --navigation-radius: 24px;
   --list-item-height: 52px;
   --list-item-gap: 6px;
   --list-item-radius: 28px;
@@ -26,17 +28,23 @@ mdui-top-app-bar.top {
   position: relative;
   inset: auto;
   z-index: 10;
+  inline-size: min(1120px, 74%);
   height: 64px;
   box-sizing: border-box;
-  background: var(--m3-surface-container);
-  --mdui-color-background: var(--mdui-color-surface-container);
-  border-bottom: 1px solid var(--line);
+  margin: 16px auto 0;
+  background: var(--navigation-surface);
+  --mdui-color-background: var(--mdui-color-surface-container-high);
+  border: 1px solid var(--line);
+  border-radius: var(--navigation-radius);
+  box-shadow: none;
+  overflow: visible;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  column-gap: 14px;
-  padding: 0 24px;
+  column-gap: 24px;
+  padding: 0 20px;
 }
+.top > :not(:last-child) { margin-inline-end: 0; }
 .brand {
   justify-self: start;
   display: flex;
@@ -57,33 +65,45 @@ mdui-top-app-bar.top {
   border-radius: 10px;
 }
 .mark svg { display: block; width: 100%; height: 100%; }
+.brand-name { display: none; }
+@media (width >= 1280px) {
+  .brand-name { display: inline; }
+}
 
 .top-tabs {
   justify-self: center;
   align-self: stretch;
-  height: 63px;
+  height: 62px;
   min-width: 0;
-  --mdui-color-surface: var(--mdui-color-surface-container);
-  --mdui-color-surface-variant: var(--mdui-color-surface-container);
+  --mdui-color-surface: var(--mdui-color-surface-container-high);
+  --mdui-color-surface-variant: var(--mdui-color-surface-container-high);
 }
 .top-tabs::part(container) {
-  height: 63px;
+  height: 62px;
   background: transparent;
 }
 .top-tabs mdui-tab::part(container) {
-  height: 63px;
-  min-height: 63px;
+  height: 62px;
+  min-height: 62px;
   gap: 8px;
   padding: 0 20px;
 }
 .top-tabs mdui-tab [slot=icon] { display: inline-flex; align-items: center; }
 .top-tabs mdui-tab .icon { width: 18px; height: 18px; }
 
-.top .end {
-  justify-self: end;
+.top .end { position: relative; justify-self: end; }
+.top .end, .direct-top-actions {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+#top-more { display: none; }
+@media (960px <= width < 1200px) {
+  #top-more { display: block; }
+  /* Keep the original pickers anchored to the More button when opened from its menu. */
+  .top .direct-top-actions { position: absolute; inset: 0; visibility: hidden; }
+  .top .direct-top-actions :is(.ui-language, mdui-dropdown > [slot="trigger"]) { position: absolute; inset: 0; }
+  .top .direct-top-actions mdui-dropdown[open]::part(panel) { visibility: visible; }
 }
 mdui-dropdown > mdui-tooltip[slot=trigger] {
   display: inline-flex;
@@ -93,10 +113,10 @@ mdui-dropdown > mdui-tooltip[slot=trigger] {
   height: 40px;
   vertical-align: middle;
 }
-.github-link .icon { stroke: none; fill: currentColor; width: 19px; height: 19px; }
+:is(.github-link, .github-menu-link) .icon { stroke: none; fill: currentColor; width: 19px; height: 19px; }
 
-/* Inline page/section header behavior on Desktop (> 640px) for [data-mobile-app-bar] */
-@media (min-width: 641px) {
+/* Inline headings on desktop. The mobile layout gives them a sticky position. */
+@media (width >= 960px) {
   .bottom-nav-shell { display: none; }
   mdui-top-app-bar[data-mobile-app-bar] {
     position: relative;
@@ -263,7 +283,7 @@ mdui-button-icon.title-edit-btn svg.icon{width:15px;height:15px}
 .settings-entry::part(icon){margin-inline-end:var(--list-item-icon-gap);color:var(--brand-ink)}
 .settings-entry::part(end-icon){margin-left:8px;color:var(--muted)}
 .settings-entry-chevron .icon{width:14px;height:14px}
-@media (max-width: 640px) {
+@media (width < 960px) {
   .settings-entry[active]{background:transparent}
   .settings-entry[active]::part(headline){color:rgb(var(--mdui-color-on-surface))}
   .settings-entry::part(container){min-height:54px;padding-block:8px}
@@ -722,7 +742,7 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
   min-height: 0;
   overflow-y: auto;
 }
-@media (min-width: 641px) and (min-height: 540px) {
+@media (width >= 960px) and (min-height: 540px) {
   .settings-detail:has(> .set-group[data-category="history"]:not([hidden])) {
     display: flex;
     flex-direction: column;
@@ -840,11 +860,7 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
 /* Topbar UI language menu & status */
 .ui-language { position: relative; display: inline-flex; align-items: center; flex: none; }
 .ui-language #s-ui-lang { min-width: 176px; max-height: min(280px, 50dvh); overflow-y: auto; }
-/* 语言检测的提示条挂在页面底部，不做成下拉框下面的小气泡：那种摆法必然被展开的
-   下拉列表整块盖住（kniph 2026-12-09 报的「被列表挡住」）。原因是层叠上下文 ——
-   这个按钮在 mdui-top-app-bar 里（z-index:10，自成一层），而 mdui 的菜单弹层挂在
-   body 下、层级更高，顶栏里塞什么都会被压住；加 z-index 也没用，只能换个地方放。
-   position:fixed + z-index:60 保证它在任何弹层之上。桌面落在右下角，窄屏抬到导航条上方。 */
+/* Keep the language status outside the navigation stacking context. */
 #ui-lang-status {
   position: fixed; inset-inline-end: max(16px, env(safe-area-inset-right, 0px));
   inset-block-end: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 60;
@@ -853,10 +869,8 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
   color: var(--brand-ink); padding: 8px 10px 8px 14px; border: 1px solid var(--line);
   border-radius: 12px; box-shadow: var(--mdui-elevation-level2, 0 2px 8px rgba(0,0,0,.18));
 }
-/* ≤640px 底部导航条才真的出现（桌面宽度下 .bottom-nav-shell 是 display:none），
-   只有这时才需要把提示条抬到它上方。--bottom-nav-space 也只在那一档定义，
-   在桌面写它的回退值会让提示条凭空悬在半空（kniph 2026-12-09 报的「既不上也不下」）。 */
-@media (max-width: 640px) {
+/* Keep the language status above the bottom navigation in the single-pane layout. */
+@media (width < 960px) {
   #ui-lang-status { inset-block-end: calc(var(--bottom-nav-space) + 8px); }
 }
 
@@ -944,20 +958,29 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
 }
 
 /* App shell & main split layout */
-.app { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.options-main { min-height: 0; }
-.tabpanel { height: 100%; display: none; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
+.app { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); row-gap: 20px; }
+.options-main {
+  inline-size: min(var(--page-max-width), calc(100% - 2 * var(--page-edge)));
+  margin-inline: auto;
+  min-height: 0;
+}
+.tabpanel {
+  height: 100%;
+  display: none;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr);
+  column-gap: var(--pane-gap);
+}
 .tabpanel.is-active { display: grid; }
 .list {
   min-width: 0; min-height: 0; overflow-y: auto;
-  background: var(--m3-surface-container);
-  --mdui-color-background: var(--mdui-color-surface-container);
-  border-right: 1px solid var(--line);
-  padding: var(--pane-top) var(--list-inline-pad);
+  padding-block: var(--pane-top);
 }
 
-.editor, .settings-detail { min-width: 0; min-height: 0; overflow-y: auto; container-type: inline-size; container-name: content-pane; }
-.editor { padding: var(--pane-top) max(var(--editor-pad), calc((100% - 860px) / 2)) 36px; }
+.editor, .settings-detail {
+  min-width: 0; min-height: 0; overflow-y: auto;
+  padding-block: var(--pane-top) 36px;
+  container: content-pane / inline-size;
+}
 mdui-card.detail-card {
   min-width: 0;
   margin: 0;
@@ -1038,7 +1061,7 @@ mdui-card.detail-card {
 .ocr-direct-tools .card-label { font-size: 13px; min-height: 28px; }
 #ocr-editor:not(.is-imgcfg) .ocr-direct-tools { display: none; }
 
-@media (min-width: 641px) {
+@media (width >= 960px) {
   mdui-top-app-bar:is(.list-title, .editor-title, .settings-title)[data-mobile-app-bar] {
     height: var(--pane-heading-height);
     margin-bottom: var(--pane-heading-gap);
@@ -1066,7 +1089,7 @@ mdui-card.detail-card {
   .list-body, .builtin-entries { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
   :is(.list, .list-body, .builtin-entries, .settings-index-list) { scrollbar-width: none; }
   :is(.list, .list-body, .builtin-entries, .settings-index-list)::-webkit-scrollbar { display: none; }
-  .editor, .settings-detail { scrollbar-gutter: stable; }
+  .editor, .settings-detail { scrollbar-width: thin; }
 }
 
 .rb-adapter-note { color: var(--muted); }
@@ -1121,12 +1144,11 @@ mdui-card.detail-card {
 
 /* Settings M3 Cards (mdui-card[variant=filled]) */
 .settings-detail {
-  padding: var(--pane-top) max(var(--editor-pad), calc((100% - 860px) / 2)) 36px;
   --setting-control-height: 40px;
   --setting-number-width: 112px;
   --setting-select-width: 196px;
 }
-.set-group { max-width: 860px; margin-inline: auto; min-width: 0; }
+.set-group { min-width: 0; }
 .settings-title { margin-bottom: 18px; }
 .set-group-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 
@@ -1337,8 +1359,14 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 .palette-menu button .icon { width: 17px; height: 17px; filter: drop-shadow(0 0 1px #000); }
 .palette-menu button:hover:not(:disabled) { background: var(--swatch); border-color: var(--ink); }
 
-@container content-pane (max-width: 560px) {
+@container content-pane (max-width: 640px) {
   .basic-fields, .field-pair { grid-template-columns: minmax(0, 1fr); }
+  .rb-head { gap: 6px; padding-inline: 10px; }
+  .rb-body { padding-inline: 12px; }
+  .field-pair { gap: 10px; }
+  .code-box textarea { min-height: 166px; }
+}
+@container content-pane (max-width: 560px) {
   .settings-detail mdui-segmented-button::part(button),
   .editor mdui-segmented-button::part(button) {
     white-space: normal;
@@ -1381,28 +1409,10 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   }
 }
 
-@media (max-width: 1030px) {
-  :root { --sidebar-width: 264px; --editor-pad: 22px; --pane-top: 20px; }
-  mdui-top-app-bar.top { padding-inline: 18px; }
-  .top-tabs mdui-tab::part(container) { padding-inline: 14px; }
-}
 @media (max-width: 800px) {
-  :root { --sidebar-width: 228px; --editor-pad: 16px; --pane-top: 16px; --list-inline-pad: 8px; }
   mdui-card.detail-card, .settings-detail .setting { padding: 16px; }
-  mdui-top-app-bar.top { padding-inline: 12px; column-gap: 8px; }
-  .brand { font-size: 14.5px; gap: 8px; }
-  .top-tabs mdui-tab::part(container) { padding-inline: 10px; gap: 6px; }
-  .list-title h2 { font-size: 14px; }
 }
-@media (max-width: 720px) {
-  mdui-top-app-bar.top { padding-inline: 10px; column-gap: 6px; }
-  .brand { font-size: 13.5px; gap: 6px; }
-  .mark { width: 28px; height: 28px; border-radius: 8px; }
-  .top-tabs mdui-tab::part(container) { padding-inline: 8px; gap: 5px; font-size: 13px; }
-  .top-tabs mdui-tab .icon { width: 16px; height: 16px; }
-  .top .end mdui-button-icon { width: 34px; height: 34px; }
-}
-@media (max-width: 640px) {
+@media (width < 960px) {
   :root {
     --bottom-nav-height: 80px;
     --mobile-heading-height: 40px;
@@ -1416,6 +1426,8 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
     display: block; height: auto; min-height: 100dvh;
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--bottom-nav-space) env(safe-area-inset-left, 0px);
   }
+  mdui-top-app-bar.top { display: none; }
+  .options-main { inline-size: 100%; }
 
   /* Single-layer floating Navigation Bar shell (native 80px item geometry so ripple == indicator) */
   .bottom-nav-shell {
@@ -1426,8 +1438,8 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
     bottom: var(--bottom-nav-offset);
     max-width: 480px;
     margin-inline: auto;
-    --shape-corner: 24px;
-    background-color: var(--m3-surface-container-high);
+    --shape-corner: var(--navigation-radius);
+    background-color: var(--navigation-surface);
     border: 1px solid var(--line);
     box-shadow: var(--mdui-elevation-level2);
     overflow: hidden;
@@ -1480,8 +1492,9 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    background: var(--m3-surface-container-low);
-    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+    --mdui-color-background: var(--mdui-color-surface);
+    border: 0;
     box-shadow: none;
   }
   mdui-top-app-bar[data-mobile-app-bar].editor-title,
@@ -1542,12 +1555,16 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   .rt input.editor-name { height: 36px; padding-block: 0; }
   .editor-heading-copy .save-status { margin: 0; font-size: 0; }
   .editor-heading-copy .save-status .icon { width: 16px; }
-  .basic-fields { grid-template-columns: minmax(0, 1fr); }
   mdui-button-icon.heading-back { display: inline-flex; flex: none; color: var(--brand-ink); }
-  .rb-head { gap: 6px; padding-inline: 10px; }
-  .rb-body { padding-inline: 12px; }
-  .field-pair { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .code-box textarea { min-height: 166px; }
+  .heading-back::part(button) {
+    border-radius: 50%;
+    background: var(--m3-surface-container-high);
+  }
+  .heading-back .icon { width: 20px; height: 20px; }
+  .image-config-picker:not([hidden]) { display: grid !important; margin-bottom: 12px; }
+}
+
+@media (max-width: 640px) {
   mdui-card.detail-card {
     padding: 0;
     background-color: transparent;
@@ -1561,7 +1578,6 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   .settings-detail { --setting-select-width: 148px; }
   .settings-detail .setting { padding: 12px 14px; }
   .settings-detail .card-inline { min-height: calc(var(--setting-control-height) + 24px); }
-  .image-config-picker:not([hidden]) { display: grid !important; margin-bottom: 12px; }
 }
 
 @media (max-width: 340px) {

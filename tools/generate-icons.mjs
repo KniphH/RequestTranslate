@@ -58,6 +58,7 @@ export const ICON_MAP = {
   globe: 'material-symbols:language',
   edit: 'material-symbols:edit-outline-rounded',
   backup: 'material-symbols:settings-backup-restore-rounded',
+  more: 'material-symbols:more-vert-rounded',
   upload: 'material-symbols:upload-file-outline-rounded',
   retry: 'material-symbols:refresh-rounded',
   pin: 'material-symbols:push-pin-outline',

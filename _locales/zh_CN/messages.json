@@ -2441,6 +2441,9 @@
   "opt_import_merge_info": {
     "message": "合并只导入所选配置。同名配置会覆盖，其他所选配置会追加。"
   },
+  "opt_ui_more_actions": {
+    "message": "更多操作"
+  },
   "opt_ui_palette": {
     "message": "配色"
   },

@@ -90,7 +90,8 @@ try {
       tag: bar.tagName,
       bodyPadTop: getComputedStyle(document.body).paddingTop,
       borderBottom: getComputedStyle(bar).borderBottomWidth,
-      widthMatch: Math.abs(br.width - document.documentElement.clientWidth) <= 1,
+      floatingAndCentered: br.top > 0 && br.left > 0 &&
+        Math.abs(br.left + br.right - document.documentElement.clientWidth) <= 1,
       indicatorAboveDivider: ind.bottom <= br.bottom - 0.5
     };
   });
@@ -98,7 +99,7 @@ try {
     tag: 'MDUI-TOP-APP-BAR',
     bodyPadTop: '0px',
     borderBottom: '1px',
-    widthMatch: true,
+    floatingAndCentered: true,
     indicatorAboveDivider: true
   });
 

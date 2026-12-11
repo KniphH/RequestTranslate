@@ -15,7 +15,7 @@
 <body>
 <div class="app">
   <mdui-top-app-bar id="desktop-top-bar" class="top" variant="small">
-    <div class="brand"><span class="mark" aria-hidden="true"></span>RequestTranslate</div>
+    <div class="brand" role="img" aria-label="RequestTranslate"><span class="mark" aria-hidden="true"></span><span class="brand-name" aria-hidden="true">RequestTranslate</span></div>
     <mdui-tabs id="desktop-tabs" class="top-tabs" variant="primary" placement="top" value="configs" role="tablist" aria-label="模块" data-ui-label="opt_ui_modules">
       <mdui-tab class="tab is-active" id="tab-configs" role="tab" aria-selected="true" aria-controls="panel-configs" inline value="configs" data-tab="configs" aria-current="page"><span slot="icon" data-ui-icon="configuration"></span><span data-i18n="opt_cfg_004">配置</span></mdui-tab>
       <mdui-tab class="tab" id="tab-ocr" role="tab" aria-selected="false" aria-controls="panel-ocr" tabindex="-1" inline value="ocr" data-tab="ocr"><span slot="icon" data-ui-icon="ocr"></span><span>OCR</span></mdui-tab>
@@ -23,23 +23,34 @@
       <mdui-tab class="tab" id="tab-settings" role="tab" aria-selected="false" aria-controls="panel-settings" tabindex="-1" inline value="settings" data-tab="settings"><span slot="icon" data-ui-icon="settings"></span><span data-i18n="opt_set_006">设置</span></mdui-tab>
     </mdui-tabs>
     <div class="end">
-      <mdui-tooltip placement="bottom"><mdui-button-icon class="github-link" variant="standard" href="https://github.com/KniphH/RequestTranslate" target="_blank" rel="noopener noreferrer" data-ui-icon="github" data-ui-label="opt_ui_github"></mdui-button-icon></mdui-tooltip>
-      <mdui-tooltip placement="bottom"><mdui-button-icon id="theme-toggle" variant="standard" data-ui-icon="themeAuto"></mdui-button-icon></mdui-tooltip>
-      <mdui-dropdown id="palette-dropdown" class="palette-picker" placement="bottom-end">
-        <mdui-tooltip slot="trigger" placement="bottom"><mdui-button-icon id="palette-toggle" variant="standard" data-ui-icon="palette" data-ui-label="opt_ui_palette" aria-expanded="false" aria-controls="palette-menu"></mdui-button-icon></mdui-tooltip>
-        <div id="palette-menu" class="palette-menu" role="group"></div>
-      </mdui-dropdown>
-      <div class="ui-language">
-        <mdui-dropdown id="ui-lang-dropdown" placement="bottom-end">
-          <mdui-tooltip slot="trigger" placement="bottom"><mdui-button-icon id="ui-lang-toggle" variant="standard" data-ui-icon="globe" data-ui-label="opt_ui_lang" aria-expanded="false" aria-controls="s-ui-lang"></mdui-button-icon></mdui-tooltip>
-          <mdui-menu id="s-ui-lang" selects="single" dense value="__builtin__" data-ui-label="opt_ui_lang">
-            <mdui-menu-item value="__builtin__" data-i18n="opt_ui_lang_builtin">中文（内置）</mdui-menu-item>
-          </mdui-menu>
+      <div class="direct-top-actions">
+        <mdui-tooltip placement="bottom"><mdui-button-icon class="github-link" variant="standard" href="https://github.com/KniphH/RequestTranslate" target="_blank" rel="noopener noreferrer" data-ui-icon="github" data-ui-label="opt_ui_github"></mdui-button-icon></mdui-tooltip>
+        <mdui-tooltip placement="bottom"><mdui-button-icon id="theme-toggle" variant="standard" data-ui-icon="themeAuto"></mdui-button-icon></mdui-tooltip>
+        <mdui-dropdown id="palette-dropdown" class="palette-picker" placement="bottom-end">
+          <mdui-tooltip slot="trigger" placement="bottom"><mdui-button-icon id="palette-toggle" variant="standard" data-ui-icon="palette" data-ui-label="opt_ui_palette" aria-expanded="false" aria-controls="palette-menu"></mdui-button-icon></mdui-tooltip>
+          <div id="palette-menu" class="palette-menu" role="group"></div>
         </mdui-dropdown>
-        <div id="ui-lang-status" class="hint" hidden><span id="ui-lang-status-text" role="status"></span><mdui-button-icon id="ui-lang-status-close" variant="standard" data-ui-icon="close" data-ui-label="opt_setting_close" hidden></mdui-button-icon></div>
+        <div class="ui-language">
+          <mdui-dropdown id="ui-lang-dropdown" placement="bottom-end">
+            <mdui-tooltip slot="trigger" placement="bottom"><mdui-button-icon id="ui-lang-toggle" variant="standard" data-ui-icon="globe" data-ui-label="opt_ui_lang" aria-expanded="false" aria-controls="s-ui-lang"></mdui-button-icon></mdui-tooltip>
+            <mdui-menu id="s-ui-lang" selects="single" dense value="__builtin__" data-ui-label="opt_ui_lang">
+              <mdui-menu-item value="__builtin__" data-i18n="opt_ui_lang_builtin">中文（内置）</mdui-menu-item>
+            </mdui-menu>
+          </mdui-dropdown>
+        </div>
       </div>
+      <mdui-dropdown id="top-more" placement="bottom-end">
+        <mdui-tooltip slot="trigger" placement="bottom"><mdui-button-icon id="top-more-toggle" variant="standard" data-ui-icon="more" data-ui-label="opt_ui_more_actions" aria-haspopup="menu" aria-expanded="false" aria-controls="top-more-menu"></mdui-button-icon></mdui-tooltip>
+        <mdui-menu id="top-more-menu" data-ui-label="opt_ui_more_actions">
+          <mdui-menu-item class="github-menu-link" data-ui-label="opt_ui_github"><span slot="icon" data-ui-icon="github"></span>GitHub</mdui-menu-item>
+          <mdui-menu-item id="top-more-theme"><span slot="icon" data-ui-icon="themeAuto"></span><span data-theme-label></span></mdui-menu-item>
+          <mdui-menu-item data-top-dropdown="palette-dropdown"><span slot="icon" data-ui-icon="palette"></span><span data-i18n="opt_ui_palette"></span></mdui-menu-item>
+          <mdui-menu-item data-top-dropdown="ui-lang-dropdown"><span slot="icon" data-ui-icon="globe"></span><span data-i18n="opt_ui_lang"></span></mdui-menu-item>
+        </mdui-menu>
+      </mdui-dropdown>
     </div>
   </mdui-top-app-bar>
+  <div id="ui-lang-status" class="hint" hidden><span id="ui-lang-status-text" role="status"></span><mdui-button-icon id="ui-lang-status-close" variant="standard" data-ui-icon="close" data-ui-label="opt_setting_close" hidden></mdui-button-icon></div>
 
   <main class="options-main">
     <!-- ============================ 配置 ============================ -->
