@@ -31,8 +31,15 @@ try {
  const web=await ctx.newPage();web.on('pageerror',e=>errors.push(e.message));await web.goto('http://127.0.0.1:'+server.address().port);await web.locator('#request-translate-host').waitFor({state:'attached',timeout:10000});
  mkdirSync('test-results/m3',{recursive:true});
  const colors=['purple','blue','green','warm','rose','gray'];
+ const setTheme = async mode => {
+   const toggle = page.locator('#theme-toggle');
+   for (let clicks = 0; clicks < 3 && await toggle.getAttribute('data-theme-mode') !== mode; clicks++) {
+     await toggle.click();
+   }
+   await page.waitForFunction(expected => document.documentElement.dataset.theme === expected, mode);
+ };
  for (const mode of ['dark','light']) {
-   if(await page.locator('html').getAttribute('data-theme')!==mode) await page.locator('#theme-toggle').click();
+   await setTheme(mode);
    for(const color of colors){
      await page.locator('#palette-toggle').click(); await page.locator('#palette-menu button[data-color="'+color+'"]').click();
      await page.waitForFunction(c=>document.documentElement.style.getPropertyValue('--m3-primary')===window.RTM3Palettes[c][document.documentElement.dataset.theme].primary,color);
@@ -65,7 +72,7 @@ try {
    await page.setViewportSize({width,height:900});
    for (const mode of ['light','dark']) {
      if (width === 390) await page.locator('[data-tab=settings]').click();
-     if (await page.locator('html').getAttribute('data-theme') !== mode) await page.locator('#theme-toggle').click();
+     await setTheme(mode);
      for (const tab of ['configs','ocr','vars','settings']) {
        await page.locator(`[data-tab=${tab}]`).click();
        await page.screenshot({path:`test-results/m3/${tab}-${width}-${mode}.png`});

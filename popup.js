@@ -251,15 +251,10 @@ function queueOut(text) {
 }
 
 function applyTheme() {
-  const t = (state && state.settings && state.settings.theme) || 'auto';
-  let dark = true;
-  if (t === 'light') dark = false;
-  else if (t === 'auto') {
-    const q = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
-    dark = q ? !q.matches : true;
-  }
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  window.RTM3Theme?.apply?.(document.documentElement, state?.settings?.themeColor, dark ? 'dark' : 'light');
+  const settings = state?.settings;
+  const mode = window.RTM3Theme.resolveMode(settings?.theme);
+  document.documentElement.dataset.theme = mode;
+  window.RTM3Theme.apply(document.documentElement, settings?.themeColor, mode);
 }
 
 async function init() {
@@ -345,7 +340,9 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   renderSelectors();
   applyTheme();
 });
-matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (state?.settings?.theme === 'auto') applyTheme();
+});
 
 goBtn.addEventListener('click', run);
 txt.addEventListener('keydown', (e) => {

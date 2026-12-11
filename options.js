@@ -123,7 +123,6 @@ const els = {
   // 主请求 + 后备请求都渲染在这个容器里（同一套模板，见 renderBlocks）
   blocks: $('#req-blocks'),
   btnAddFallback: $('#btn-add-fallback'),
-  trigStyles: $('#trig-styles'),
   trigSvg: $('#s-trigsvg'),
   trigSvgMsg: $('#s-trigsvg-msg'),
   btnTrigSvgDemo: $('#btn-trigsvg-demo'),
@@ -344,7 +343,8 @@ function applyLiveLocale() {
     fillTargetLangOptions();
     renderSettings();
     settingsDir?.refresh();
-    if (document.getElementById('panel-preview')?.shadowRoot) renderPanelPreview();
+  } else {
+    applyTheme();
   }
   restoreCollapseOpen('.help-collapse', savedHelpOpen);
 }
@@ -405,12 +405,14 @@ async function init() {
   bindFilePicker(els.ocrTestImg);
   bindFilePicker(els.fileImport);
   $('#theme-toggle').addEventListener('click', () => {
-    state.settings.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    if (readyTabs.has('settings')) setSingleValue($('#s-theme'), state.settings.theme);
+    const index = THEME_MODES.findIndex(([mode]) => mode === state.settings.theme);
+    state.settings.theme = THEME_MODES[(index + 1) % THEME_MODES.length][0];
     applyTheme();
     persist(false);
   });
-  matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme());
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (state.settings.theme === 'auto') applyTheme();
+  });
   bindConfigList();
   bindEditor();
   bindTitleEdit();
@@ -578,7 +580,7 @@ function renderConfigCompareFooter(compareCount) {
   foot.hidden = !compareEnabled;
   if (!compareEnabled) return;
   if (els.cfgListFootText) {
-    els.cfgListFootText.textContent = T('opt_compare_footer', '参与面板对比 · $1$ 条', [String(compareCount)]);
+    els.cfgListFootText.textContent = T('opt_compare_footer', '面板显示 · $1$ 条结果', [String(compareCount)]);
   }
 }
 
@@ -686,8 +688,8 @@ function toggleSlot(kind, id, opts) {
   persist(false);
   if (!isImg) {
     setSaveStatus(() => next.length
-      ? T('opt_compare', '对比 $1$ 条', [String(next.length)])
-      : T('opt_compare_cleared', '对比已清空'));
+      ? T('opt_compare', '面板显示 · $1$ 条结果', [String(next.length)])
+      : T('opt_compare_cleared', '已清空结果列表'));
   }
 }
 
@@ -768,7 +770,7 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   nameText.textContent = name || T('opt_unnamed', '(未命名)');
   nameEl.append(nameText);
   if (inCompare) {
-    const compareLabel = T('opt_compare_badge', '参与面板对比');
+    const compareLabel = T('opt_compare_badge', '在面板中显示结果');
     const tip = document.createElement('mdui-tooltip');
     tip.className = 'cfg-compare-tip';
     tip.content = compareLabel;
@@ -3012,13 +3014,8 @@ async function runOcrTest() {
      after —— 改完之后的副作用（有的设置要立刻刷预览 / 换主题）
 
    '#s-lang'（目标语言）不在表里 —— 它是「下拉 + 自己填」两个控件合成一个值，
-   单独走 renderTargetLang / bindTargetLang。
-   '#s-trigstyle'（按钮样式）也不在 —— 它是卡片组，不是原生控件，见 renderTriggerStyles。 */
+   单独走 renderTargetLang / bindTargetLang。预览卡片由 SETTING_CHOICES 绑定。 */
 const SETTING_MAP = [
-  {
-    sel: '#s-trigger', key: 'trigger', kind: 'value',
-    load: (v) => v, save: (el) => el.value
-  },
   {
     sel: '#s-ctx', key: 'contextMenu', kind: 'checked',
     load: (v) => !!v, save: (el) => el.checked
@@ -3041,16 +3038,6 @@ const SETTING_MAP = [
   {
     sel: '#s-framebridge', key: 'frameBridge', kind: 'checked',
     load: (v) => v !== false, save: (el) => !!el.checked
-  },
-  {
-    sel: '#s-slots', key: 'panelSlots', kind: 'number',
-    load: (v) => String(clampSlots(v)),
-    save: (el) => clampSlots(el.value),
-    // 条数一变，「新选配置放哪边」的显隐和主配置列表对比状态要立刻跟上
-    after: () => {
-      syncSlotInsertRow();
-      syncCompareViews();
-    }
   },
   {
     sel: '#s-slotinsert', key: 'slotInsert', kind: 'value',
@@ -3086,11 +3073,6 @@ const SETTING_MAP = [
     sel: '#s-font', key: 'fontSize', kind: 'number',
     load: (v) => v, save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.fontSize, 11, 48)
   },
-  {
-    sel: '#s-theme', key: 'theme', kind: 'value',
-    load: (v) => v, save: (el) => el.value,
-    after: () => applyTheme()
-  },
 
   {
     sel: '#s-showsrc', key: 'showOriginal', kind: 'checked',
@@ -3123,7 +3105,6 @@ const SETTING_MAP = [
     after: () => {
       updateTriggerSvgMsg();
       renderPreview();
-      renderTriggerStyles();
     }
   }
 ];
@@ -3281,16 +3262,10 @@ function renderPanelPreview() {
   panel.classList.toggle("no-max-h", mh === 0);
   panel.style.setProperty("--rt-max-h", mh + "vh");
 
-  /* 主题跟**面板的 theme 设置**，不跟设置页自己的外观。 */
-  const pvLight = (() => {
-    const t = s.theme || "auto";
-    if (t === "light") return true;
-    if (t === "dark") return false;
-    return !(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  })();
-  window.RTM3Theme.apply(host, s.themeColor, pvLight ? "light" : "dark");
-  panel.classList.toggle("light", pvLight);
-  panel.dataset.rtTheme = pvLight ? "light" : "dark";
+  const mode = document.documentElement.dataset.theme;
+  window.RTM3Theme.apply(host, s.themeColor, mode);
+  panel.classList.toggle("light", mode === "light");
+  panel.dataset.rtTheme = mode;
 
   /* 补齐「正在显示」这件事本身：真面板显示时是 .rt-panel.show、状态灯带 ok。
      少了这两样，预览的布局和真面板就有差别（show 参与 CSS 的显示规则）。 */
@@ -3561,9 +3536,9 @@ function renderSettings() {
   syncSlotInsertRow();
   syncPanelHeightMode();
 
-  // 这两条不是原生控件驱动的，单独走
   renderTargetLang();
-  renderTriggerStyles();
+  renderSettingsChoices();
+  updateContextMenuLabels();
   updateTriggerSvgMsg();
   renderPreview();
   renderHistory();
@@ -3784,52 +3759,90 @@ async function onHistoryAction(e) {
 }
 /* ---- 翻译按钮 ---- */
 
-function syncTriggerPreviewSelection(cur) {
-  for (const card of document.querySelectorAll('#trig-previews .trig-preview-card')) {
-    card.classList.toggle('is-selected', card.dataset.cardStyle === cur);
+const SETTING_CHOICES = [
+  {
+    id: 's-trigger',
+    setting: 'trigger',
+    choices: [
+      ['button', 'opt_set_041', webChoiceScene('<span class="choice-trigger"></span>')],
+      ['auto', 'opt_set_042', miniaturePanel(1, true)],
+      ['off', 'opt_set_043', webChoiceScene(
+        '<span class="choice-menu"><span class="choice-line"></span>' +
+        '  <span class="choice-menu-action">' + uiIcon('translate') +
+        '    <span data-i18n="menuTranslate"></span></span></span>'
+      )]
+    ]
+  },
+  {
+    id: 'trig-previews',
+    setting: 'triggerStyle',
+    choices: TRIGGER_STYLES.map(({ id, key }) => [
+      id, key || 'opt_preview_logo',
+      webChoiceScene('<span class="choice-trigger" data-preview-style="' + id + '"></span>')
+    ])
+  },
+  {
+    id: 's-slots',
+    setting: 'panelSlots',
+    choices: ['opt_set_057', 'opt_set_058', 'opt_set_059', 'opt_set_060'].map((key, index) => [
+      String(index + 1), key, miniaturePanel(index + 1)
+    ])
+  }
+];
+
+function webChoiceScene(overlay) {
+  return '<span class="choice-page-toolbar"></span>' +
+    '<span class="choice-page-text"><span class="choice-line"></span><span class="choice-line"></span>' +
+    '<span class="choice-selection" data-i18n="opt_preview_selection"></span>' +
+    '<span class="choice-line"></span></span>' + overlay;
+}
+
+function miniaturePanel(count, overlay = false) {
+  const line = '<span class="choice-line"></span>';
+  const panel = '<span class="choice-panel' + (overlay ? ' choice-panel--overlay' : '') + '">' +
+    '<span class="choice-panel-toolbar">' + line + uiIcon('pin') + uiIcon('close') + '</span>' +
+    '<span class="choice-panel-src">' + line + '</span>' +
+    '<span class="choice-panel-results">' +
+      ('<span class="choice-panel-result">' + line + line + '</span>').repeat(count) +
+    '</span></span>';
+  return overlay ? webChoiceScene(panel) : panel;
+}
+
+function renderSettingsChoices() {
+  for (const { id, setting, choices } of SETTING_CHOICES) {
+    const group = document.getElementById(id);
+    if (!group.children.length) {
+      group.innerHTML = choices.map(([value, key, scene]) => `
+        <label class="setting-choice">
+          <input type="radio" name="${id}" value="${value}" aria-labelledby="${id}-${value}-caption">
+          <span class="choice-scene" aria-hidden="true">${scene}</span>
+          <span class="choice-caption">
+            <span class="choice-check" aria-hidden="true">${uiIcon('check')}</span>
+            <span id="${id}-${value}-caption" class="choice-label-text" data-i18n="${key}"></span>
+          </span>
+        </label>`).join('');
+    }
+    const stored = String(state.settings[setting]);
+    const value = choices.some(([id]) => id === stored) ? stored : choices[0][0];
+    for (const input of group.querySelectorAll('input')) input.checked = input.value === value;
+    window.RTI18n.applyI18n(group);
   }
 }
 
-function selectTriggerStyle(id) {
-  const next = getTriggerStyle(id).id;
-  setSingleValue(els.trigStyles, next);
-  state.settings.triggerStyle = next;
-  syncTriggerPreviewSelection(next);
-  // 切到「自定义」而图标栏是空的 → 那一行要跳出来提醒（切回去就得消失）
-  updateTriggerSvgMsg();
-  renderPreview();
-  scheduleSave();
-}
-
-function renderTriggerStyles() {
-  // 用 getTriggerStyle 归一过一次：存档里留着已经删掉的预设（比如原来的「笔尖」）时，
-  // 直接比 id 会一张卡都点不亮
-  const cur = getTriggerStyle(state.settings.triggerStyle).id;
-  els.trigStyles.replaceChildren(...TRIGGER_STYLES.map(style => {
-    const btn = document.createElement('mdui-segmented-button');
-    btn.value = style.id;
-    btn.textContent = style.key ? T(style.key, style.name) : style.name;
-    return btn;
-  }));
-  setSingleValue(els.trigStyles, cur);
-
-  const previews = $('#trig-previews');
-  if (previews && previews.children.length !== TRIGGER_STYLES.length) {
-    previews.replaceChildren(...TRIGGER_STYLES.map(style => {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'trig-preview-card';
-      card.dataset.cardStyle = style.id;
-      card.setAttribute('aria-label', style.key ? T(style.key, style.name) : style.name);
-      const preview = document.createElement('div');
-      preview.className = 'trig-preview';
-      preview.dataset.previewStyle = style.id;
-      card.append(preview);
-      card.addEventListener('click', () => selectTriggerStyle(style.id));
-      return card;
-    }));
+function bindSettingsChoices() {
+  for (const { id, setting } of SETTING_CHOICES) {
+    document.getElementById(id).addEventListener('change', ({ target }) => {
+      state.settings[setting] = setting === 'panelSlots' ? clampSlots(target.value) : target.value;
+      scheduleSave();
+      if (setting === 'panelSlots') {
+        syncSlotInsertRow();
+        syncCompareViews();
+      } else if (setting === 'triggerStyle') {
+        updateTriggerSvgMsg();
+        renderPreview();
+      }
+    });
   }
-  syncTriggerPreviewSelection(cur);
 }
 
 /** 自定义 SVG 的检查结果 + 「选了自定义却没填图标」的提醒，都写在这一行里 */
@@ -3865,7 +3878,7 @@ function ensurePreviewRoot(preview) {
   const root = preview.attachShadow({ mode: 'open' });
   root.innerHTML =
     '<style>' + TRIGGER_CSS + '</style>' +
-    '<style>:host { display: flex; align-items: center; justify-content: center; } .rt-trigger { position: relative; display: flex; box-sizing: border-box; flex: none; }</style>' +
+    '<style>:host { display: block; } .rt-trigger { position: relative; display: flex; box-sizing: border-box; }</style>' +
     '<div class="rt-trigger"><span class="rt-ico"></span></div>';
   return root;
 }
@@ -3884,15 +3897,24 @@ function renderPreview() {
   const size = clampTriggerSize(state.settings.triggerSize);
   // 非法的那段会被 parseTriggerSvg 拦成空串，于是自定义卡片空着、页面按钮回落到预设
   const customSvg = parseTriggerSvg(state.settings.triggerSvg).svg;
-  for (const preview of document.querySelectorAll('.trig-preview')) {
-    const s = getTriggerStyle(preview.dataset.previewStyle);
+  for (const preview of document.querySelectorAll('.choice-trigger')) {
+    preview.style.setProperty('--choice-trigger-size', size + 'px');
+    const preset = preview.dataset.previewStyle;
+    const style = getTriggerStyle(preset || state.settings.triggerStyle);
     const root = ensurePreviewRoot(preview);
     const el = root.querySelector('.rt-trigger');
-    el.className = 'rt-trigger s-' + s.id + (light ? ' light' : '');
+    el.className = 'rt-trigger s-' + style.id + (light ? ' light' : '');
     el.style.setProperty('--rt-tr-size', size + 'px');
-    el.style.setProperty('--rt-tr-radius', s.round ? (size * 0.29).toFixed(2) + 'px' : '50%');
+    el.style.setProperty('--rt-tr-radius', style.round ? (size * 0.29).toFixed(2) + 'px' : '50%');
     el.style.setProperty('--rt-tr-font', (size * 0.47).toFixed(2) + 'px');
-    root.querySelector('.rt-ico').innerHTML = previewIcon(s, customSvg);
+    const icon = preset
+      ? previewIcon(style, customSvg)
+      : customSvg || (style.id === 'custom' ? TRIGGER_SVG_SAMPLE : previewIcon(style, ''));
+    const holder = root.querySelector('.rt-ico');
+    if (holder.__markup !== icon) {
+      holder.innerHTML = icon;
+      holder.__markup = icon;
+    }
   }
 }
 
@@ -3952,61 +3974,69 @@ function bindPalette() {
   updatePalette();
 }
 
-/** 设置页自己也跟着主题走（划词面板由 content.js 单独处理） */
-function applyTheme() {
-  const t = (state && state.settings && state.settings.theme) || 'auto';
-  let dark = true;
-  if (t === 'light') dark = false;
-  else if (t === 'auto') {
-    const q = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
-    dark = q ? !q.matches : true;
-  }
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  window.RTM3Theme.apply(document.documentElement, state?.settings?.themeColor, dark ? 'dark' : 'light');
-  updatePalette();
-  if (document.getElementById('panel-preview')?.shadowRoot) renderPanelPreview();
-  $('#theme-toggle').setAttribute('aria-pressed', String(dark));
+const THEME_MODES = [
+  ['auto', 'themeAuto', 'opt_theme_auto'],
+  ['light', 'themeLight', 'opt_theme_light'],
+  ['dark', 'themeDark', 'opt_theme_dark']
+];
 
-  renderPreview(); // 预览里的按钮底色也跟着主题变
+function applyTheme() {
+  const { theme, themeColor } = state.settings;
+  const [configuredMode, icon, label] = THEME_MODES.find(([mode]) => mode === theme) || THEME_MODES[0];
+  const mode = window.RTM3Theme.resolveMode(configuredMode);
+  document.documentElement.dataset.theme = mode;
+  window.RTM3Theme.apply(document.documentElement, themeColor, mode);
+  const button = $('#theme-toggle');
+  if (button.dataset.themeMode !== configuredMode) {
+    button.innerHTML = uiIcon(icon);
+    button.dataset.uiIcon = icon;
+    button.dataset.themeMode = configuredMode;
+  }
+  setIconBtnTip(button, T(label));
+  updatePalette();
+  if ($('#panel-preview')?.shadowRoot) renderPanelPreview();
+  renderPreview();
 }
 
+function updateContextMenuLabels() {
+  for (const label of document.querySelectorAll('[data-context-action]')) {
+    label.textContent = T('opt_context_action_label', '', [T(label.dataset.contextAction)]);
+  }
+}
 
 function bindSettings() {
   bindTargetLang();
+  bindSettingsChoices();
 
   /* 快捷键：Chromium 不给扩展改快捷键的 API（只有 getAll / onCommand —— e2e 实证
      chrome.commands.update 根本不存在），所以这里只能「显示当前绑定 + 跳转浏览器设置页」。
      重载扩展不算重新安装，manifest 里新加的 commands 不会自动绑（Alt+T 空绑的根因）——
      全新安装才会带上，否则去浏览器设置页手动设一次。 */
   if (chrome.commands && chrome.commands.getAll) {
-    /* 这三条和 manifest 的 commands 描述是同一批文案（cmdTranslateSelection 等），
-       共用 key —— 否则设置页和快捷键设置页会显示两种语言的同一个功能。 */
     const render = () => {
-      const NAMES = {
-        'translate-selection': T('cmdTranslateSelection', '翻译选中的文字'),
-        'shot-translate': T('cmdShotTranslate', '框选截图翻译'),
-        'ocr-clipboard': T('cmdOcrClipboard', '翻译剪切板中的截图')
-      };
       chrome.commands.getAll((list) => {
-        const rows = Object.entries(NAMES).flatMap(([name, label]) => {
-          const cur = (list.find((c) => c.name === name) || {}).shortcut;
-          const nameNode = document.createElement('span');
-          nameNode.textContent = label;
-          const value = document.createElement(cur ? 'kbd' : 'span');
-          value.textContent = cur ? cur.split('+').join(' + ') : T('opt_hotkey_unset', '未设置');
-          return [nameNode, value];
-        });
-        $('#hotkey-list').replaceChildren(...rows);
+        for (const cell of document.querySelectorAll('#hotkey-list [data-command]')) {
+          const shortcut = list.find(({ name }) => name === cell.dataset.command)?.shortcut;
+          if (shortcut) {
+            const key = document.createElement('kbd');
+            key.textContent = shortcut.split('+').join(' + ');
+            cell.replaceChildren(key);
+          } else {
+            cell.textContent = T('opt_hotkey_unset', '未设置');
+          }
+        }
       });
     };
     refreshHotkeysFn = render;
     render();
     $('#btn-hotkey-open').addEventListener('click', () => {
       // Edge 和 Chromium 的快捷键设置页路径同名，只有协议头不同
-      const url = /^edge/i.test(navigator.userAgent)
-        ? 'edge://extensions/shortcuts'
-        : 'chrome://extensions/shortcuts';
-      chrome.tabs.create({ url });
+      if (globalThis.browser?.commands?.openShortcutSettings) {
+        globalThis.browser.commands.openShortcutSettings();
+      } else {
+        const scheme = /\bEdg\//i.test(navigator.userAgent) ? 'edge' : 'chrome';
+        chrome.tabs.create({ url: scheme + '://extensions/shortcuts' });
+      }
       // 从设置页回来时刷新一遍绑定显示（用户可能刚设完）
       chrome.windows.getCurrent((w) => {
         if (w && typeof w.id === 'number') {
@@ -4084,11 +4114,6 @@ function bindSettings() {
     setPvVisible(document.getElementById('panel-preview').hidden);
   });
   els.btnPanelCssClear.addEventListener('click', () => setPanelCss(''));
-
-  els.trigStyles.addEventListener('change', () => {
-    if (!keepSingleValue(els.trigStyles, getTriggerStyle(state.settings.triggerStyle).id)) return;
-    selectTriggerStyle(els.trigStyles.value);
-  });
 
   // 示例图标 / 清空：都走 input 事件，保存和预览跟着走同一套
   const setTriggerSvg = (value) => {

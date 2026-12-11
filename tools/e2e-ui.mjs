@@ -1195,12 +1195,10 @@ try {
   /* 「新选配置放哪边」只在显示条数 > 1 时有意义（kniph 2026-10-17）——
      跟着「面板显示条数」联动显隐。 */
   /* **不 reload**：reload 会把后面几节的页面状态全打乱（上一版就这么挂的）。
-     直接改「面板显示条数」下拉并派发 input，联动逻辑自己会跑。 */
+     点击「面板显示条数」预览选项，联动逻辑自己会跑。 */
   const slotRowVisibility = async (n) => {
     await opt.evaluate((v) => {
-      const el = document.getElementById('s-slots');
-      el.value = String(v);
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#s-slots input[value="' + v + '"]').click();
     }, n);
     await opt.waitForTimeout(250);
     return opt.evaluate(() => {
@@ -1556,34 +1554,33 @@ try {
   await opt.waitForTimeout(200);
 
   await opt.locator('#settings-categories [data-category="trigger"]').click();
-  const styles = await opt.locator('#trig-styles mdui-segmented-button').evaluateAll(options => options.map(option => option.value));
+  const styles = await opt.locator('#trig-previews input').evaluateAll(options => options.map(option => option.value));
   check('样式选择器提供方块、地球、自定义三个预设', styles.join() === 'badge,globe,custom');
-  check('默认选中 Logo', await opt.locator('#trig-styles').evaluate(el => el.value) === 'badge' &&
-    (await opt.locator('#trig-styles mdui-segmented-button[value=badge]').innerText()).trim() === 'Logo');
+  check('默认选中 Logo', await opt.locator('#trig-previews input:checked').inputValue() === 'badge' &&
+    (await opt.locator('#trig-previews label:has(input[value=badge]) .choice-label-text').innerText()).trim() === 'Logo');
   const previewGeometry = await opt.evaluate(() => {
-    const segs = [...document.querySelectorAll('#trig-styles mdui-segmented-button')];
-    const cards = [...document.querySelectorAll('#trig-previews .trig-preview-card')];
-    return cards.map((card, i) => {
-      const name = segs[i].getBoundingClientRect();
-      const preview = card.getBoundingClientRect();
-      const icon = card.querySelector('.trig-preview').shadowRoot.querySelector('.rt-trigger').getBoundingClientRect();
+    const cards = [...document.querySelectorAll('#trig-previews .setting-choice')];
+    return cards.map(card => {
+      const name = card.querySelector('.choice-caption').getBoundingClientRect();
+      const preview = card.querySelector('.choice-scene').getBoundingClientRect();
+      const icon = card.querySelector('.choice-trigger').shadowRoot.querySelector('.rt-trigger').getBoundingClientRect();
       return {nameX: name.x, nameWidth: name.width, x: preview.x, width: preview.width, iconWidth: icon.width};
     });
   });
-  check('三个预览与分段选择项等宽对齐，按钮按实际尺寸显示',
+  check('三个预览与同一张卡的名称区域等宽对齐，按钮按实际尺寸显示',
     previewGeometry.length === 3 && previewGeometry.every(row =>
       Math.abs(row.x - row.nameX) <= 2 && Math.abs(row.width - row.nameWidth) <= 2 &&
       Math.abs(row.width - previewGeometry[0].width) <= 2 && row.iconWidth === 28));
-  await opt.locator('#trig-previews .trig-preview-card[data-card-style=globe]').click();
+  await opt.locator('#trig-previews .setting-choice:has(input[value=globe])').click();
   await opt.waitForTimeout(1300);
 
   const afterGlobe = await opt.evaluate(async () => {
-    const root = document.querySelector('.trig-preview[data-preview-style=globe]').shadowRoot;
+    const root = document.querySelector('.choice-trigger[data-preview-style=globe]').shadowRoot;
     const el = root && root.querySelector('.rt-trigger');
     const { state } = await chrome.storage.local.get('state');
     return {
       style: state.settings.triggerStyle,
-      on: [document.getElementById('trig-styles').value],
+      on: [document.querySelector('#trig-previews input:checked').value],
       cls: el ? el.className : '',
       svg: !!(el && el.querySelector('svg'))
     };
@@ -1684,11 +1681,11 @@ try {
 
   /* 「自定义」预设：不给底座，整块就是自己那段 SVG。
      两个分支都要走 —— 填了图标 / 没填图标（没填时这张卡空着；顶着示例图标的是页面按钮）。 */
-  await opt.locator('#trig-styles mdui-segmented-button[value=custom]').click();
+  await opt.locator('#trig-previews .setting-choice:has(input[value=custom])').click();
   await opt.waitForTimeout(1300);
 
   const customOn = await opt.evaluate(async () => {
-    const root = document.querySelector('.trig-preview[data-preview-style=custom]').shadowRoot;
+    const root = document.querySelector('.choice-trigger[data-preview-style=custom]').shadowRoot;
     const el = root && root.querySelector('.rt-trigger');
     const p = root.querySelector('.rt-trigger .rt-ico svg path');
     const cs = el ? getComputedStyle(el) : null;
@@ -3297,8 +3294,7 @@ try {
     check('（脚手架）面板显示条数已改成 2，否则第二条会被上限顶掉', slotsNow === 2, String(slotsNow));
     // 让页面里的 state 也更新（改 #s-slots 再派发 change，和用户手动改一样）
     await opt.evaluate(() => {
-      const el = document.querySelector('#s-slots');
-      if (el) { el.value = '2'; el.dispatchEvent(new Event('change', { bubbles: true })); }
+      document.querySelector('#s-slots input[value=2]')?.click();
     });
     await opt.waitForTimeout(400);
     await opt.evaluate(async () => {
@@ -3356,8 +3352,7 @@ try {
       state.settings.imageSlotConfigs = [];
       state.settings.panelSlots = 1;
       await chrome.storage.local.set({ state });
-      const el = document.querySelector('#s-slots');
-      if (el) { el.value = '1'; el.dispatchEvent(new Event('change', { bubbles: true })); }
+      document.querySelector('#s-slots input[value=1]')?.click();
     });
     await opt.waitForTimeout(300);
   }

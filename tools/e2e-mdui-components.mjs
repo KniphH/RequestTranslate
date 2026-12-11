@@ -336,13 +336,13 @@ try {
   assert.deepEqual(advFieldAlign, { pathH: 48, pathRestingLabelCentered: true, modeFloatingLabelSize: '12px' });
   await opt.locator('#req-blocks .request-modes mdui-segmented-button[value="basic"]').click();
 
-  // 3. Single-selection guard: clicking already-selected segmented button must NOT clear value
+  // 3. Clicking the selected choice must keep it selected.
   await opt.locator('[data-tab="settings"]').click();
   await opt.locator('#settings-categories [data-category="selection"]').click();
-  const triggerBefore = await opt.locator('#s-trigger').evaluate(el => el.value);
-  await opt.locator(`#s-trigger mdui-segmented-button[value="${triggerBefore}"]`).click();
+  const triggerBefore = await opt.locator('#s-trigger input:checked').inputValue();
+  await opt.locator(`#s-trigger label:has(input[value="${triggerBefore}"])`).click();
   await opt.waitForTimeout(150);
-  assert.equal(await opt.locator('#s-trigger').evaluate(el => el.value), triggerBefore, 'Segmented button must not deselect to empty');
+  assert.equal(await opt.locator('#s-trigger input:checked').inputValue(), triggerBefore, 'Choice must not deselect to empty');
 
   // Same for mdui-select (#s-lang)
   await opt.locator('#settings-categories [data-category="translation"]').click();

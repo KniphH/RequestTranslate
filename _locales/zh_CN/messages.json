@@ -359,7 +359,7 @@
     "description": "占位符/响应格式标签的说明"
   },
   "opt_compare": {
-    "message": "对比 $1$ 条",
+    "message": "面板显示 · $1$ 条结果",
     "description": "底栏保存状态：正在对比几条",
     "placeholders": {
       "1": {
@@ -368,7 +368,7 @@
     }
   },
   "opt_compare_cleared": {
-    "message": "对比已清空",
+    "message": "已清空结果列表",
     "description": "设置页：列表/变量/拖动"
   },
   "opt_confirm_clear_history": {
@@ -1046,19 +1046,19 @@
     "description": "设置页：set 区域"
   },
   "opt_set_058": {
-    "message": "2 条对比",
+    "message": "2 条结果",
     "description": "设置页：set 区域"
   },
   "opt_set_059": {
-    "message": "3 条对比",
+    "message": "3 条结果",
     "description": "设置页：set 区域"
   },
   "opt_set_060": {
-    "message": "4 条对比",
+    "message": "4 条结果",
     "description": "设置页：set 区域"
   },
   "opt_set_061": {
-    "message": "在“配置”列表中点击添加，右键移除。结果按配置列表顺序显示。名额已满时，加入新配置会移除对比首项。名单为空时使用当前配置。",
+    "message": "在配置列表左键点击可添加结果，右键点击可移除。结果按配置列表顺序显示。列表已满时，新选配置替换第一项。列表为空时使用当前配置。",
     "description": "设置页：set 区域",
     "html": true
   },
@@ -1544,7 +1544,7 @@
     "description": "顶栏关闭按钮的 title"
   },
   "panel_compare_note": {
-    "message": "（对比中：共 $1$ 条）",
+    "message": "（$1$ 条结果）",
     "description": "多配置对比时接在 title 后面",
     "placeholders": {
       "1": {
@@ -1879,6 +1879,10 @@
     "message": "正在翻译…",
     "description": "小圆点提示：翻译中"
   },
+  "trigger_hint_badge": {
+    "message": "主题色圆角底上的双箭头",
+    "description": "触发按钮预设的说明"
+  },
   "trigger_hint_custom": {
     "message": "没有底座，粘进来的 SVG 就是按钮本身",
     "description": "触发按钮预设的说明"
@@ -2118,7 +2122,7 @@
     "message": "在 GitHub 打开项目（新标签页）"
   },
   "opt_ui_theme": {
-    "message": "切换深浅主题"
+    "message": "主题"
   },
   "opt_ui_new_config": {
     "message": "新建配置"
@@ -2205,7 +2209,7 @@
     "message": "未找到匹配的设置。"
   },
   "opt_ui_summary_selection": {
-    "message": "触发方式、快捷键"
+    "message": "触发方式、快捷键、右键菜单"
   },
   "opt_ui_summary_translation": {
     "message": "目标语言、字数限制"
@@ -2214,7 +2218,7 @@
     "message": "按钮样式、消失时间"
   },
   "opt_ui_summary_panel": {
-    "message": "面板尺寸、主题、原文"
+    "message": "结果条数、面板尺寸、原文"
   },
   "opt_ui_summary_backup": {
     "message": "导入、导出、恢复"
@@ -2232,7 +2236,7 @@
     "message": "热键 键盘 快捷键"
   },
   "opt_ui_alias_theme": {
-    "message": "深色 暗色 浅色 亮色 外观"
+    "message": "跟随系统 深色 暗色 浅色 亮色 外观"
   },
   "opt_ui_alias_language": {
     "message": "译文语言 翻译语言"
@@ -2267,7 +2271,7 @@
     "message": "图片请求模板"
   },
   "opt_ui_slot_help": {
-    "message": "显示两条或更多结果时可用。名额已满时，放在最上面会移除最下面那条，放在最下面会移除最上面那条。"
+    "message": "面板显示两条及以上结果时可设置。如果列表已满，添加到一端会移除另一端的配置。"
   },
   "opt_ui_import_file": {
     "message": "选择要导入的备份"
@@ -2542,12 +2546,12 @@
     "description": "备份配置 Dialog：未加密导出明文密钥风险提示"
   },
   "opt_compare_badge": {
-    "message": "参与面板对比",
-    "description": "配置列表项：参与面板对比图标 Tooltip"
+    "message": "在面板中显示结果",
+    "description": "配置列表项：显示结果的配置图标 Tooltip"
   },
   "opt_compare_footer": {
-    "message": "参与面板对比 · $1$ 条",
-    "description": "配置列表底部状态栏：参与面板对比数量",
+    "message": "面板显示 · $1$ 条结果",
+    "description": "配置列表底部状态栏：显示结果的配置数量",
     "placeholders": {
       "1": {
         "content": "$1"
@@ -2557,5 +2561,46 @@
   "opt_compare_adjust": {
     "message": "调整",
     "description": "配置列表底部状态栏：跳转至面板设置的按钮"
+  },
+  "opt_selection_help_button": {
+    "message": "显示翻译按钮：选中文字后在选区旁显示按钮，点击后开始翻译。"
+  },
+  "opt_selection_help_auto": {
+    "message": "直接翻译：完成划词后立即翻译，显示结果面板。"
+  },
+  "opt_selection_help_menu": {
+    "message": "只用右键菜单：划词时不自动操作。请先启用下方对应的右键菜单项。已绑定的快捷键仍可使用。"
+  },
+  "opt_shortcuts_and_menu": {
+    "message": "快捷键与右键菜单"
+  },
+  "opt_shortcut_action": {
+    "message": "操作"
+  },
+  "opt_context_action_label": {
+    "message": "右键菜单 · $1$",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_theme_auto": {
+    "message": "主题：跟随系统"
+  },
+  "opt_theme_light": {
+    "message": "主题：浅色"
+  },
+  "opt_theme_dark": {
+    "message": "主题：深色"
+  },
+  "opt_theme_search_hint": {
+    "message": "顶栏主题按钮"
+  },
+  "opt_preview_selection": {
+    "message": "选中的文字"
+  },
+  "opt_preview_logo": {
+    "message": "Logo"
   }
 }

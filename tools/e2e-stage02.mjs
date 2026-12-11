@@ -151,7 +151,20 @@ try {
       await compare(id, `nav-${index}`, screen.locator('.top nav button:visible svg').nth(index), element.locator('svg'), iconStyles);
     }
     await compare(id, 'brand', screen.locator('.mark svg').first(), page.locator('.mark svg'), iconStyles);
-    await compare(id, 'theme', screen.locator('.top [data-id=theme] svg').first(), page.locator('#theme-toggle svg'), iconStyles);
+    const themeIcon = page.locator('#theme-toggle svg');
+    const [referenceTheme, actualTheme] = await Promise.all([
+      component(screen.locator('.top [data-id=theme] svg').first()),
+      component(themeIcon)
+    ]);
+    (components[id] ||= {}).theme = [referenceTheme, actualTheme];
+    const expectedThemeIcon = await themeIcon.evaluate((svg, mode) => {
+      const key = mode === 'dark' ? 'themeDark' : 'themeLight';
+      const { viewBox, body } = window.RT_UI_ICONS[key];
+      const glyph = new DOMParser().parseFromString('<svg>' + body + '</svg>', 'image/svg+xml').querySelector('path');
+      return [viewBox, glyph.getAttribute('d')];
+    }, theme);
+    assert.deepEqual(actualTheme.svg, expectedThemeIcon, id + ' theme SVG');
+    assert.deepEqual(actualTheme.rect.slice(2), referenceTheme.rect.slice(2), id + ' theme SVG dimensions');
     await compare(id, 'github', screen.locator('.top .github-link svg').first(), page.locator('.github-link svg'), iconStyles);
     if (['D14', 'B01', 'O04', 'V01', 'V02'].includes(id)) {
       const firstReference = screen.locator('.cfg-row').first();
@@ -197,9 +210,8 @@ try {
   }
   await page.setViewportSize({width: 390, height: 844});
   await page.locator('#settings-search').fill('深色');
-  await page.locator('#settings-results button').first().click();
-  await page.locator('.search-hit #s-theme').waitFor();
-  await page.locator('.set-group:not([hidden]) [data-list-back]').click();
+  await page.locator('#settings-results .settings-entry').first().click();
+  await page.waitForFunction(() => document.activeElement.id === 'theme-toggle');
   assert.equal(await page.locator('#settings-search').inputValue(), '深色');
   await page.locator('#settings-search').fill('zzzz no setting');
   await page.locator('#settings-empty').waitFor();

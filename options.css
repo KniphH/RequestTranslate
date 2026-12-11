@@ -401,19 +401,188 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
   color: var(--fg-faint);
 }
 
-/* Trigger style previews */
-.trig-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
-.trig-previews { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
-.trig-preview-card {
-  display: block; width: 100%; padding: 0; min-height: 0;
-  border: 1px solid var(--line); border-radius: 0; background: transparent;
-  overflow: hidden;
+/* Settings choice cards */
+.settings-detail .setting-preview-control { container: setting-preview / inline-size; }
+.setting-preview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
-.trig-preview-card:first-child { border-radius: 12px 0 0 12px; }
-.trig-preview-card:last-child { border-radius: 0 12px 12px 0; }
-.trig-preview-card + .trig-preview-card { margin-left: -1px; }
-.trig-preview-card:hover { border-color: var(--strong); position: relative; z-index: 1; }
-.trig-preview-card.is-selected { border-color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand); position: relative; z-index: 2; }
+@container setting-preview (min-width: 280px) {
+  .setting-preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container setting-preview (min-width: 440px) {
+  .setting-preview-grid:not(.setting-preview-grid-four) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container setting-preview (min-width: 592px) {
+  .setting-preview-grid-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.setting-choice {
+  position: relative;
+  display: grid;
+  grid-template-rows: 124px 1fr;
+  align-items: center;
+  min-width: 0;
+  padding: 6px;
+  gap: 6px;
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: 14px;
+  background: var(--m3-surface);
+  color: var(--m3-on-surface);
+  cursor: pointer;
+}
+.setting-choice:hover {
+  border-color: var(--m3-outline);
+  background: var(--m3-surface-container-high);
+}
+.setting-choice:has(input:checked) {
+  border-color: var(--m3-primary);
+  background: var(--m3-secondary-container);
+  color: var(--m3-on-secondary-container);
+  box-shadow: inset 0 0 0 1px var(--m3-primary);
+}
+.setting-choice:has(input:focus-visible) {
+  outline: 2px solid var(--m3-primary);
+  outline-offset: 2px;
+}
+.setting-choice input, .shortcut-menu-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  margin: 0;
+}
+.choice-caption {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  min-height: 34px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.choice-check { visibility: hidden; color: var(--m3-primary); }
+.choice-check .icon { width: 16px; height: 16px; display: block; }
+.setting-choice:has(input:checked) .choice-check { visibility: visible; }
+.choice-scene {
+  position: relative;
+  display: block;
+  align-self: stretch;
+  min-width: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 9px;
+  background: var(--m3-surface-container-low);
+  border: 1px solid var(--m3-outline-variant);
+  color: var(--m3-on-surface);
+}
+.choice-page-toolbar {
+  display: block;
+  height: 17px;
+  background: var(--m3-surface-container-high);
+  border-bottom: 1px solid var(--m3-outline-variant);
+}
+.choice-page-toolbar::before {
+  content: "";
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 100%;
+  margin: 6px 8px;
+  background: var(--m3-outline);
+  box-shadow: 5px 0 var(--m3-outline), 10px 0 var(--m3-outline);
+}
+.choice-page-text { display: grid; justify-items: start; gap: 6px; padding: 12px 9px; }
+.choice-line {
+  display: block;
+  width: 80%;
+  height: 4px;
+  border-radius: 8px;
+  background: var(--m3-outline-variant);
+  background: color-mix(in srgb, var(--m3-on-surface) 23%, transparent);
+}
+.choice-line:nth-child(even) { width: 62%; }
+.choice-selection {
+  border-radius: 3px;
+  padding: 2px 4px;
+  background: var(--m3-primary-container);
+  color: var(--m3-on-primary-container);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.choice-trigger {
+  position: absolute;
+  inset-block-start: min(62px, calc(100% - var(--choice-trigger-size, 28px) - 7px));
+  inset-inline-start: clamp(7px, calc(100% - var(--choice-trigger-size, 28px) - 7px), 82px);
+}
+.choice-menu, .choice-panel {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid var(--m3-outline-variant);
+  background: var(--m3-surface);
+  border-radius: 7px;
+  box-shadow: 0 2px 7px #0003;
+}
+.choice-menu {
+  display: grid;
+  gap: 4px;
+  bottom: 6px;
+  inset-inline-start: clamp(5px, calc(100% - 147px), 76px);
+  width: min(142px, calc(100% - 10px));
+  padding: 6px 3px 3px;
+}
+.choice-menu > .choice-line { margin-inline-start: 4px; width: 45%; opacity: .65; }
+.choice-menu-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 4px;
+  background: var(--m3-secondary-container);
+  color: var(--m3-on-secondary-container);
+  font-size: 8.5px;
+  line-height: 1.2;
+}
+.choice-menu-action .icon { width: 12px; height: 12px; flex: none; }
+.choice-panel {
+  display: grid;
+  grid-template-rows: 13px 13px minmax(0, 1fr);
+  inset: 9px 10%;
+  padding: 0 0 2px;
+}
+.choice-panel--overlay {
+  inset: auto auto 5px auto;
+  inset-inline-start: clamp(5px, calc(100% - 117px), 76px);
+  width: min(112px, calc(100% - 10px));
+  height: 57px;
+}
+.choice-panel-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-inline: 5px;
+  border-bottom: 1px solid var(--m3-outline-variant);
+  background: var(--m3-surface-container-high);
+}
+.choice-panel-toolbar .choice-line { width: 31%; margin-inline-end: auto; background: var(--m3-primary); opacity: .75; }
+.choice-panel-toolbar .icon { width: 9px; height: 9px; color: var(--m3-on-surface-variant); }
+.choice-panel-src { display: grid; align-items: center; padding-inline: 5px; background: var(--m3-surface-container-low); }
+.choice-panel-results { display: grid; grid-auto-rows: minmax(0, 1fr); }
+.choice-panel-result {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  padding-inline: 5px;
+  border-top: 1px solid var(--m3-outline-variant);
+}
+.choice-panel-result .choice-line { height: 3px; }
+.choice-panel-result .choice-line:first-child { width: 30%; background: var(--m3-primary); opacity: .65; }
+
 #s-trigsvg {
   font-family: var(--mono);
   font-size: 12.5px;
@@ -425,14 +594,6 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
 .trig-svg-msg.ok { color: var(--ok); }
 .trig-svg-msg.bad,
 .trig-svg-msg.warn { color: var(--warn); }
-.trig-preview {
-  width: 100%; height: 112px;
-  display: flex; align-items: center; justify-content: center;
-  background:
-    linear-gradient(45deg, var(--line-soft) 25%, transparent 25%, transparent 75%, var(--line-soft) 75%) 0 0 / 12px 12px,
-    linear-gradient(45deg, var(--line-soft) 25%, transparent 25%, transparent 75%, var(--line-soft) 75%) 6px 6px / 12px 12px,
-    var(--bg);
-}
 .trig-examples { display: flex; gap: 8px; flex-wrap: wrap; }
 .trig-ex,
 .card-actions mdui-button { height: 36px; font-size: 13px; }
@@ -940,6 +1101,10 @@ mdui-card.detail-card {
   font-size: 14px;
   overflow: visible;
 }
+.setting-card-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.settings-detail .setting-card-group > .setting:not(:only-child) { --shape-corner: 5px; }
+.settings-detail .setting-card-group > .setting:first-child:not(:only-child) { --shape-corner: 16px 16px 5px 5px; }
+.settings-detail .setting-card-group > .setting:last-child:not(:only-child) { --shape-corner: 5px 5px 16px 16px; }
 .settings-detail .setting.danger-card {
   background-color: var(--bg);
   --mdui-color-background: var(--mdui-color-surface);
@@ -1059,9 +1224,47 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 .card-wide .card-control > textarea { width: 100%; min-height: 96px; font: 12.5px/1.6 var(--mono); background: var(--bg); }
 .card-wide .setting-checks { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px; }
 .card-actions { display: flex; justify-content: flex-end; align-items: flex-start; flex-wrap: wrap; gap: 8px; }
-.shortcut-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; color: var(--text); line-height: 1.75; }
-.shortcut-grid > :nth-child(even) { text-align: right; color: var(--muted); }
-#hotkey-list + .link { justify-self: end; }
+.card-wide .shortcut-control { container: shortcuts / inline-size; }
+.shortcut-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.shortcut-table :is(th, td) {
+  padding: 8px 10px;
+  text-align: center;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.shortcut-table thead { color: var(--muted); font-size: 12px; }
+.shortcut-table tr > :first-child { text-align: start; padding-inline-start: 0; }
+.shortcut-table thead tr > :first-child { width: 48%; }
+.shortcut-table thead tr > :not(:first-child) { width: 26%; }
+.shortcut-table tbody tr { border-top: 1px solid var(--line); }
+.shortcut-table tbody th { font-weight: 500; }
+.shortcut-table tr.search-hit { background: var(--m3-secondary-container); }
+.shortcut-table kbd { font-family: var(--mono); white-space: normal; }
+.shortcut-table [data-command]:not(:has(kbd)) { color: var(--muted); }
+.shortcut-cell-label { display: none; }
+#btn-hotkey-open { justify-self: end; max-width: 100%; height: auto; }
+#btn-hotkey-open::part(button) { height: auto; min-height: 36px; white-space: normal; }
+@container shortcuts (max-width: 390px) {
+  .shortcut-table, .shortcut-table tbody { display: block; }
+  .shortcut-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .shortcut-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    padding-block: 6px;
+    column-gap: 8px;
+  }
+  .shortcut-table tbody tr > :first-child { grid-column: 1 / -1; padding: 4px 0; }
+  .shortcut-table tbody tr > :is(th, td) { width: auto; }
+  .shortcut-table tbody td { display: grid; align-items: center; justify-items: start; min-height: 48px; padding: 0; text-align: start; }
+  .shortcut-cell-label { display: block; font-size: 11px; color: var(--muted); }
+}
 
 .settings-detail .setting.search-hit {
   --mdui-color-surface-container-highest: var(--mdui-color-secondary-container);
