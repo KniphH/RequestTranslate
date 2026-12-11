@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>RequestTranslate</title>
+<link rel="icon" type="image/svg+xml" href="icons/logo.svg">
 <script src="lib/m3-palettes.js"></script>
 <script src="lib/m3-theme.js"></script>
 <link rel="stylesheet" href="lib/vendor/mdui.css">
@@ -255,7 +256,10 @@
             </div>
 
             <mdui-card variant="filled" class="setting card-wide">
-              <div class="card-label"><span id="shortcut-title" data-i18n="opt_shortcuts_and_menu">快捷键与右键菜单</span></div>
+              <div class="card-label setting-heading">
+                <span id="shortcut-title" data-i18n="opt_shortcuts_and_menu">快捷键与右键菜单</span>
+                <mdui-button id="btn-hotkey-open" variant="outlined"><span slot="icon" data-ui-icon="out"></span><span data-i18n="opt_set_045">打开浏览器快捷键设置</span></mdui-button>
+              </div>
               <div class="card-control shortcut-control">
                 <table id="hotkey-list" class="shortcut-table" role="table" aria-labelledby="shortcut-title">
                   <thead role="rowgroup"><tr role="row">
@@ -281,7 +285,6 @@
                     </tr>
                   </tbody>
                 </table>
-                <mdui-button id="btn-hotkey-open" variant="text" class="link"><span slot="icon" data-ui-icon="out"></span><span data-i18n="opt_set_045">打开浏览器快捷键设置</span></mdui-button>
               </div>
             </mdui-card>
           </div>
@@ -315,12 +318,26 @@
           <mdui-top-app-bar class="settings-title" data-mobile-app-bar variant="small"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_068">翻译按钮</h1></mdui-top-app-bar-title></mdui-top-app-bar>
           <div class="set-group-body">
 
-            <mdui-card variant="filled" class="setting card-wide">
-              <div class="card-label"><span id="trig-previews-label" data-i18n="opt_set_069">按钮样式</span></div>
-              <div class="card-control setting-preview-control">
-                <div id="trig-previews" class="setting-preview-grid" role="radiogroup" aria-labelledby="trig-previews-label"></div>
-              </div>
-            </mdui-card>
+            <div class="setting-card-group">
+              <mdui-card variant="filled" class="setting card-wide">
+                <div class="card-label"><span id="trig-previews-label" data-i18n="opt_set_069">按钮样式</span></div>
+                <div class="card-control setting-preview-control">
+                  <div id="trig-previews" class="setting-preview-grid" role="radiogroup" aria-labelledby="trig-previews-label"></div>
+                </div>
+              </mdui-card>
+              <mdui-card variant="filled" class="setting card-wide" id="trigger-svg-card" hidden>
+                <div class="card-label"><label for="s-trigsvg" data-i18n="opt_set_076">自定义图标（SVG）</label></div>
+                <div class="card-control"><textarea id="s-trigsvg" spellcheck="false" rows="6" placeholder="&lt;svg viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot;&gt;&#10;  &lt;path d=&quot;M4 12h10M9 7l5 5-5 5&quot;/&gt;&#10;&lt;/svg&gt;"></textarea>
+                  <p class="trig-svg-msg" id="s-trigsvg-msg" hidden></p>
+                  <div class="card-actions"><mdui-collapse class="help-collapse" accordion><mdui-collapse-item value="open" class="help-details">
+                    <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_svg_help">SVG 用法</span></button>
+                    <p class="hint" data-i18n-html="opt_hint_trigsvg">粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。<code>currentColor</code> 跟随主题。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。</p>
+                  </mdui-collapse-item></mdui-collapse><div class="trig-examples">
+                    <mdui-button id="btn-trigsvg-demo" variant="outlined" class="trig-ex"><span slot="icon" data-ui-icon="code"></span><span data-i18n="opt_set_080">插入示例图标</span></mdui-button>
+                    <mdui-button id="btn-trigsvg-clear" variant="outlined" class="trig-ex"><span slot="icon" data-ui-icon="clear"></span><span data-i18n="opt_set_081">清空</span></mdui-button>
+                  </div></div></div>
+              </mdui-card>
+            </div>
 
             <mdui-card variant="filled" class="setting card-wide setting-group-card">
               <div class="card-label"><span data-i18n="opt_trigger_params_group">按钮参数</span></div>
@@ -341,19 +358,6 @@
                   </div>
                 </div>
               </div>
-            </mdui-card>
-
-            <mdui-card variant="filled" class="setting card-wide">
-              <div class="card-label"><label for="s-trigsvg" data-i18n="opt_set_076">自定义图标（SVG）</label></div>
-              <div class="card-control"><textarea id="s-trigsvg" spellcheck="false" rows="6" placeholder="&lt;svg viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot;&gt;&#10;  &lt;path d=&quot;M4 12h10M9 7l5 5-5 5&quot;/&gt;&#10;&lt;/svg&gt;"></textarea>
-                <p class="trig-svg-msg" id="s-trigsvg-msg" hidden></p>
-                <div class="card-actions"><mdui-collapse class="help-collapse" accordion><mdui-collapse-item value="open" class="help-details">
-                  <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_svg_help">SVG 用法</span></button>
-                  <p class="hint" data-i18n-html="opt_hint_trigsvg">粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。<code>currentColor</code> 跟随主题。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。</p>
-                </mdui-collapse-item></mdui-collapse><div class="trig-examples">
-                  <mdui-button id="btn-trigsvg-demo" variant="outlined" class="trig-ex"><span slot="icon" data-ui-icon="code"></span><span data-i18n="opt_set_080">插入示例图标</span></mdui-button>
-                  <mdui-button id="btn-trigsvg-clear" variant="outlined" class="trig-ex"><span slot="icon" data-ui-icon="clear"></span><span data-i18n="opt_set_081">清空</span></mdui-button>
-                </div></div></div>
             </mdui-card>
           </div>
         </article>

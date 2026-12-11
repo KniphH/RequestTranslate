@@ -71,7 +71,7 @@ import { localizeResult } from './lib/localize.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
 import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
-import { bindOptionsNavigation, bindSettingsDirectory, narrowOptions, openOptionsDetail } from './lib/options-navigation.js';
+import { animateOptionsNavigation, bindOptionsNavigation, bindSettingsDirectory, narrowOptions, openOptionsDetail } from './lib/options-navigation.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
 import { ADAPTERS } from './lib/adapters.js';
 import { BUILTIN_VAR_HINTS, VAR_HINT_KEYS, TARGET_PRESETS, orderedLangCodes, defaultTargetNames, langDisplayName, isSecretVar, modelCandidates, modelVarFor } from './lib/template.js';
@@ -458,12 +458,16 @@ function syncNavSelection(tab) {
 
 function activateTab(tab) {
   if (!tab) return;
+  const panels = [...document.querySelectorAll('.tabpanel')];
+  const targetPanel = panels.find(panel => panel.dataset.panel === tab);
+  if (!targetPanel) return;
+  const changedTab = tab !== currentTab;
+  if (!changedTab && !(narrowOptions.matches && targetPanel.classList.contains('show-detail'))) return;
   currentTab = tab;
   ensureTabReady(tab);
   syncNavSelection(tab);
-  const targetPanel = document.querySelector('[data-panel="' + tab + '"]');
-  if (targetPanel) targetPanel.classList.remove('show-detail');
-  document.querySelectorAll('.tabpanel').forEach((p) => {
+  targetPanel.classList.remove('show-detail');
+  panels.forEach((p) => {
     const on = p.dataset.panel === tab;
     p.classList.toggle('is-active', on);
     p.toggleAttribute('hidden', !on);
@@ -475,6 +479,7 @@ function activateTab(tab) {
     renderOcrPreview();
   }
   if (tab === 'settings') renderPanelPreview();
+  animateOptionsNavigation(targetPanel, changedTab ? 'tab' : 'none');
 }
 
 function bindTabs() {
@@ -1177,11 +1182,12 @@ function summarizeUrl(text, empty) {
 }
 
 function selectConfig(id) {
+  const listScroll = window.scrollY;
   flushEditor();
   editingId = id;
   state.activeConfigId = id;
   refreshConfigViews();
-  openOptionsDetail(els.editor.closest('.tabpanel'));
+  openOptionsDetail(els.editor.closest('.tabpanel'), listScroll);
 }
 
 /* ---- 编辑器 ---- */
@@ -1594,6 +1600,7 @@ function bindConfigList() {
   });
 
   $('#btn-new').addEventListener('click', () => {
+    const listScroll = window.scrollY;
     flushEditor();
     const cfg = {
       id: uid(),
@@ -1611,7 +1618,7 @@ function bindConfigList() {
     editingId = cfg.id;
     state.activeConfigId = cfg.id;
     refreshConfigViews();
-    openOptionsDetail(els.editor.closest('.tabpanel'));
+    openOptionsDetail(els.editor.closest('.tabpanel'), listScroll);
     els.name.focus();
     els.name.select();
   });
@@ -2193,10 +2200,11 @@ function moveVariable(id, to) {
 function bindVars() {
   const editor = $('#vars-editor');
   $('#btn-add-var').addEventListener('click', () => {
+    const listScroll = window.scrollY;
     state.vars.push({name: '', value: ''});
     editingVarIdx = state.vars.length - 1;
     renderVars();
-    openOptionsDetail(editor.closest('.tabpanel'));
+    openOptionsDetail(editor.closest('.tabpanel'), listScroll);
     $('#var-name').focus();
     persist();
   });
@@ -2293,9 +2301,10 @@ function renderVariableList() {
     total: state.vars.length,
     listEl: els.varsBody,
     onSelect: () => {
+      const listScroll = window.scrollY;
       editingVarIdx = index;
       renderVars();
-      openOptionsDetail($('#vars-editor').closest('.tabpanel'));
+      openOptionsDetail($('#vars-editor').closest('.tabpanel'), listScroll);
     },
     onMove: moveVariable
   })));
@@ -2497,12 +2506,13 @@ function renderImageConfigList() {
 }
 
 function selectImageConfig(id) {
+  const listScroll = window.scrollY;
   state.ocr.imageConfigId = id;
   renderImageConfigList();
   renderOcrPreview();
   els.ocrTestResult.hidden = true;
   persist(false);
-  openOptionsDetail(els.ocrEditor.closest('.tabpanel'));
+  openOptionsDetail(els.ocrEditor.closest('.tabpanel'), listScroll);
 }
 
 /**
@@ -2690,13 +2700,14 @@ function collectOcrEditor() {
 }
 
 function selectOcr(id) {
+  const listScroll = window.scrollY;
   collectOcrEditor();
   editingOcrId = id;
   state.ocr.activeId = id;
   renderOcrList();
   renderOcrEditor();
   persist(false);
-  openOptionsDetail(els.ocrEditor.closest('.tabpanel'));
+  openOptionsDetail(els.ocrEditor.closest('.tabpanel'), listScroll);
 }
 
 function bindOcr() {
@@ -2761,6 +2772,7 @@ function bindOcr() {
   });
 
   els.btnOcrNew.addEventListener('click', () => {
+    const listScroll = window.scrollY;
     collectOcrEditor();
     // 新供应商的初始模板直接抄内置那条 —— 手抄一份的话，改了内置模板这里会漂。
     // **不预填备注**：原来塞过一句「照着内置那条改：换地址、模型名、提示词，占位符别动」——
@@ -2776,7 +2788,7 @@ function bindOcr() {
     renderOcrList();
     renderOcrEditor();
     // 落到名称框上（请求模板默认收起，聚焦它还得先摊块）
-    openOptionsDetail(els.ocrEditor.closest('.tabpanel'));
+    openOptionsDetail(els.ocrEditor.closest('.tabpanel'), listScroll);
     els.oName.focus();
     els.oName.select();
     scheduleSave();
@@ -3850,6 +3862,12 @@ function updateTriggerSvgMsg() {
   if (!els.trigSvgMsg) return;
   const raw = els.trigSvg.value.trim();
   const style = getTriggerStyle(state.settings.triggerStyle);
+  const editor = $('#trigger-svg-card');
+  const hideEditor = style.id !== 'custom';
+  if (editor.hidden !== hideEditor) {
+    editor.hidden = hideEditor;
+    settingsDir?.refreshSearch();
+  }
   if (!raw) {
     // 没填图标本身没什么好说的 —— 除非现在选的是「自定义」，那按钮上顶着的
     // 是个占位图标，得说一声（不做静默回退）

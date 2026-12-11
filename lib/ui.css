@@ -70,6 +70,14 @@ mdui-collapse-item:not(.is-open) .rb-fold .icon { transform: rotate(-90deg); }
 mdui-button { font-family: var(--body); }
 mdui-button[variant=text] { height: 36px; }
 mdui-button [slot=icon] svg.icon, mdui-button [slot=end-icon] svg.icon { width: 18px; height: 18px; }
+/* Keep the label padding out of the outer insets of icon-and-text buttons. */
+mdui-button:where([icon], :has(> [slot=icon])):not(:where([end-icon], :has(> [slot=end-icon])))::part(label) {
+  padding-inline: 0;
+}
+mdui-button:where([icon], :has(> [slot=icon])):not(:where([end-icon], :has(> [slot=end-icon])))::part(icon),
+mdui-button:where([icon], :has(> [slot=icon])):not(:where([end-icon], :has(> [slot=end-icon])))::part(loading) {
+  margin-inline-end: 8px;
+}
 mdui-button.danger {
   --mdui-color-primary: var(--mdui-color-error);
   --mdui-color-on-primary: var(--mdui-color-on-error);

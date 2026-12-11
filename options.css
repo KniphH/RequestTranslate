@@ -10,8 +10,15 @@
   --scroll: var(--strong); --scroll-hover: var(--muted);
   --sidebar-width: 296px;
   --editor-pad: 32px;
-  --list-top: 20px;
-  --settings-top: 20px;
+  --pane-top: 24px;
+  --pane-heading-height: 48px;
+  --pane-heading-gap: 12px;
+  --list-inline-pad: 12px;
+  --list-item-height: 52px;
+  --list-item-gap: 6px;
+  --list-item-radius: 28px;
+  --list-item-pad: 14px;
+  --list-item-icon-gap: 10px;
 }
 
 /* Desktop Top App Bar & Primary MDUI Tabs */
@@ -125,13 +132,13 @@ mdui-dropdown > mdui-tooltip[slot=trigger] {
 .list-title h2 { display: flex; align-items: baseline; gap: 6px; margin: 0; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
 
 /* Sortable sidebar lists (full-row selection/hover/focus/pressed pill & desktop horizontal move buttons) */
-.list-body{display:grid;align-content:start;gap:6px}
+.list-body{display:grid;align-content:start;gap:var(--list-item-gap)}
 .cfg-row{
   display:grid;
   grid-template-columns:minmax(0,1fr) auto;
   align-items:center;
   min-width:0;
-  border-radius:28px;
+  border-radius:var(--list-item-radius);
   position:relative;
   gap:2px;
   padding-inline-end:8px;
@@ -141,7 +148,7 @@ mdui-dropdown > mdui-tooltip[slot=trigger] {
 .cfg-row-ripple{
   position:absolute;
   inset:0;
-  border-radius:28px;
+  border-radius:var(--list-item-radius);
   pointer-events:none;
   z-index:0;
 }
@@ -160,14 +167,14 @@ mdui-dropdown > mdui-tooltip[slot=trigger] {
 .cfg-grip svg{pointer-events:none}
 .order{font:11.5px var(--mono);color:var(--muted);text-align:center;min-width:20px}
 .cfg-item{
-  min-width:0;width:100%;--shape-corner-rounded:28px;
+  min-width:0;width:100%;--shape-corner-rounded:var(--list-item-radius);
   --mdui-state-layer-hover:0;--mdui-state-layer-focus:0;--mdui-state-layer-pressed:0;
 }
 .cfg-row .cfg-item,.cfg-row .cfg-item[active]{background-color:transparent}
-.cfg-item::part(container){min-height:52px;padding:7px 6px 7px 14px}
-.cfg-item::part(icon){margin-right:10px}
-.cfg-item::part(headline){font-size:14px;font-weight:620;line-height:1.35}
-.cfg-item::part(description){font-size:11.5px;line-height:1.35}
+.cfg-item::part(container){min-height:var(--list-item-height);padding:7px 6px 7px var(--list-item-pad)}
+.cfg-item::part(icon){margin-inline-end:var(--list-item-icon-gap)}
+.cfg-item::part(headline), .settings-entry::part(headline){font-size:14px;font-weight:620;line-height:1.35}
+.cfg-item::part(description), .settings-entry::part(description){font-size:11.5px;line-height:1.35}
 .cfg-item .name{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
 .cfg-name-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cfg-compare-tip{display:inline-flex;align-items:center;flex:none}
@@ -251,16 +258,17 @@ mdui-button-icon.title-edit-btn svg.icon{width:15px;height:15px}
 .settings-search mdui-text-field::part(icon){margin-right:8px}
 .settings-index-list{min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px}
 .category-list,.settings-results{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
-.settings-entry{--shape-corner-rounded:28px}
-.settings-entry::part(container){min-height:54px;padding:8px 14px}
-.settings-entry::part(icon){margin-right:12px;color:var(--brand-ink)}
+.settings-entry{--shape-corner-rounded:var(--list-item-radius)}
+.settings-entry::part(container){min-height:var(--list-item-height);padding:7px var(--list-item-pad)}
+.settings-entry::part(icon){margin-inline-end:var(--list-item-icon-gap);color:var(--brand-ink)}
 .settings-entry::part(end-icon){margin-left:8px;color:var(--muted)}
-.settings-entry::part(headline){font-size:14px;font-weight:600;line-height:1.35}
-.settings-entry::part(description){font-size:11.5px;line-height:1.35}
 .settings-entry-chevron .icon{width:14px;height:14px}
 @media (max-width: 640px) {
   .settings-entry[active]{background:transparent}
   .settings-entry[active]::part(headline){color:rgb(var(--mdui-color-on-surface))}
+  .settings-entry::part(container){min-height:54px;padding-block:8px}
+  .settings-entry::part(icon){margin-inline-end:12px}
+  .settings-entry::part(headline){font-weight:600}
 }
 .settings-empty{padding:14px 10px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .search-hit{outline:2px solid var(--focus);outline-offset:2px}
@@ -409,7 +417,7 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
   gap: 8px;
 }
 @container setting-preview (min-width: 280px) {
-  .setting-preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .setting-preview-grid-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container setting-preview (min-width: 440px) {
   .setting-preview-grid:not(.setting-preview-grid-four) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -430,6 +438,15 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
   background: var(--m3-surface);
   color: var(--m3-on-surface);
   cursor: pointer;
+}
+@container setting-preview (width < 440px) {
+  .setting-preview-grid:not(.setting-preview-grid-four) .setting-choice { grid-template-rows: 108px 1fr; }
+  .setting-preview-grid:not(.setting-preview-grid-four) .setting-choice > :is(.choice-scene, .choice-caption) {
+    justify-self: center; width: 100%; max-width: 340px;
+  }
+}
+@container setting-preview (width < 280px) {
+  .setting-preview-grid-four .setting-choice { grid-template-rows: 108px 1fr; }
 }
 .setting-choice:hover {
   border-color: var(--m3-outline);
@@ -455,9 +472,8 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
 }
 .choice-caption {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
   padding: 2px 4px;
   min-height: 34px;
   font-size: 12.5px;
@@ -465,7 +481,9 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
-.choice-check { visibility: hidden; color: var(--m3-primary); }
+.choice-check, .choice-label-text { grid-area: 1 / 1; }
+.choice-check { justify-self: start; visibility: hidden; color: var(--m3-primary); }
+.choice-label-text { text-align: center; padding-inline: 22px; }
 .choice-check .icon { width: 16px; height: 16px; display: block; }
 .setting-choice:has(input:checked) .choice-check { visibility: visible; }
 .choice-scene {
@@ -935,12 +953,11 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
   background: var(--m3-surface-container);
   --mdui-color-background: var(--mdui-color-surface-container);
   border-right: 1px solid var(--line);
-  padding: var(--list-top) 12px;
+  padding: var(--pane-top) var(--list-inline-pad);
 }
-.settings-sidebar { --list-top: var(--settings-top); }
 
 .editor, .settings-detail { min-width: 0; min-height: 0; overflow-y: auto; container-type: inline-size; container-name: content-pane; }
-.editor { padding: 24px max(var(--editor-pad), calc((100% - 860px) / 2)) 36px; }
+.editor { padding: var(--pane-top) max(var(--editor-pad), calc((100% - 860px) / 2)) 36px; }
 mdui-card.detail-card {
   min-width: 0;
   margin: 0;
@@ -1022,6 +1039,29 @@ mdui-card.detail-card {
 #ocr-editor:not(.is-imgcfg) .ocr-direct-tools { display: none; }
 
 @media (min-width: 641px) {
+  mdui-top-app-bar:is(.list-title, .editor-title, .settings-title)[data-mobile-app-bar] {
+    height: var(--pane-heading-height);
+    margin-bottom: var(--pane-heading-gap);
+  }
+  .settings-search { display: flex; align-items: center; height: var(--pane-heading-height); }
+  .settings-index { gap: var(--pane-heading-gap); }
+  .settings-index-list { padding: 0; }
+  .category-list, .settings-results { gap: var(--list-item-gap); }
+  .rt input.editor-name {
+    max-width: 100%;
+    padding-inline: 0;
+    border-inline: 0;
+  }
+  .rt input.editor-name:not(:read-only):hover {
+    border-color: transparent;
+    outline: 1px solid var(--line);
+    outline-offset: 2px;
+  }
+  .rt input.editor-name:not(:read-only):focus {
+    border-color: transparent;
+    outline: 1px solid var(--brand);
+    outline-offset: 2px;
+  }
   :is([data-panel="configs"], [data-panel="ocr"]) > .list { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
   .list-body, .builtin-entries { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
   :is(.list, .list-body, .builtin-entries, .settings-index-list) { scrollbar-width: none; }
@@ -1081,7 +1121,7 @@ mdui-card.detail-card {
 
 /* Settings M3 Cards (mdui-card[variant=filled]) */
 .settings-detail {
-  padding: 24px max(var(--editor-pad), calc((100% - 860px) / 2)) 36px;
+  padding: var(--pane-top) max(var(--editor-pad), calc((100% - 860px) / 2)) 36px;
   --setting-control-height: 40px;
   --setting-number-width: 112px;
   --setting-select-width: 196px;
@@ -1102,9 +1142,13 @@ mdui-card.detail-card {
   overflow: visible;
 }
 .setting-card-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
-.settings-detail .setting-card-group > .setting:not(:only-child) { --shape-corner: 5px; }
-.settings-detail .setting-card-group > .setting:first-child:not(:only-child) { --shape-corner: 16px 16px 5px 5px; }
-.settings-detail .setting-card-group > .setting:last-child:not(:only-child) { --shape-corner: 5px 5px 16px 16px; }
+.settings-detail .setting-card-group > .setting {
+  --group-top-corner: 16px;
+  --group-bottom-corner: 16px;
+  --shape-corner: var(--group-top-corner) var(--group-top-corner) var(--group-bottom-corner) var(--group-bottom-corner);
+}
+.settings-detail .setting-card-group > .setting:not([hidden]) ~ .setting { --group-top-corner: 5px; }
+.settings-detail .setting-card-group > .setting:has(~ .setting:not([hidden])) { --group-bottom-corner: 5px; }
 .settings-detail .setting.danger-card {
   background-color: var(--bg);
   --mdui-color-background: var(--mdui-color-surface);
@@ -1225,25 +1269,29 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 .card-wide .setting-checks { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px; }
 .card-actions { display: flex; justify-content: flex-end; align-items: flex-start; flex-wrap: wrap; gap: 8px; }
 .card-wide .shortcut-control { container: shortcuts / inline-size; }
-.shortcut-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.setting-heading { flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; }
+.setting-heading > mdui-button { margin-inline-start: auto; max-width: 100%; height: auto; min-height: 40px; }
+.setting-heading > mdui-button::part(button) { min-height: 38px; white-space: normal; }
+.shortcut-table { width: 100%; border-collapse: collapse; }
 .shortcut-table :is(th, td) {
-  padding: 8px 10px;
+  padding: 2px 12px;
   text-align: center;
+  vertical-align: middle;
   line-height: 1.4;
-  overflow-wrap: anywhere;
 }
 .shortcut-table thead { color: var(--muted); font-size: 12px; }
-.shortcut-table tr > :first-child { text-align: start; padding-inline-start: 0; }
-.shortcut-table thead tr > :first-child { width: 48%; }
-.shortcut-table thead tr > :not(:first-child) { width: 26%; }
+.shortcut-table thead th { padding-block: 4px 6px; }
+.shortcut-table tr > :first-child { text-align: start; padding-inline-start: 0; overflow-wrap: anywhere; }
+.shortcut-table tr > :last-child { padding-inline-end: 0; }
+@container shortcuts (width > 390px) {
+  .shortcut-table tr > :not(:first-child) { width: 1%; white-space: nowrap; }
+}
 .shortcut-table tbody tr { border-top: 1px solid var(--line); }
 .shortcut-table tbody th { font-weight: 500; }
 .shortcut-table tr.search-hit { background: var(--m3-secondary-container); }
-.shortcut-table kbd { font-family: var(--mono); white-space: normal; }
+.shortcut-table kbd { font-family: var(--mono); }
 .shortcut-table [data-command]:not(:has(kbd)) { color: var(--muted); }
 .shortcut-cell-label { display: none; }
-#btn-hotkey-open { justify-self: end; max-width: 100%; height: auto; }
-#btn-hotkey-open::part(button) { height: auto; min-height: 36px; white-space: normal; }
 @container shortcuts (max-width: 390px) {
   .shortcut-table, .shortcut-table tbody { display: block; }
   .shortcut-table thead {
@@ -1334,19 +1382,16 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 }
 
 @media (max-width: 1030px) {
-  :root { --sidebar-width: 264px; --editor-pad: 22px; }
-  .editor, .settings-detail { padding-block-start: 20px; }
+  :root { --sidebar-width: 264px; --editor-pad: 22px; --pane-top: 20px; }
   mdui-top-app-bar.top { padding-inline: 18px; }
   .top-tabs mdui-tab::part(container) { padding-inline: 14px; }
 }
 @media (max-width: 800px) {
-  :root { --sidebar-width: 228px; --editor-pad: 16px; --list-top: 16px; --settings-top: 16px; }
-  .editor, .settings-detail { padding-block-start: 16px; }
+  :root { --sidebar-width: 228px; --editor-pad: 16px; --pane-top: 16px; --list-inline-pad: 8px; }
   mdui-card.detail-card, .settings-detail .setting { padding: 16px; }
   mdui-top-app-bar.top { padding-inline: 12px; column-gap: 8px; }
   .brand { font-size: 14.5px; gap: 8px; }
   .top-tabs mdui-tab::part(container) { padding-inline: 10px; gap: 6px; }
-  .list { padding-inline: 8px; }
   .list-title h2 { font-size: 14px; }
 }
 @media (max-width: 720px) {
