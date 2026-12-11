@@ -241,7 +241,7 @@
     "trigger_dot_err": "Translation failed",
     "trigger_dot_ok": "Translated",
     "trigger_dot_on": "Translating…",
-    "trigger_hint_badge": "Rounded purple gradient tile with the character in the middle. The default size is 28px and can be changed in the settings below.",
+    "trigger_hint_badge": "Double arrows on a rounded tile that follows the theme color.",
     "trigger_hint_custom": "No base plate; the SVG you paste is the button itself",
     "trigger_hint_globe": "Round base with a line-drawn globe",
     "trigger_style_badge": "Character tile",

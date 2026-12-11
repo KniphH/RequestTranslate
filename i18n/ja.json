@@ -241,7 +241,7 @@
     "trigger_dot_err": "翻訳に失敗しました",
     "trigger_dot_ok": "翻訳しました",
     "trigger_dot_on": "翻訳中…",
-    "trigger_hint_badge": "中央に文字を配置した、角丸の紫グラデーションタイルです。デフォルトサイズは 28px で、下の設定で変更できます。",
+    "trigger_hint_badge": "テーマ色に連動する角丸の背景に、2 本の矢印を表示します。",
     "trigger_hint_custom": "土台はありません。貼り付けた SVG がそのままボタンになります",
     "trigger_hint_globe": "円形の土台 + 線画の地球（経緯線あり）",
     "trigger_style_badge": "文字タイル",

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icons/icon128.png" width="96" alt="RequestTranslate icon">
+<img src="icons/logo.svg" width="96" alt="RequestTranslate icon">
 
 # RequestTranslate
 

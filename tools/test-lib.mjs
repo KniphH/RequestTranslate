@@ -850,7 +850,14 @@ section('11. 翻译按钮：样式预设与尺寸');
   const badge = getTriggerStyle('badge');
   check('Logo 使用圆角背景和双箭头 SVG',
     badge.round && badge.name === 'Logo' && BRAND_MARK_SVG.includes('path') &&
-      /\.s-badge\)[^{]*\{[^}]*background: #6541c6/.test(TRIGGER_CSS));
+      /\.s-badge\)[^{]*\{[^}]*border-radius: 28\.5714%/.test(TRIGGER_CSS));
+
+  const themedRule = TRIGGER_CSS.match(/:where\(\.s-badge, \.s-globe\)\s*\{([^}]+)\}/)?.[1] || '';
+  check('Logo 和地球共用 M3 主色及对应前景色',
+    themedRule.includes('--rt-tr-bg: var(--m3-primary, #65558f);') &&
+    themedRule.includes('--rt-tr-fg: var(--m3-on-primary, #fff);') &&
+    themedRule.includes('background: var(--rt-tr-bg);') &&
+    themedRule.includes('color: var(--rt-tr-fg);'), themedRule);
 
   const globe = getTriggerStyle('globe');
   check('地球 = 正圆 + Iconify SVG', globe.round === false && /^<svg /.test(globe.svg || ''));
