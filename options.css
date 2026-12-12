@@ -1494,6 +1494,22 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 .settings-detail .setting.search-hit {
   --mdui-color-surface-container-highest: var(--mdui-color-secondary-container);
   --mdui-color-background: var(--mdui-color-secondary-container);
+  outline: none;
+}
+/* Keep the search outline separate from the card's elevation transition. */
+.settings-detail .setting.search-hit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--focus);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .settings-detail .setting.search-hit {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 .settings-directory-title { display: none; }
 .settings-page-actions { display: flex; align-items: center; gap: 4px; }
