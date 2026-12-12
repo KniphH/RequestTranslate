@@ -2146,10 +2146,9 @@ section('15f. 设置页的「图片配置」那条线也认后备');
       /export function normalizeOcrItem\(f\)/.test(ocr));
   check('占位符排列容许换行',
     /\.chips\{[^}]*flex-wrap:wrap/.test(css));
-  check('直传模式的隐藏清单里有它（用后代选择器 —— 头部那组在 #ocr-head 里，是孙代，> 会落空）',
-    /#ocr-editor\.is-imgcfg #ocr-blocks[,{]/.test(css) &&
-      // 别再改回 > 直接子代：.editor-head / #o-hint / #o-note 都在 #ocr-head（孙代）里
-      !/#ocr-editor\.is-imgcfg > (\.editor-head|#o-hint|#o-note)/.test(css));
+  check('直传模式隐藏包含外置 OCR 请求块的整个卡片',
+    /<mdui-card[^>]*id="ocr-request-card"[^>]*>\s*<h2[^>]*>[^<]*<\/h2>\s*<div id="ocr-blocks">/.test(optHtml) &&
+      opt.includes("$('#ocr-request-card').hidden = off"));
   check('OCR 的测试结果也走同一个外壳（resultBlockHtml）',
     /els\.ocrTestResult\.innerHTML = resultBlockHtml\(\{/.test(opt));
 
@@ -2223,7 +2222,7 @@ section('15f. 设置页的「图片配置」那条线也认后备');
     !optHtml.includes('id="imgcfg-foot"') &&
     !optHtml.includes('id="btn-dismiss-image-hint"') &&
     !optHtml.includes('id="btn-restore-hints"') &&
-    optHtml.includes('id="ocr-test-divider"') &&
+    /<mdui-card[^>]*id="ocr-direct-tools"[^>]*>/.test(optHtml) &&
     optHtml.includes('id="cfg-list-foot"'));
 
   /* 字段顺序：**两段模板挨着、两个「响应」字段挨着收尾**。
@@ -3285,6 +3284,7 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
      切过来之后一直缩着，得手点一下才恢复（kniph 报的「不动这个框就扁成一条缝」）。
      这里把三条防回归的点钉住（真机几何由 e2e 第 3 节那段量）。 */
   const opt = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+  const optHtml = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
 
   const css = readFileSync(new URL('../options.css', import.meta.url), 'utf8');
   check('变量值使用可调整大小的独立编辑区',
@@ -3292,7 +3292,7 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
   check('变量编辑不会在渲染时测量隐藏输入的高度',
     !opt.includes('growTextarea(') && css.includes('min-height:132px'));
   check('变量列表与编辑器共享一个响应式面板',
-    opt.includes("openOptionsDetail($('#vars-editor').closest('.tabpanel'))") && css.includes('.tabpanel.show-detail > .list'));
+    opt.includes("openOptionsDetail($('#vars-editor').closest('.tabpanel'), listScroll)") && css.includes('.tabpanel.show-detail > .list'));
 
   check('多行值编辑器保持最低可编辑高度',
     /\.variable-value::part\(input\)\{[^}]*min-height:132px/.test(css));
@@ -3308,9 +3308,8 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
   check('变量编辑器提供独立名称和值字段',
     opt.includes("$('#var-name')") && opt.includes("$('#var-value')"));
   check('变量宽屏具有单侧列表和独立编辑区',
-    css.includes('.variable-layout > .list') &&
-      (css.includes('grid-template-rows: repeat(2, minmax(0, 1fr))') ||
-        css.includes('grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr)')));
+    /\.variable-layout > \.list\s*\{[^}]*grid-template-rows: fit-content\([^)]+\) auto minmax\(0, 1fr\)/.test(css) &&
+      optHtml.includes('class="editor" id="vars-editor"'));
   check('变量沿用指针排序及桌面顺序按钮',
     opt.includes('bindSortDrag(els.varsBody, moveVariable)') && opt.includes('onMove: moveVariable') && css.includes('touch-action:none'));
   check('变量摘要不渲染多行编辑器',
@@ -4455,8 +4454,8 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
     !/flashButton\(/.test(optSrc) &&
     /String\(h\.dst \|\| ''\)/.test(optSrc) &&
     /String\(h\.src \|\| ''\)/.test(optSrc));
-  check('翻译记录：弹性占高规则仅作用于 history 子页，不影响其余设置页',
-    /\.settings-detail:has\(> \.set-group\[data-category="history"\]:not\(\[hidden\]\)\)/.test(optCss) &&
+  check('翻译记录：仅当前记录页使用弹性占高，退出的记录页不接管新分类滚动',
+    /\.settings-detail:has\(> \.set-group\[data-category="history"\]:not\(\[hidden\],\s*\.is-detail-leaving\)\)\s*\{[^}]*display:\s*flex;[^}]*overflow-y:\s*hidden;/.test(optCss) &&
     !/max-height:\s*320px/.test(optCss));
 
   check('导入：不再用 confirm 做整体替换',
@@ -5715,8 +5714,9 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
   check('导入选择框不再显示请求原文，只露域名', /requestHostOf\(c\.request/.test(optD) && !/const host = String\(\(c\.request/.test(optD));
   check('Firefox 头改写只处理扩展后台请求（tabId < 0）', /details\.tabId >= 0\) return \{\}/.test(bgD));
   check('收起态眼睛按钮有读屏名',
-    /eye\.setAttribute\('aria-label', masked \? T\('opt_show'/.test(optD) &&
-      /eye\.title = eye\.getAttribute\('aria-label'\)/.test(optD));
+    optD.includes('updateSecretButton(eye, !secret || masked)') &&
+      /const label = masked \? T\('opt_show'.*T\('opt_hide'/.test(optD) &&
+      optD.includes("button.setAttribute('aria-label', label)") && optD.includes('button.title = label'));
   check('RTL 选区会设置面板 dir，并反转贴边方向', /getComputedStyle\(node\)\.direction/.test(ctD) && /panelDirection === 'rtl'/.test(ctD) && /panel\.dir = panelDirection/.test(ctD));
   check('配置下拉回滚时显式重绘并同步 value', /renderConfigOptions\(\);\s*cfgSelect\.value = cfgMode === 'image'/.test(ctD));
   check('多槽对比时换目标语言：所有槽一起重翻（configId 传空，不再只发当前那一条）',

@@ -406,9 +406,11 @@ try {
   await opt.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'none' });
 
   // 8. Responsive overflow checks at 1440, 1024, 768, 640, 390px across all 4 tabs
+  const mobileBack = opt.locator('.tabpanel.is-active [data-list-back]:visible');
   for (const width of [1440, 1024, 768, 640, 390]) {
     await opt.setViewportSize({ width, height: 860 });
     for (const tab of ['configs', 'ocr', 'vars', 'settings']) {
+      if (width < 768 && await mobileBack.count()) await mobileBack.click();
       await opt.locator(`[data-tab="${tab}"]`).click();
       await opt.waitForTimeout(80);
       const overflow = await opt.evaluate(() => ({
@@ -529,17 +531,19 @@ try {
   assert.deepEqual(mobileFabCheck.visibleFabsOnSettings, []);
 
   await opt.locator('#mobile-nav mdui-navigation-bar-item[value="configs"]').click();
-  // Verify detail page bottom element also scrolls completely clear of floating nav and hides FAB
+  // Verify detail content scrolls to the page inset while the bottom controls are hidden.
   await opt.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
+  await opt.locator('#mobile-nav-shell').waitFor({ state: 'hidden' });
   const detailUncovered = await opt.evaluate(() => {
     window.scrollTo(0, document.documentElement.scrollHeight);
-    const shellRect = document.getElementById('mobile-nav-shell').getBoundingClientRect();
     const previewSummary = document.querySelector('#editor .preview-collapse .collapse-trigger').getBoundingClientRect();
     const fabVisible = document.getElementById('btn-new').getBoundingClientRect().width > 0;
-    return previewSummary.bottom <= shellRect.top + 1 && !fabVisible;
+    const space = getComputedStyle(document.querySelector('.app')).paddingBottom;
+    return previewSummary.bottom <= innerHeight + 1 && space === '20px' && !fabVisible;
   });
-  assert.equal(detailUncovered, true, 'Mobile detail bottom content must scroll clear of floating navigation bar and hide FAB');
+  assert.equal(detailUncovered, true, 'Mobile detail content must scroll to the page inset with the bottom controls hidden');
   // Verify shared navigation state across mobile -> desktop resize
+  await mobileBack.click();
   await opt.locator('[data-tab="vars"]').click();
   await opt.locator('#builtin-body .builtin-row mdui-button-icon').first().click();
   await opt.locator('mdui-snackbar').first().waitFor({ state: 'attached' });

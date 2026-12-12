@@ -137,7 +137,7 @@ try {
     const values = {top: [await rect(prototype, art + ' .top'), await rect(page, '.top')]};
     assert.deepEqual(values.top[0], values.top[1], id + ' header');
     if (width >= 768) {
-      values.list = [await rect(prototype, art + ' aside'), await rect(page, '.tabpanel.is-active > aside')];
+      values.list = [await rect(prototype, art + ' aside'), await rect(page, '.tabpanel.is-active > .list')];
       assert.deepEqual(values.list[0].slice(0, 3), values.list[1].slice(0, 3), id + ' sidebar');
     }
     if (id === 'D10' || id === 'D14' || id === 'D07') {
@@ -168,7 +168,7 @@ try {
     await compare(id, 'github', screen.locator('.top .github-link svg').first(), page.locator('.github-link svg'), iconStyles);
     if (['D14', 'B01', 'O04', 'V01', 'V02'].includes(id)) {
       const firstReference = screen.locator('.cfg-row').first();
-      const firstProduction = page.locator('.tabpanel.is-active aside .cfg-row').first();
+      const firstProduction = page.locator('.tabpanel.is-active > .list .cfg-row').first();
       await compare(id, 'list-row', firstReference, firstProduction, ['padding', 'borderRadius'], id === 'D14' || id === 'B01');
       const mobile = width < 640;
       await compare(id, 'order-icon', firstReference.locator(mobile ? '[data-grip] svg' : '.moves svg').first(),
@@ -250,9 +250,12 @@ try {
   await touch.detach();
 
   await page.locator('#cfg-list .cfg-item.is-active').click();
-  const hint = page.locator('#cfg-test-help');
-  assert(await hint.isVisible());
-  assert.equal(await hint.getByRole('button').count(), 0);
+  const hint = page.locator('#panel-configs [data-setting-help="opt_set_014"] .setting-info');
+  await hint.click();
+  assert.equal(await page.locator('#confirm-title').textContent(), '翻译测试');
+  assert.equal(await page.locator('#confirm-description').textContent(), '按顺序测试已启用的请求，拿到译文后停止。');
+  await page.locator('#confirm-cancel').click();
+  await page.locator('#confirm-action').waitFor({ state: 'hidden' });
   await page.evaluate(async strings => chrome.storage.local.set({rt_i18n: {lang: 'en', strings}}),
     JSON.parse(readFileSync('i18n/en.json', 'utf8')).strings);
   await page.reload();

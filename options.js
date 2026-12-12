@@ -71,7 +71,10 @@ import { localizeResult } from './lib/localize.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
 import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
-import { animateOptionsNavigation, bindOptionsNavigation, bindSettingsDirectory, compactOptions, narrowOptions, openOptionsDetail } from './lib/options-navigation.js';
+import {
+  bindOptionsNavigation, bindSettingsDirectory, cancelOptionsDetailTransition, closeOptionsDetail,
+  compactOptions, narrowOptions, openOptionsDetail, switchOptionsObject, switchOptionsTab
+} from './lib/options-navigation.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
 import { ADAPTERS } from './lib/adapters.js';
 import { BUILTIN_VAR_HINTS, VAR_HINT_KEYS, TARGET_PRESETS, orderedLangCodes, defaultTargetNames, langDisplayName, isSecretVar, modelCandidates, modelVarFor } from './lib/template.js';
@@ -216,7 +219,39 @@ function prepareScope(root, { force = false } = {}) {
     element.title = label;
     element.dataset.uiLabelDone = '1';
   }
+  preparePasswordButtons(root);
   syncTooltips(root);
+}
+
+function updateSecretButton(button, masked) {
+  const icon = masked ? 'eye' : 'eyeOff';
+  if (button.dataset.uiIcon !== icon || !button.firstElementChild) {
+    button.dataset.uiIcon = icon;
+    button.innerHTML = uiIcon(icon);
+  }
+  const label = masked ? T('opt_show', '显示') : T('opt_hide', '隐藏');
+  button.setAttribute('aria-label', label);
+  button.setAttribute('aria-pressed', String(!masked));
+  button.title = label;
+}
+
+function preparePasswordButtons(root) {
+  for (const field of root.querySelectorAll('mdui-text-field[toggle-password]')) {
+    let button = field.querySelector('[slot="toggle-password-button"]');
+    if (!button) {
+      button = document.createElement('mdui-button-icon');
+      button.slot = 'toggle-password-button';
+      button.className = 'secret-toggle';
+      button.setAttribute('variant', 'standard');
+      field.append(button);
+      field.addEventListener('click', async event => {
+        if (!button.contains(event.target)) return;
+        await field.updateComplete;
+        updateSecretButton(button, field.shadowRoot?.querySelector('[part="input"]')?.type !== 'text');
+      });
+    }
+    updateSecretButton(button, field.shadowRoot?.querySelector('[part="input"]')?.type !== 'text');
+  }
 }
 
 function ensureLangMapReady() {
@@ -428,6 +463,7 @@ async function init() {
   applyTheme();
   setSaveStatus(() => T('opt_ui_saved', '已保存'), true);
   if (i18nApi && i18nApi.applyI18n) i18nApi.applyI18n($('#panel-configs'), { onlyMissing: true });
+  bindSettingHelp($('#panel-configs'));
 }
 
 /* ---- Tab & Navigation Bar (共享单一导航状态) ---- */
@@ -455,27 +491,31 @@ function syncNavSelection(tab) {
 function activateTab(tab) {
   if (!tab) return;
   const panels = [...document.querySelectorAll('.tabpanel')];
-  const targetPanel = panels.find(panel => panel.dataset.panel === tab);
+  const targetIndex = panels.findIndex(panel => panel.dataset.panel === tab);
+  const targetPanel = panels[targetIndex];
   if (!targetPanel) return;
   const changedTab = tab !== currentTab;
   if (!changedTab && !(narrowOptions.matches && targetPanel.classList.contains('show-detail'))) return;
+  const previousIndex = panels.findIndex(panel => panel.dataset.panel === currentTab);
+  const previous = panels[previousIndex];
   currentTab = tab;
   ensureTabReady(tab);
   syncNavSelection(tab);
-  targetPanel.classList.remove('show-detail');
-  panels.forEach((p) => {
-    const on = p.dataset.panel === tab;
-    p.classList.toggle('is-active', on);
-    p.toggleAttribute('hidden', !on);
-  });
-  if (narrowOptions.matches) window.scrollTo(0, 0);
+  if (changedTab) {
+    if (previous?.contains(document.activeElement)) {
+      const nav = narrowOptions.matches ? els.mobileNav : els.desktopTabs;
+      focusWhenReady(nav.querySelector(`[data-tab="${tab}"]`), { preventScroll: true });
+    }
+    switchOptionsTab(previous, targetPanel, previous ? Math.sign(targetIndex - previousIndex) : 0);
+  } else {
+    closeOptionsDetail(targetPanel);
+  }
   if (tab === 'configs') renderConfigList();
   if (tab === 'ocr' && state.ocr && state.ocr.disabled) {
     renderImageConfigList();
     renderOcrPreview();
   }
   if (tab === 'settings') renderPanelPreview();
-  animateOptionsNavigation(targetPanel, changedTab ? 'tab' : 'none');
 }
 
 function bindTabs() {
@@ -794,10 +834,12 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   btn.setAttribute('aria-pressed', String(active));
   btn.append(order, nameEl, subEl);
   const activate = () => {
-    if (!inCompare && typeof onAddToCompare === 'function') {
-      onAddToCompare(id, { redraw: false });
-    }
-    if (typeof onSelect === 'function') onSelect();
+    switchOptionsObject(listEl, row, () => {
+      if (!inCompare && typeof onAddToCompare === 'function') {
+        onAddToCompare(id, { redraw: false });
+      }
+      if (typeof onSelect === 'function') onSelect();
+    });
   };
   btn.addEventListener('click', activate);
   btn.addEventListener('keydown', (e) => {
@@ -1280,7 +1322,12 @@ function templateFieldHtml({boxAttrs, title, value, placeholder, image, open, hi
   if (hidden) {
     return `<textarea ${boxAttrs} hidden>${escapeHtml(value)}</textarea>`;
   }
-  const box = `<div class="code-box"><div class="code-head"><span>${escapeHtml(title)}</span><span>HTTP / cURL</span></div>
+  const box = `<div class="code-box">
+    <div class="code-outline" aria-hidden="true">
+      <span class="code-label"><span>${escapeHtml(title)}</span></span>
+      <span class="code-rule"></span>
+      <span class="code-label code-format"><span>HTTP / cURL</span></span>
+    </div>
     <textarea ${boxAttrs} aria-label="${escapeHtml(title)}" spellcheck="false" wrap="off" placeholder="${escapeHtml(placeholder)}">${escapeHtml(value)}</textarea></div>
     ${chips ? chipsHtml(chips) : ''}`;
   if (!image) return box;
@@ -1359,6 +1406,7 @@ function paintRequestView(node, requested) {
   node.querySelector('.rb-advanced').hidden = mode !== 'advanced';
   if (mode === 'basic') {
     basic.innerHTML = basicFieldsHtml(mapping);
+    preparePasswordButtons(basic);
     for (const field of mapping.fields) {
       const ctrl = basic.querySelector(`[data-request-field="${field.key}"]`);
       if (!ctrl) continue;
@@ -1534,8 +1582,10 @@ function renderEditor() {
   const cfg = currentConfig();
 
   if (!cfg) {
+    cancelOptionsDetailTransition(els.editor);
     els.editor.hidden = true;
     els.emptyHint.hidden = false;
+    closeOptionsDetail(els.editor.closest('.tabpanel'));
     return;
   }
 
@@ -1596,6 +1646,7 @@ function bindConfigList() {
   });
 
   $('#btn-new').addEventListener('click', () => {
+    cancelOptionsDetailTransition(els.editor);
     const listScroll = window.scrollY;
     flushEditor();
     const cfg = {
@@ -1719,6 +1770,7 @@ function bindEditor() {
 $('#btn-duplicate').addEventListener('click', () => {
     const cfg = currentConfig();
     if (!cfg) return;
+    cancelOptionsDetailTransition(els.editor);
     const copy = {
       ...cfg,
       id: uid(),
@@ -1743,6 +1795,7 @@ $('#btn-duplicate').addEventListener('click', () => {
     if (!await confirmAction(() => T('opt_ui_delete_config', '删除配置'), () => T('opt_del_confirm_a', '确定删除「') +
       (cfg.name || T('opt_untitled', '未命名')) + T('opt_del_confirm_b', '」？此操作不可撤销。'), () => T('opt_delete_action', '删除'))) return;
 
+    cancelOptionsDetailTransition(els.editor);
     const idx = state.configs.findIndex((c) => c.id === cfg.id);
     state.configs.splice(idx, 1);
     editingId = state.configs[Math.max(0, idx - 1)].id;
@@ -2196,6 +2249,7 @@ function moveVariable(id, to) {
 function bindVars() {
   const editor = $('#vars-editor');
   $('#btn-add-var').addEventListener('click', () => {
+    cancelOptionsDetailTransition(editor);
     const listScroll = window.scrollY;
     state.vars.push({name: '', value: ''});
     editingVarIdx = state.vars.length - 1;
@@ -2239,9 +2293,9 @@ function bindVars() {
     const row = state.vars[editingVarIdx];
     if (!row || !await confirmAction(() => T('opt_delete_variable', '删除变量'),
       () => T('opt_ui_delete_var', '确定删除「$1$」？', [row.name || T('opt_unnamed', '(未命名)')]), () => T('opt_delete_action', '删除'))) return;
+    cancelOptionsDetailTransition(editor);
     state.vars.splice(editingVarIdx, 1);
     editingVarIdx = Math.min(editingVarIdx, state.vars.length - 1);
-    if (editingVarIdx < 0) editor.closest('.tabpanel').classList.remove('show-detail');
     renderVars();
     persist();
     updatePreview();
@@ -2281,9 +2335,7 @@ function renderVarValue(variable) {
   field.value = masked ? '••••••' : variable.value;
   const eye = $('#var-eye');
   eye.hidden = !secret;
-  eye.setAttribute('aria-pressed', String(secret && revealVariable));
-  eye.setAttribute('aria-label', masked ? T('opt_show', '显示') : T('opt_hide', '隐藏'));
-  eye.title = eye.getAttribute('aria-label');
+  updateSecretButton(eye, !secret || masked);
 }
 
 function renderVariableList() {
@@ -2307,6 +2359,7 @@ function renderVariableList() {
 }
 
 function renderVars() {
+  const editor = $('#vars-editor');
   if (editingVarIdx < 0 || editingVarIdx >= state.vars.length) editingVarIdx = state.vars.length ? 0 : -1;
   const variable = state.vars[editingVarIdx];
   if (selectedVariable !== variable) {
@@ -2314,9 +2367,13 @@ function renderVars() {
     selectedVariable = variable;
   }
   renderVariableList();
-  $('#vars-editor').hidden = !variable;
+  editor.hidden = !variable;
   $('#vars-empty').hidden = Boolean(variable);
-  if (!variable) return;
+  if (!variable) {
+    cancelOptionsDetailTransition(editor);
+    closeOptionsDetail(editor.closest('.tabpanel'));
+    return;
+  }
   $('#var-name').value = variable.name;
   $('#var-validation').textContent = '';
   updateVarHeading(variable);
@@ -2377,7 +2434,7 @@ function renderOcrList() {
       id: p.id,
       name: p.name,
       sub: summarizeOcr(p),
-      active: p.id === state.ocr.activeId,
+      active: p.id === editingOcrId,
       index: idx,
       total: state.ocr.providers.length,
       listEl: els.ocrList,
@@ -2445,12 +2502,14 @@ function renderImageConfigList() {
 
   // 一条都没有：把引导摊在列表里，别只留个空框
   if (!list.length) {
+    cancelOptionsDetailTransition(els.ocrEditor);
     els.oName.value = T('opt_img_configs', '图片配置');
     els.oName.title = '';
     const empty = document.createElement('p');
     empty.className = 'hint';
     empty.textContent = T('opt_image_list_empty', '在“配置”页给主请求或后备请求填写图片模板后，配置会显示在这里。');
     els.imgcfgList.appendChild(empty);
+    closeOptionsDetail(els.ocrEditor.closest('.tabpanel'));
     if (state.ocr.imageConfigId) {
       state.ocr.imageConfigId = '';
       scheduleSave();
@@ -2461,6 +2520,7 @@ function renderImageConfigList() {
   // 选中的那条被删了 / 图片模板被清空了：挑回第一条，别让选中项悬空
   // （background 那边也有兜底 —— 找不到就退回顶栏那条）
   if (!list.some((c) => c.id === state.ocr.imageConfigId)) {
+    cancelOptionsDetailTransition(els.ocrEditor);
     state.ocr.imageConfigId = list[0].id;
     scheduleSave();
   }
@@ -2502,6 +2562,7 @@ function renderImageConfigList() {
 }
 
 function selectImageConfig(id) {
+  cancelOptionsDetailTransition(els.ocrEditor);
   const listScroll = window.scrollY;
   state.ocr.imageConfigId = id;
   renderImageConfigList();
@@ -2542,19 +2603,19 @@ function moveImageConfig(id, to) {
 /** 「禁用外置 OCR」是全局开关，不属于任何一条供应商 */
 function renderOcrDisabled() {
   const off = !!state.ocr.disabled;
+  const switchedMode = els.ocrEditor.classList.contains('is-imgcfg') !== off;
+  const provider = currentOcrProvider();
+  if (switchedMode || (!off && !provider)) cancelOptionsDetailTransition(els.ocrEditor);
   els.oDisabled.checked = off;
 
-  /* 左栏整个换掉：直传时列「图片配置」（填了图片模板的那些），否则列 OCR 供应商。
-     右边供应商那套字段跟着收起来 —— 见 CSS 里的 #ocr-editor.is-imgcfg。
-     用不上的字段是**直接藏掉**（不是压暗）：压暗会连「测试」「请求预览」一起染上，
-     而那两块在直传模式下还在用，看着像被禁用。 */
+  els.ocrEditor.hidden = !off && !provider;
+  els.ocrEmpty.hidden = off || Boolean(provider);
   els.ocrList.hidden = off;
   els.imgcfgList.hidden = !off;
   els.ocrListTitle.textContent = off ? T('opt_img_configs', '图片配置') : T('opt_ui_ocr_list', 'OCR 列表');
+  $('#ocr-request-card').hidden = off;
+  $('#ocr-direct-tools').hidden = !off;
   $('#image-config-picker').hidden = !off;
-  /* 标题只有一个宿主（#o-name）：直传模式里它是只读的图片配置名，
-     不能换成另一个元素 —— 换了字体度量（letter-spacing/基线/行盒）必然细差。 */
-  els.oName.readOnly = off;
   els.btnOcrRename.hidden = off;
   $('#o-save-status').hidden = off;
   // 图片配置不能在 OCR 栏新建 —— 数据只有一份，维护入口也只留一个
@@ -2562,41 +2623,34 @@ function renderOcrDisabled() {
   els.ocrEditor.classList.toggle('is-imgcfg', off);
   // 先画列表（里面会把失效的选中项落回第一条），再决定测试按钮的状态
   if (off) renderImageConfigList();
-  else syncImageConfigUi(false);
+  else {
+    els.oName.value = provider?.name || '';
+    els.oName.title = els.oName.value;
+    els.oName.placeholder = T('opt_unnamed', '(未命名)');
+    syncImageConfigUi(false);
+  }
+  els.oName.readOnly = off;
   els.oTestLabel.textContent = off ? T('opt_ui_image_test', '图片翻译测试') : T('opt_ui_ocr_test', 'OCR 测试');
   if (!off) $('#ocr-count').textContent = state.ocr.providers.length;
   /* 图是从哪一条发出去的 —— 图片模板挂在后备上时摊的是后备那一段，
      不说一句会让人以为预览摊错了（「我主请求里没写这个啊」）。 */
   $('#ocr-preview-privacy').textContent = off
-    ? T('opt_preview_masked_image', '预览使用示例图，凭据已遮蔽。')
-    : T('opt_preview_masked', '凭据已遮蔽。');
+    ? T('opt_preview_masked_image', '预览使用示例图，凭据已隐藏。')
+    : T('opt_preview_masked', '凭据已隐藏。');
+  if ((!off && !provider) || (switchedMode && narrowOptions.matches)) {
+    closeOptionsDetail(els.ocrEditor.closest('.tabpanel'));
+  }
 }
 
 function renderOcrEditor() {
   renderOcrDisabled();
   const p = currentOcrProvider();
 
-  /* 一条供应商都没有时才显示那个空态 —— 但「图片直传」模式下右边只剩说明 + 预览，
-     和有没有供应商无关，别被空态顶掉（顶掉了 #imgcfg-hint / 预览就没了）。 */
-  if (!p && !state.ocr.disabled) {
-    els.ocrEditor.hidden = true;
-    els.ocrEmpty.hidden = false;
-    return;
-  }
-
-  els.ocrEditor.hidden = false;
-  els.ocrEmpty.hidden = true;
   if (!p) {
-    renderOcrPreview(); // 直传模式 + 没有供应商：只留 #imgcfg-hint 和那份预览
+    if (state.ocr.disabled) renderOcrPreview();
     return;
   }
 
-  /* 直传模式下这个框显示的是图片配置名（renderImageConfigList 已写好），别被供应商名覆盖 */
-  if (!els.oName.readOnly) {
-    els.oName.value = p.name || '';
-    els.oName.title = els.oName.value;
-    els.oName.placeholder = T('opt_unnamed', '(未命名)');
-  }
   // 只翻译内置说明，用户自己编辑或导入的备注原样显示。
   const builtin = OCR_PROVIDERS.find(item => item.id === p.id && item.note === p.note);
   const noteText = builtin?.noteKey ? T(builtin.noteKey, p.note) : (p.note || '');
@@ -2671,11 +2725,10 @@ function renderOcrPreview() {
 /** 把编辑框里的东西写回当前那条供应商。切走之前必须调一次。
     块的读写和配置栏**同一套**（`readBlock` + 按 DOM 顺序对回去），差别只是字段少两项。 */
 function collectOcrEditor() {
-  if (!readyTabs.has('ocr')) return null;
+  if (!readyTabs.has('ocr') || state.ocr.disabled || els.oName.readOnly) return null;
   const p = currentOcrProvider();
   if (!p) return null;
-  /* 直传模式下名称框显示的是图片配置名（另一个数据源），回写会把供应商改名 */
-  if (!els.oName.readOnly) p.name = els.oName.value.trim() || T('opt_unnamed_provider', '未命名供应商');
+  p.name = els.oName.value.trim() || T('opt_unnamed_provider', '未命名供应商');
 
   for (const node of els.ocrBlocks.querySelectorAll('.req-block')) {
     const isMain = node.dataset.id === p.id;
@@ -2759,6 +2812,7 @@ function bindOcr() {
   });
 
   els.oDisabled.addEventListener('change', () => {
+    collectOcrEditor();
     state.ocr.disabled = els.oDisabled.checked;
     renderOcrDisabled();
     // 预览换对象了（供应商 ↔ 图片配置），上次的测试结果也不再是这一套的了
@@ -2768,6 +2822,7 @@ function bindOcr() {
   });
 
   els.btnOcrNew.addEventListener('click', () => {
+    cancelOptionsDetailTransition(els.ocrEditor);
     const listScroll = window.scrollY;
     collectOcrEditor();
     // 新供应商的初始模板直接抄内置那条 —— 手抄一份的话，改了内置模板这里会漂。
@@ -2791,9 +2846,9 @@ function bindOcr() {
   });
 
   els.btnOcrDuplicate.addEventListener('click', () => {
-    const src = currentOcrProvider();
+    const src = collectOcrEditor();
     if (!src) return;
-    collectOcrEditor();
+    cancelOptionsDetailTransition(els.ocrEditor);
     const copy = normalizeOcrProvider({
       ...src,
       id: '',
@@ -2808,11 +2863,13 @@ function bindOcr() {
 
   els.btnOcrDelete.addEventListener('click', async () => {
     const p = currentOcrProvider();
-    if (!p || state.ocr.providers.length <= 1) return;
+    if (state.ocr.disabled || !p || state.ocr.providers.length <= 1) return;
     if (!await confirmAction(() => T('opt_delete_ocr', '删除 OCR 配置'),
       () => T('opt_confirm_del_provider', '删除 OCR 供应商「$1$」？', [p.name]), () => T('opt_delete_action', '删除'))) return;
 
     const idx = state.ocr.providers.findIndex((x) => x.id === p.id);
+    if (idx < 0 || state.ocr.providers.length <= 1) return;
+    cancelOptionsDetailTransition(els.ocrEditor);
     state.ocr.providers.splice(idx, 1);
     // 内置的那两条会在 loadState 里被自动补齐 —— 删掉就得记一笔，否则下次启动又回来了
     if (BUILTIN_OCR_IDS.includes(p.id) && !state.ocr.hidden.includes(p.id)) {
@@ -3777,7 +3834,7 @@ const SETTING_CHOICES = [
       ['off', 'opt_set_043', webChoiceScene(
         '<span class="choice-menu"><span class="choice-line"></span>' +
         '  <span class="choice-menu-action">' + uiIcon('translate') +
-        '    <span data-i18n="menuTranslate"></span></span></span>'
+        '    <span data-i18n="trigger_translate"></span></span></span>'
       )]
     ]
   },
@@ -3998,10 +4055,12 @@ function bindTopActions() {
   const more = $('#top-more');
   const toggle = $('#top-more-toggle');
   const tip = toggle.closest('mdui-tooltip');
+  const toolbar = $('#top-more-tools');
+  const buttons = [...toolbar.querySelectorAll('mdui-button-icon')];
   const pickers = [$('#palette-dropdown'), $('#ui-lang-dropdown')];
   const directLink = $('.direct-top-actions .github-link');
-  const menuLink = $('.github-menu-link');
-  for (const name of ['href', 'target', 'rel']) menuLink.setAttribute(name, directLink.getAttribute(name));
+  const toolbarLink = $('.github-tool-link');
+  for (const name of ['href', 'target', 'rel']) toolbarLink.setAttribute(name, directLink.getAttribute(name));
 
   const cycleTheme = () => {
     const index = THEME_MODES.findIndex(([mode]) => mode === state.settings.theme);
@@ -4013,11 +4072,28 @@ function bindTopActions() {
   $('#top-more-theme').addEventListener('click', cycleTheme);
 
   let nextPicker;
-  more.addEventListener('click', event => {
-    const item = event.target.closest('mdui-menu-item');
-    if (!item || item.disabled) return;
-    nextPicker = pickers.find(picker => picker.id === item.dataset.topDropdown);
+  toolbar.addEventListener('click', event => {
+    const button = event.target.closest('mdui-button-icon');
+    if (!button || button.disabled) return;
+    const picker = pickers.find(item => item.id === button.dataset.topDropdown);
+    if (!picker && button !== toolbarLink) return;
+    nextPicker = picker;
     more.open = false;
+  });
+  toolbar.addEventListener('keydown', event => {
+    const enabled = buttons.filter(button => !button.disabled);
+    const index = enabled.indexOf(event.target.closest('mdui-button-icon'));
+    if (event.key === 'Tab') {
+      if (enabled[index + (event.shiftKey ? -1 : 1)]) event.stopPropagation();
+      return;
+    }
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const right = event.key === 'ArrowRight';
+    const forwards = right !== (getComputedStyle(toolbar).direction === 'rtl');
+    const next = index < 0 ? (forwards ? 0 : enabled.length - 1)
+      : (index + (forwards ? 1 : -1) + enabled.length) % enabled.length;
+    enabled[next]?.focus();
   });
   more.addEventListener('open', event => {
     if (event.target !== more) return;
@@ -4027,6 +4103,9 @@ function bindTopActions() {
   });
   more.addEventListener('close', event => {
     if (event.target === more) toggle.setAttribute('aria-expanded', 'false');
+  });
+  more.addEventListener('opened', event => {
+    if (event.target === more && document.activeElement === toolbar) buttons[0].focus();
   });
 
   for (const dropdown of [more, ...pickers]) {
@@ -4062,18 +4141,15 @@ function applyTheme() {
   const mode = window.RTM3Theme.resolveMode(configuredMode);
   document.documentElement.dataset.theme = mode;
   window.RTM3Theme.apply(document.documentElement, themeColor, mode);
-  const button = $('#theme-toggle');
-  if (button.dataset.themeMode !== configuredMode) {
-    button.innerHTML = uiIcon(icon);
-    button.dataset.uiIcon = icon;
-    button.dataset.themeMode = configuredMode;
-    const menuIcon = $('#top-more-theme [slot="icon"]');
-    menuIcon.innerHTML = uiIcon(icon);
-    menuIcon.dataset.uiIcon = icon;
-  }
   const title = T(label);
-  setIconBtnTip(button, title);
-  $('#top-more-theme [data-theme-label]').textContent = title;
+  for (const button of [$('#theme-toggle'), $('#top-more-theme')]) {
+    if (button.dataset.themeMode !== configuredMode) {
+      button.innerHTML = uiIcon(icon);
+      button.dataset.uiIcon = icon;
+      button.dataset.themeMode = configuredMode;
+    }
+    setIconBtnTip(button, title);
+  }
   updatePalette();
   if ($('#panel-preview')?.shadowRoot) renderPanelPreview();
   renderPreview();
@@ -4451,7 +4527,7 @@ function downloadJson(text) {
 async function bindUiLang() {
   const dropdown = $('#ui-lang-dropdown');
   const toggle = $('#ui-lang-toggle');
-  const moreItem = $('#top-more-menu [data-top-dropdown="ui-lang-dropdown"]');
+  const languageTool = $('#top-more-tools [data-top-dropdown="ui-lang-dropdown"]');
   const sel = $('#s-ui-lang');
   const status = $('#ui-lang-status');
   const statusText = $('#ui-lang-status-text');
@@ -4594,14 +4670,14 @@ async function bindUiLang() {
     }
     say(T('opt_ui_lang_dl', '正在下载…'));
     if (toggle) toggle.disabled = true;
-    moreItem.disabled = true;
+    languageTool.disabled = true;
     localSwitch = true;
     let r;
     try {
       r = await api.downloadPack(code, langFiles[code] || '');
     } finally {
       if (toggle) toggle.disabled = false;
-      moreItem.disabled = false;
+      languageTool.disabled = false;
       localSwitch = false;
     }
     if (r.ok) {
@@ -4881,18 +4957,30 @@ function renderStateChanges(before) {
   const varsChanged = changed(before.vars, state.vars);
   const settingsChanged = changed(before.settings, state.settings);
   if (configsChanged) {
-    if (!currentConfig()) editingId = state.activeConfigId;
+    if (!currentConfig()) {
+      cancelOptionsDetailTransition(els.editor);
+      editingId = state.activeConfigId;
+    }
     const previous = before.configs.find(config => config.id === editingId);
     if (changed(previous, currentConfig())) renderEditor();
   }
   if (configsChanged || before.settings.panelSlots !== state.settings.panelSlots ||
       changed(before.settings.slotConfigs, state.settings.slotConfigs)) renderConfigList();
   if (readyTabs.has('ocr') && (configsChanged || ocrChanged)) {
-    if (!currentOcrProvider()) editingOcrId = state.ocr.activeId;
+    if (!currentOcrProvider()) {
+      cancelOptionsDetailTransition(els.ocrEditor);
+      editingOcrId = state.ocr.activeId;
+    }
+    if (state.ocr.disabled && before.ocr.imageConfigId !== state.ocr.imageConfigId) {
+      cancelOptionsDetailTransition(els.ocrEditor);
+    }
     renderOcrList();
     renderOcrEditor();
   }
-  if (varsChanged && readyTabs.has('vars')) renderVars();
+  if (varsChanged && readyTabs.has('vars')) {
+    if (state.vars.length < before.vars.length) cancelOptionsDetailTransition($('#vars-editor'));
+    renderVars();
+  }
   if (settingsChanged && readyTabs.has('settings')) {
     fillTargetLangOptions();
     renderSettings();
@@ -4972,13 +5060,7 @@ async function persist(showStatus = true) {
 function syncImageConfigUi(hasConfigs) {
   const direct = state.ocr.disabled;
   const meta = $('#image-source-meta');
-  const directTools = $('#ocr-direct-tools');
-  const divider = $('#ocr-test-divider');
   meta.hidden = !direct || !hasConfigs;
-  if (divider) {
-    const hasPreContent = !direct || !meta.hidden || Boolean(directTools && !directTools.hidden);
-    divider.hidden = !hasPreContent;
-  }
   const unavailable = direct && !hasConfigs;
   els.ocrTestBtn.disabled = unavailable;
   $('#image-test-unavailable').hidden = !unavailable;

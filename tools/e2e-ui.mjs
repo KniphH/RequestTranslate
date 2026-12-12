@@ -1274,9 +1274,17 @@ try {
   check('Esc 关闭说明后焦点回到 Info',
     await info.evaluate(button => button === document.activeElement));
   await opt.locator('#settings-search input').fill('深色');
-  await opt.locator('#settings-results .settings-entry').first().click();
-  check('设置搜索跳转到面板并定位主题设置',
-    await opt.locator('.set-group[data-category="panel"] .search-hit mdui-segmented-button[value=dark]').isVisible());
+  await opt.locator('#settings-results [data-category="appearance"]').click();
+  await opt.waitForFunction(() => {
+    const id = matchMedia('(768px <= width < 1200px)').matches ? 'top-more-toggle' : 'theme-toggle';
+    return document.activeElement?.id === id;
+  });
+  check('设置搜索定位全局主题入口并保留当前分类',
+    await opt.locator('.set-group[data-category="translation"]:not([hidden])').isVisible());
+  await opt.locator('#settings-search input').fill('面板宽度');
+  await opt.locator('#settings-results [data-category="panel"]').filter({ hasText: '面板宽度' }).first().click();
+  check('设置搜索跳转到面板并定位宽度控件',
+    await opt.locator('.set-group[data-category="panel"] .search-hit #s-width').isVisible());
   await opt.locator('#settings-search-clear').click();
 
   /* 面板效果预览 = **真的结果面板**（kniph 2026-10-17：不要模拟，要真的）。
@@ -3115,37 +3123,35 @@ try {
 
   /* 勾上之后左栏还得整栏换成「图片配置」—— 那份列表是配置栏数据的**过滤视图**：
      只列填过「图片请求模板」的配置（= 能看图的那些），选中项存在 state.ocr.imageConfigId。 */
-  const imgCfgMode = await opt.evaluate(() => ({
-    ocrListHidden: document.querySelector('#ocr-list').hidden,
-    imgListHidden: document.querySelector('#imgcfg-list').hidden,
-    title: document.querySelector('#ocr-list-title').textContent,
-    newHidden: document.querySelector('#btn-ocr-new').hidden,
-    dividerVisible: document.querySelector('#ocr-test-divider').offsetParent !== null,
-    // 标题只有一个宿主（#o-name）：直传模式下它转只读、显示图片配置名
-    directTitle: document.querySelector('#o-name').value,
-    titleReadOnly: document.querySelector('#o-name').readOnly,
-    titleHostCount: document.querySelectorAll('#ocr-editor-title input, #ocr-editor-title span').length,
-    // 直传模式没有「这一条供应商」可复制/删除：按钮藏起来但必须留占位盒，
-    // 收掉它整行会从 40px 塌回 38.2px，标题相对「配置」栏整体上移 0.9px
-    actionsHidden: getComputedStyle(document.querySelector('#ocr-editor .actions')).visibility === 'hidden',
-    actionsHeight: document.querySelector('#ocr-editor .actions').getBoundingClientRect().height,
-    barHeight: document.querySelector('#ocr-editor .editor-title').getBoundingClientRect().height,
-    editorImgCfg: document.querySelector('#ocr-editor').classList.contains('is-imgcfg'),
-    // 请求模板整块（现在是个 details）也得跟着收 —— 隐藏清单是按 #editor 的直接子元素逐个点的，
-    // 漏一个就是「模式变了但旧东西还在」
-    blocksHidden: document.querySelector('#ocr-blocks').offsetParent === null,
-    addFbHidden: document.querySelector('#btn-ocr-add-fallback').offsetParent === null,
-    checked: document.querySelector('#o-disabled').checked
-  }));
+  const imgCfgMode = await opt.evaluate(() => {
+    const directCard = document.querySelector('#ocr-direct-tools');
+    const testCard = document.querySelector('#o-test-field').closest('mdui-card');
+    return {
+      ocrListHidden: document.querySelector('#ocr-list').hidden,
+      imgListHidden: document.querySelector('#imgcfg-list').hidden,
+      title: document.querySelector('#ocr-list-title').textContent,
+      newHidden: document.querySelector('#btn-ocr-new').hidden,
+      cardsGrouped: !directCard.hidden && directCard.nextElementSibling === testCard &&
+        directCard.parentElement.classList.contains('setting-card-group'),
+      directTitle: document.querySelector('#o-name').value,
+      titleReadOnly: document.querySelector('#o-name').readOnly,
+      titleHostCount: document.querySelectorAll('#ocr-editor-title input, #ocr-editor-title span').length,
+      actionsHidden: getComputedStyle(document.querySelector('#ocr-editor .actions')).display === 'none',
+      actionsHeight: document.querySelector('#ocr-editor .actions').getBoundingClientRect().height,
+      barHeight: document.querySelector('#ocr-editor .editor-title').getBoundingClientRect().height,
+      editorImgCfg: document.querySelector('#ocr-editor').classList.contains('is-imgcfg'),
+      blocksHidden: document.querySelector('#ocr-blocks').offsetParent === null,
+      addFbHidden: document.querySelector('#btn-ocr-add-fallback').offsetParent === null,
+      checked: document.querySelector('#o-disabled').checked
+    };
+  });
   check('勾了之后左栏换成「图片配置」',
     imgCfgMode.ocrListHidden && !imgCfgMode.imgListHidden, JSON.stringify(imgCfgMode));
   check('左栏标题跟着换', imgCfgMode.title === '图片配置', imgCfgMode.title);
   check('「新建供应商」收起来（图片配置的增删改只在「配置」栏）',
     imgCfgMode.newHidden === true, String(imgCfgMode.newHidden));
-  /* 请求模板那块现在是一整组**请求块**（#ocr-blocks）—— 直传模式下连同「＋ 加一条后备
-     请求」一起收掉：隐藏清单是按 #editor 的直接子元素逐个点的，漏一个就是「旧东西还在」。 */
-  check('图片直传详情标题明确，显示直传区与测试区分割线，并隐藏外置 OCR 请求字段',
-    imgCfgMode.editorImgCfg && imgCfgMode.dividerVisible && imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
+  check('图片直传说明与测试采用连续卡片，并隐藏外置 OCR 请求字段',
+    imgCfgMode.editorImgCfg && imgCfgMode.cardsGrouped && imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
     JSON.stringify(imgCfgMode));
   /* 标题文字只能有一个宿主：换模式若换成另一个元素，字体度量（letter-spacing / 基线行盒）必然细差，
      肉眼就是「同一个头部换个模式名字就错位」。 */
@@ -3153,9 +3159,8 @@ try {
     imgCfgMode.titleReadOnly === true && imgCfgMode.titleHostCount === 1,
     JSON.stringify({ readOnly: imgCfgMode.titleReadOnly, hosts: imgCfgMode.titleHostCount }));
   check('直传模式收起「复制 / 删除」（这条供应商不存在）', imgCfgMode.actionsHidden === true, String(imgCfgMode.actionsHidden));
-  /* 按钮位必须留着：收掉整行塌回标题自身高度，标题就和「配置」栏差 0.9px（踩过）。 */
-  check('收起按钮但留住占位盒，行高与「配置」栏一致',
-    imgCfgMode.actionsHeight === imgCfgMode.barHeight && imgCfgMode.barHeight > 39,
+  check('收起管理按钮后，标题工具栏仍保留标准行高',
+    imgCfgMode.actionsHeight === 0 && imgCfgMode.barHeight >= 40,
     JSON.stringify({ acts: imgCfgMode.actionsHeight, bar: imgCfgMode.barHeight }));
 
   const imgCfgConsistent = await opt.evaluate(async () => {
@@ -3281,22 +3286,18 @@ try {
      这里钉两件事：点第二条之后**两条都亮**，而且写进了独立的 imageSlotConfigs
      （不和文字的 slotConfigs 共用 —— 两屏池子不同，共用会互相顶掉）。 */
   {
-    // 先把「面板显示条数」调成 2，否则上限是 1、第二条会被顶掉
-    // **不改完就 reload** —— 页面重载会把刚写的 panelSlots 覆盖回它内存里的旧值。
-    // 先在页内改存档，再靠 input 事件 / 直接调设置函数让页面自己吃进去。
-    const slotsNow = await opt.evaluate(async () => {
+    await opt.locator('#tab-settings').click();
+    await opt.locator('#settings-categories [data-category="panel"]').click();
+    const chooseSlots = n => opt.evaluate(value => {
+      document.querySelector('#s-slots input[value="' + value + '"]').click();
+    }, n);
+    await chooseSlots(2);
+    await opt.waitForFunction(async () => {
       const { state } = await chrome.storage.local.get('state');
-      state.settings.panelSlots = 2;
-      state.settings.imageSlotConfigs = [];
-      await chrome.storage.local.set({ state });
-      return state.settings.panelSlots;
+      return state.settings.panelSlots === 2;
     });
-    check('（脚手架）面板显示条数已改成 2，否则第二条会被上限顶掉', slotsNow === 2, String(slotsNow));
-    // 让页面里的 state 也更新（改 #s-slots 再派发 change，和用户手动改一样）
-    await opt.evaluate(() => {
-      document.querySelector('#s-slots input[value=2]')?.click();
-    });
-    await opt.waitForTimeout(400);
+    check('（脚手架）面板显示条数已改成 2，否则第二条会被上限顶掉',
+      await opt.locator('#s-slots input[value="2"]').isChecked());
     await opt.evaluate(async () => {
       document.querySelector('.tab[data-tab="ocr"]')?.click();
       await new Promise((r) => setTimeout(r, 200));
@@ -3344,17 +3345,16 @@ try {
     const l3 = await lit();
     check('右键点已亮的那条 → 把它从对比集合里取消', l3.length === 1, JSON.stringify(l3));
 
-    /* 收尾：**连 panelSlots 一起还原成 1**。
-       只清 imageSlotConfigs 不够 —— 我把它改成 2 了，后面几节假定是单条，
-       留着 2 会让它们多开一个槽（第一次写这条用例时就污染了 3 条断言）。 */
-    await opt.evaluate(async () => {
-      const { state } = await chrome.storage.local.get('state');
-      state.settings.imageSlotConfigs = [];
-      state.settings.panelSlots = 1;
-      await chrome.storage.local.set({ state });
-      document.querySelector('#s-slots input[value=1]')?.click();
+    // 通过同一组控件清空图片结果并恢复单条模式，供后续用例使用。
+    await opt.evaluate(() => {
+      const remaining = document.querySelector('#imgcfg-list .cfg-item.in-compare');
+      remaining.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
-    await opt.waitForTimeout(300);
+    await chooseSlots(1);
+    await opt.waitForFunction(async () => {
+      const { state } = await chrome.storage.local.get('state');
+      return state.settings.panelSlots === 1 && state.settings.imageSlotConfigs.length === 0;
+    });
   }
 
   const imgBefore = await imgOrder();
@@ -4383,7 +4383,9 @@ try {
         }
         throw new Error('图片配置（e2e-img / e2e-img2 + imageConfigId）没写进去');
       }, { textUrl: `http://127.0.0.1:${port}/text`, cfgs: imgCfgs });
-      await cpage.waitForTimeout(500);
+      // Start with a fresh page after the failed OCR and retry scenario.
+      await cpage.reload();
+      await cpage.locator('#request-translate-host').waitFor({ state: 'attached' });
 
       lastTextRequest = '';
       // A previous retry test replaced the clipboard with a disposable image.
@@ -4401,7 +4403,8 @@ try {
           { timeout: 30000 }
         )
         .catch(() => {});
-      check('图片那次改道去了 imageConfigId 指的那条', sawImgCfgReq, lastTextRequest.slice(0, 90));
+      check('图片那次改道去了 imageConfigId 指的那条', sawImgCfgReq,
+        lastTextRequest.slice(0, 90) || (await cpage.locator('.rt-msg').textContent())?.trim());
 
       /* ---- ②.6 面板顶栏那个下拉：图片这一屏要收束成「图片配置」那一份，而且拨得动 ---- */
       /* 之前这儿是坏的：下拉照列全部配置（里面一堆纯文字接口），拨一下也不生效 ——
@@ -6948,7 +6951,13 @@ try {
     await localeOptions.locator('.cfg-item').first().waitFor();
     check('打开 Options 只用已安装的语言包，不联网', languagePackRequests.length === 0);
     const namesBefore = await sw.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.targetNames);
-    await localeOptions.locator('#ui-lang-toggle').click();
+    const more = localeOptions.locator('#top-more-toggle');
+    if (await more.isVisible()) {
+      await more.click();
+      await localeOptions.locator('#top-more-tools [data-top-dropdown="ui-lang-dropdown"]').click();
+    } else {
+      await localeOptions.locator('#ui-lang-toggle').click();
+    }
     await language.locator('mdui-menu-item[value="en"]').waitFor({state: 'visible', timeout: 5000});
     await language.locator('mdui-menu-item[value="en"]').click();
     await localeOptions.waitForFunction(() =>
@@ -6972,7 +6981,7 @@ try {
     await localeOptions.locator('#tab-settings').click();
     check('设置搜索和分类概要使用更新后的语言包',
       await localeOptions.locator('#settings-search').getAttribute('placeholder') === 'Search settings' &&
-      await localeOptions.locator('[data-category="selection"] [slot="description"]').textContent() === 'Trigger, shortcuts');
+      await localeOptions.locator('[data-category="selection"] [slot="description"]').textContent() === 'Selection behavior, shortcuts, context menu');
     await localeOptions.locator('#settings-categories [data-category="history"]').click();
     check('翻译记录的重翻按钮与清空按钮也使用语言包',
       (await localeOptions.locator('.history-item [data-act="redo"]').first().getAttribute('aria-label') || '').startsWith('Re-translate with') &&

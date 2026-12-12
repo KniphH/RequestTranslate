@@ -40,13 +40,13 @@
         </div>
       </div>
       <mdui-dropdown id="top-more" placement="bottom-end">
-        <mdui-tooltip slot="trigger" placement="bottom"><mdui-button-icon id="top-more-toggle" variant="standard" data-ui-icon="more" data-ui-label="opt_ui_more_actions" aria-haspopup="menu" aria-expanded="false" aria-controls="top-more-menu"></mdui-button-icon></mdui-tooltip>
-        <mdui-menu id="top-more-menu" data-ui-label="opt_ui_more_actions">
-          <mdui-menu-item class="github-menu-link" data-ui-label="opt_ui_github"><span slot="icon" data-ui-icon="github"></span>GitHub</mdui-menu-item>
-          <mdui-menu-item id="top-more-theme"><span slot="icon" data-ui-icon="themeAuto"></span><span data-theme-label></span></mdui-menu-item>
-          <mdui-menu-item data-top-dropdown="palette-dropdown"><span slot="icon" data-ui-icon="palette"></span><span data-i18n="opt_ui_palette"></span></mdui-menu-item>
-          <mdui-menu-item data-top-dropdown="ui-lang-dropdown"><span slot="icon" data-ui-icon="globe"></span><span data-i18n="opt_ui_lang"></span></mdui-menu-item>
-        </mdui-menu>
+        <mdui-tooltip slot="trigger" placement="bottom"><mdui-button-icon id="top-more-toggle" variant="standard" data-ui-icon="more" data-ui-label="opt_ui_more_actions" aria-expanded="false" aria-controls="top-more-tools"></mdui-button-icon></mdui-tooltip>
+        <div id="top-more-tools" role="toolbar" tabindex="-1" data-ui-label="opt_ui_more_actions">
+          <mdui-tooltip placement="bottom"><mdui-button-icon class="github-tool-link" variant="standard" data-ui-icon="github" data-ui-label="opt_ui_github"></mdui-button-icon></mdui-tooltip>
+          <mdui-tooltip placement="bottom"><mdui-button-icon id="top-more-theme" variant="standard" data-ui-icon="themeAuto"></mdui-button-icon></mdui-tooltip>
+          <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" data-top-dropdown="palette-dropdown" data-ui-icon="palette" data-ui-label="opt_ui_palette" aria-controls="palette-menu"></mdui-button-icon></mdui-tooltip>
+          <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" data-top-dropdown="ui-lang-dropdown" data-ui-icon="globe" data-ui-label="opt_ui_lang" aria-controls="s-ui-lang"></mdui-button-icon></mdui-tooltip>
+        </div>
       </mdui-dropdown>
     </div>
   </mdui-top-app-bar>
@@ -55,141 +55,155 @@
   <main class="options-main">
     <!-- ============================ 配置 ============================ -->
     <section class="tabpanel is-active" id="panel-configs" role="tabpanel" aria-labelledby="tab-configs" data-panel="configs">
-      <aside class="list">
+      <mdui-card variant="filled" class="list sidebar-card" role="complementary">
         <mdui-top-app-bar class="list-title" data-mobile-app-bar variant="small">
           <mdui-top-app-bar-title><h2><span data-i18n="opt_set_007"></span> <span class="counts" id="cfg-count"></span></h2><span slot="label-large" hidden></span></mdui-top-app-bar-title>
           <mdui-fab size="small" variant="primary" lowered id="btn-new" data-ui-label="opt_ui_new_config"><span slot="icon" data-ui-icon="plus"></span></mdui-fab>
         </mdui-top-app-bar>
         <mdui-list id="cfg-list" class="list-body"></mdui-list>
-        <div class="cfg-list-foot" id="cfg-list-foot" hidden>
-          <span class="cfg-list-foot-status">
-            <span class="cfg-list-foot-icon" data-ui-icon="compare" aria-hidden="true"></span>
-            <span class="cfg-list-foot-text" id="cfg-list-foot-text"></span>
-          </span>
-          <mdui-button variant="text" class="cfg-list-foot-action" id="btn-cfg-list-adjust" data-i18n="opt_compare_adjust">调整</mdui-button>
+        <div class="sidebar-footer cfg-list-foot" id="cfg-list-foot" hidden>
+          <mdui-divider></mdui-divider>
+          <div class="sidebar-footer-row">
+            <span class="cfg-list-foot-status">
+              <span class="cfg-list-foot-icon" data-ui-icon="compare" aria-hidden="true"></span>
+              <span class="cfg-list-foot-text" id="cfg-list-foot-text"></span>
+            </span>
+            <mdui-button variant="text" class="cfg-list-foot-action" id="btn-cfg-list-adjust" data-i18n="opt_compare_adjust">调整</mdui-button>
+          </div>
         </div>
-      </aside>
+      </mdui-card>
 
-      <div class="editor" id="editor">
-        <mdui-top-app-bar class="editor-title" data-mobile-app-bar variant="small">
-          <mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon>
-          <div class="editor-heading-copy">
-            <mdui-top-app-bar-title class="title-slot"><h1 id="cfg-editor-title"><input id="f-name" class="editor-name" type="text" data-ui-label="opt_ui_config_name" autocomplete="off" spellcheck="false"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
-            <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-cfg-rename" data-edit-target="f-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
-            <span id="save-status" class="save-status" role="status"></span>
-          </div>
-          <div class="actions">
-            <mdui-tooltip placement="bottom"><mdui-button-icon id="btn-duplicate" variant="standard" data-ui-icon="copy" data-ui-label="opt_set_015"></mdui-button-icon></mdui-tooltip>
-            <mdui-tooltip placement="bottom"><mdui-button-icon id="btn-delete" variant="standard" class="danger" data-ui-icon="trash" data-ui-label="opt_set_016"></mdui-button-icon></mdui-tooltip>
-          </div>
-        </mdui-top-app-bar>
-        <mdui-card variant="filled" class="detail-card">
-          <h2 class="request-heading" data-i18n="opt_request_management">请求管理</h2>
-
-          <div id="req-blocks"></div>
-
-          <mdui-button id="btn-add-fallback" variant="outlined" full-width class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
-
-          <mdui-divider class="section-divider"></mdui-divider>
-          <div class="field tests">
-            <h2 data-i18n="opt_translate_test_heading">翻译测试</h2>
-            <div class="test-row">
-              <mdui-text-field id="test-text" variant="outlined" label="测试原文" data-i18n-label="opt_ui_test_text" placeholder="默认为 Hello, world!" data-i18n-ph="opt_test_text_ph" autocomplete="off"></mdui-text-field>
-              <mdui-button id="btn-test" variant="filled"><span slot="icon" data-ui-icon="send"></span><span id="btn-test-label" data-i18n="opt_set_013">发送</span></mdui-button>
+      <div class="detail-pane"><div class="editor-scroll"><div class="editor-layout"><div class="editor" id="editor">
+        <mdui-card variant="filled" class="editor-title-card">
+          <mdui-top-app-bar class="editor-title" data-mobile-app-bar variant="small">
+            <mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon>
+            <div class="editor-heading-copy">
+              <mdui-top-app-bar-title class="title-slot"><h1 id="cfg-editor-title"><input id="f-name" class="editor-name" type="text" data-ui-label="opt_ui_config_name" autocomplete="off" spellcheck="false"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
+              <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-cfg-rename" data-edit-target="f-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
+              <span id="save-status" class="save-status" role="status"></span>
             </div>
-
-            <mdui-collapse class="preview-collapse" accordion>
-              <mdui-collapse-item value="open" class="preview">
-                <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_view_request_preview">查看请求预览</span></button>
-                <p class="hint" data-i18n="opt_preview_masked">凭据已遮蔽。</p>
-                <p class="hint" id="cfg-test-help" data-i18n="opt_set_014">按顺序测试已启用的请求，拿到译文后停止。</p>
-                <pre id="f-preview"></pre>
-              </mdui-collapse-item>
-            </mdui-collapse>
-            <div id="test-result" role="status" hidden></div>
-          </div>
+            <div class="actions">
+              <mdui-tooltip placement="bottom"><mdui-button-icon id="btn-duplicate" variant="standard" data-ui-icon="copy" data-ui-label="opt_set_015"></mdui-button-icon></mdui-tooltip>
+              <mdui-tooltip placement="bottom"><mdui-button-icon id="btn-delete" variant="standard" class="danger" data-ui-icon="trash" data-ui-label="opt_set_016"></mdui-button-icon></mdui-tooltip>
+            </div>
+          </mdui-top-app-bar>
         </mdui-card>
-      </div>
+        <div class="detail-card-body setting-card-group">
+          <mdui-card variant="filled" class="detail-card">
+            <h2 class="request-heading" data-i18n="opt_request_management">请求管理</h2>
 
-      <div class="empty-hint" id="empty-hint" hidden data-i18n="opt_set_017">左边新建一条配置开始吧</div>
+            <div id="req-blocks"></div>
+
+            <mdui-button id="btn-add-fallback" variant="outlined" full-width class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
+          </mdui-card>
+          <mdui-card variant="filled" class="detail-card">
+            <div class="field tests">
+              <div class="card-label" data-setting-help="opt_set_014">
+                <h2 data-i18n="opt_translate_test_heading">翻译测试</h2>
+              </div>
+              <div class="test-row">
+                <mdui-text-field id="test-text" variant="outlined" label="测试原文" data-i18n-label="opt_ui_test_text" placeholder="默认为 Hello, world!" data-i18n-ph="opt_test_text_ph" autocomplete="off"></mdui-text-field>
+                <mdui-button id="btn-test" variant="filled"><span slot="icon" data-ui-icon="send"></span><span id="btn-test-label" data-i18n="opt_set_013">发送</span></mdui-button>
+              </div>
+
+              <mdui-collapse class="preview-collapse" accordion>
+                <mdui-collapse-item value="open" class="preview">
+                  <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_view_request_preview">查看请求预览</span></button>
+                  <p class="hint" data-i18n="opt_preview_masked">凭据已隐藏。</p>
+                  <pre id="f-preview"></pre>
+                </mdui-collapse-item>
+              </mdui-collapse>
+              <div id="test-result" role="status" hidden></div>
+            </div>
+          </mdui-card>
+        </div>
+      </div></div></div>
+
+      <div class="empty-hint" id="empty-hint" hidden data-i18n="opt_set_017">左边新建一条配置开始吧</div></div>
     </section>
 
     <!-- ============================ OCR ============================ -->
     <section class="tabpanel" data-panel="ocr" id="panel-ocr" role="tabpanel" aria-labelledby="tab-ocr" hidden>
-      <aside class="list">
+      <mdui-card variant="filled" class="list sidebar-card" role="complementary">
         <mdui-top-app-bar class="list-title ocr-list-title" data-mobile-app-bar variant="small">
           <mdui-top-app-bar-title><h2><span id="ocr-list-title" data-i18n="opt_ocr_configs"></span> <span class="counts" id="ocr-count"></span></h2><span slot="label-large" hidden></span></mdui-top-app-bar-title>
           <div class="ocr-list-tools"><mdui-fab size="small" variant="primary" lowered id="btn-ocr-new" data-ui-label="opt_ui_new_config"><span slot="icon" data-ui-icon="plus"></span></mdui-fab></div>
         </mdui-top-app-bar>
         <mdui-list id="ocr-list" class="list-body"></mdui-list>
         <mdui-list id="imgcfg-list" class="list-body" hidden></mdui-list>
-        <div class="ocr-list-foot"><label class="ocr-switch">
-          <mdui-switch id="o-disabled"></mdui-switch><span data-i18n="opt_ocr_disable_short">禁用外置 OCR</span>
-        </label></div>
-      </aside>
+        <div class="sidebar-footer ocr-list-foot">
+          <mdui-divider></mdui-divider>
+          <div class="sidebar-footer-row"><label class="ocr-switch">
+            <mdui-switch id="o-disabled"></mdui-switch><span data-i18n="opt_ocr_disable_short">禁用外置 OCR</span>
+          </label></div>
+        </div>
+      </mdui-card>
 
-      <div class="editor" id="ocr-editor">
-        <mdui-top-app-bar class="editor-title" data-mobile-app-bar variant="small">
-          <mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon>
-          <div class="editor-heading-copy">
-            <mdui-top-app-bar-title class="title-slot"><h1 id="ocr-editor-title"><input id="o-name" class="editor-name" type="text" data-ui-label="opt_ui_config_name" autocomplete="off" spellcheck="false"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
-            <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-ocr-rename" data-edit-target="o-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
-            <span id="o-save-status" class="save-status" role="status"></span>
-          </div>
-          <div class="actions">
-            <mdui-tooltip placement="bottom"><mdui-button-icon id="btn-ocr-duplicate" variant="standard" data-ui-icon="copy" data-ui-label="opt_set_015"></mdui-button-icon></mdui-tooltip>
-            <mdui-tooltip placement="bottom"><mdui-button-icon id="btn-ocr-delete" variant="standard" class="danger" data-ui-icon="trash" data-ui-label="opt_set_016"></mdui-button-icon></mdui-tooltip>
-          </div>
-        </mdui-top-app-bar>
-
-        <mdui-card variant="filled" class="detail-card">
-          <div class="ocr-direct-tools" id="ocr-direct-tools">
-            <div class="card-label" data-setting-help="opt_hint_ocr_direct"><span data-i18n="opt_image_help">图片直传说明</span></div>
-          </div>
-          <h2 class="request-heading" id="ocr-head" data-i18n="opt_request_management">请求管理</h2>
-
-          <div id="ocr-blocks"></div>
-
-          <mdui-button id="btn-ocr-add-fallback" variant="outlined" full-width class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
-
-          <div class="image-source-meta" id="image-source-meta" hidden>
-            <p class="image-source-line" id="image-request-source"></p>
-          </div>
-          <div class="field image-config-picker" id="image-config-picker" hidden>
-            <mdui-select id="image-config-select" variant="outlined" label="图片配置" data-i18n-label="opt_img_configs"><span slot="end-icon" data-ui-icon="chevron"></span></mdui-select>
-          </div>
-          <mdui-divider class="section-divider" id="ocr-test-divider"></mdui-divider>
-          <div class="field tests" id="o-test-field">
-            <h2 id="o-test-label" data-i18n="opt_ui_ocr_test">OCR 测试</h2>
-            <div class="test-row">
-              <div class="file-picker">
-                <label class="file-choose"><span data-ui-icon="image"></span><span data-i18n="opt_ui_pick_image" data-file-placeholder>选择图片</span><input id="ocr-test-img" type="file" accept="image/*" data-ui-label="opt_ui_pick_image"></label>
-                <button type="button" class="ghost" data-file-name aria-expanded="false" aria-controls="ocr-full-file-name" hidden></button>
-                <mdui-button-icon variant="standard" data-file-clear data-ui-icon="close" data-ui-label="opt_ui_clear_file" hidden></mdui-button-icon>
-                <span class="file-full-name" id="ocr-full-file-name" hidden></span>
-              </div>
-              <mdui-button id="btn-ocr-test" variant="filled"><span slot="icon" data-ui-icon="play"></span><span id="btn-ocr-test-label" data-i18n="opt_set_012">测试</span></mdui-button>
+      <div class="detail-pane"><div class="editor-scroll"><div class="editor-layout"><div class="editor" id="ocr-editor">
+        <mdui-card variant="filled" class="editor-title-card">
+          <mdui-top-app-bar class="editor-title" data-mobile-app-bar variant="small">
+            <mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon>
+            <div class="editor-heading-copy">
+              <mdui-top-app-bar-title class="title-slot"><h1 id="ocr-editor-title"><input id="o-name" class="editor-name" type="text" data-ui-label="opt_ui_config_name" autocomplete="off" spellcheck="false"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
+              <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-ocr-rename" data-edit-target="o-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
+              <span id="o-save-status" class="save-status" role="status"></span>
             </div>
-            <p class="hint" id="ocr-test-hint" data-i18n-html="opt_hint_ocr_test">未选文件时读取剪贴板中的第一张图片。</p>
-            <p class="hint" id="image-test-unavailable" data-i18n="opt_image_test_unavailable" hidden>填写图片请求模板后可测试。</p>
-            <mdui-collapse class="preview-collapse" accordion>
-              <mdui-collapse-item value="open" class="preview">
-                <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span id="o-preview-summary" data-i18n="opt_view_request_preview">查看请求预览</span></button>
-                <p class="hint" id="ocr-preview-privacy" data-i18n="opt_preview_masked">凭据已遮蔽。</p>
-                <pre id="o-preview"></pre>
-              </mdui-collapse-item>
-            </mdui-collapse>
-            <div id="ocr-test-result" class="result" role="status" hidden></div>
-          </div>
+            <div class="actions">
+              <mdui-tooltip placement="bottom"><mdui-button-icon id="btn-ocr-duplicate" variant="standard" data-ui-icon="copy" data-ui-label="opt_set_015"></mdui-button-icon></mdui-tooltip>
+              <mdui-tooltip placement="bottom"><mdui-button-icon id="btn-ocr-delete" variant="standard" class="danger" data-ui-icon="trash" data-ui-label="opt_set_016"></mdui-button-icon></mdui-tooltip>
+            </div>
+          </mdui-top-app-bar>
         </mdui-card>
-      </div>
+        <div class="detail-card-body setting-card-group">
+          <mdui-card variant="filled" class="detail-card" id="ocr-request-card">
+            <h2 class="request-heading" id="ocr-head" data-i18n="opt_request_management">请求管理</h2>
 
-      <div class="empty-hint" id="ocr-empty" hidden data-i18n="opt_set_033">左边新建一条 OCR 配置开始吧</div>
+            <div id="ocr-blocks"></div>
+
+            <mdui-button id="btn-ocr-add-fallback" variant="outlined" full-width class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
+          </mdui-card>
+          <mdui-card variant="filled" class="detail-card" id="ocr-direct-tools" hidden>
+            <div class="card-label" data-setting-help="opt_hint_ocr_direct"><span data-i18n="opt_image_help">图片直传说明</span></div>
+            <div class="image-source-meta" id="image-source-meta" hidden>
+              <p class="image-source-line" id="image-request-source"></p>
+            </div>
+            <div class="field image-config-picker" id="image-config-picker" hidden>
+              <mdui-select id="image-config-select" variant="outlined" label="图片配置" data-i18n-label="opt_img_configs"><span slot="end-icon" data-ui-icon="chevron"></span></mdui-select>
+            </div>
+          </mdui-card>
+          <mdui-card variant="filled" class="detail-card">
+            <div class="field tests" id="o-test-field">
+              <h2 id="o-test-label" data-i18n="opt_ui_ocr_test">OCR 测试</h2>
+              <div class="test-row">
+                <div class="file-picker">
+                  <label class="file-choose"><span data-ui-icon="image"></span><span data-i18n="opt_ui_pick_image" data-file-placeholder>选择图片</span><input id="ocr-test-img" type="file" accept="image/*" data-ui-label="opt_ui_pick_image"></label>
+                  <button type="button" class="ghost" data-file-name aria-expanded="false" aria-controls="ocr-full-file-name" hidden></button>
+                  <mdui-button-icon variant="standard" data-file-clear data-ui-icon="close" data-ui-label="opt_ui_clear_file" hidden></mdui-button-icon>
+                  <span class="file-full-name" id="ocr-full-file-name" hidden></span>
+                </div>
+                <mdui-button id="btn-ocr-test" variant="filled"><span slot="icon" data-ui-icon="play"></span><span id="btn-ocr-test-label" data-i18n="opt_set_012">测试</span></mdui-button>
+              </div>
+              <p class="hint" id="ocr-test-hint" data-i18n-html="opt_hint_ocr_test">未选文件时读取剪贴板中的第一张图片。</p>
+              <p class="hint" id="image-test-unavailable" data-i18n="opt_image_test_unavailable" hidden>填写图片请求模板后可测试。</p>
+              <mdui-collapse class="preview-collapse" accordion>
+                <mdui-collapse-item value="open" class="preview">
+                  <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span id="o-preview-summary" data-i18n="opt_view_request_preview">查看请求预览</span></button>
+                  <p class="hint" id="ocr-preview-privacy" data-i18n="opt_preview_masked">凭据已隐藏。</p>
+                  <pre id="o-preview"></pre>
+                </mdui-collapse-item>
+              </mdui-collapse>
+              <div id="ocr-test-result" class="result" role="status" hidden></div>
+            </div>
+          </mdui-card>
+        </div>
+      </div></div></div>
+
+      <div class="empty-hint" id="ocr-empty" hidden data-i18n="opt_set_033">左边新建一条 OCR 配置开始吧</div></div>
     </section>
 
     <!-- ============================ 变量 ============================ -->
     <section class="tabpanel variable-layout" data-panel="vars" id="panel-vars" role="tabpanel" aria-labelledby="tab-vars" hidden>
-      <aside class="list">
+      <mdui-card variant="filled" class="list sidebar-card" role="complementary">
         <div class="list-widget">
           <mdui-top-app-bar class="list-title" data-mobile-app-bar variant="small">
             <mdui-top-app-bar-title><h2><span data-i18n="opt_set_034">自定义变量</span> <span class="counts" id="vars-count"></span></h2><span slot="label-large" hidden></span></mdui-top-app-bar-title>
@@ -202,18 +216,20 @@
           <h2 id="builtin-title"><span data-i18n="opt_set_038">内置变量</span> <span class="counts" id="builtin-count"></span></h2>
           <mdui-list id="builtin-body" class="builtin-entries"></mdui-list>
         </section>
-      </aside>
-      <div class="editor" id="vars-editor" hidden>
-        <mdui-top-app-bar class="editor-title" data-mobile-app-bar variant="small">
-          <mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon>
-          <div class="editor-heading-copy">
-            <mdui-top-app-bar-title class="title-slot"><h1 id="var-title"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
-            <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-var-rename" data-edit-target="var-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
-            <span class="save-status saved" role="status" id="var-status"></span>
-          </div>
-          <div class="actions"><mdui-tooltip placement="bottom"><mdui-button-icon id="var-delete" variant="standard" class="danger" data-ui-icon="trash" data-ui-label="opt_delete"></mdui-button-icon></mdui-tooltip></div>
-        </mdui-top-app-bar>
-        <mdui-card variant="filled" class="detail-card">
+      </mdui-card>
+      <div class="detail-pane"><div class="editor-scroll"><div class="editor-layout"><div class="editor" id="vars-editor" hidden>
+        <mdui-card variant="filled" class="editor-title-card">
+          <mdui-top-app-bar class="editor-title" data-mobile-app-bar variant="small">
+            <mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon>
+            <div class="editor-heading-copy">
+              <mdui-top-app-bar-title class="title-slot"><h1 id="var-title"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
+              <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-var-rename" data-edit-target="var-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
+              <span class="save-status saved" role="status" id="var-status"></span>
+            </div>
+            <div class="actions"><mdui-tooltip placement="bottom"><mdui-button-icon id="var-delete" variant="standard" class="danger" data-ui-icon="trash" data-ui-label="opt_delete"></mdui-button-icon></mdui-tooltip></div>
+          </mdui-top-app-bar>
+        </mdui-card>
+        <mdui-card variant="filled" class="detail-card detail-card-body">
           <div class="var-form">
             <div class="field name-field">
               <mdui-text-field id="var-name" variant="outlined" label="变量名" data-i18n-label="opt_ui_var_name" autocomplete="off" spellcheck="false"></mdui-text-field>
@@ -221,18 +237,18 @@
             <p id="var-validation" class="var-message" role="status"></p>
             <div class="var-value-wrap">
               <mdui-text-field id="var-value" variant="outlined" class="variable-value" rows="6" label="变量值" data-i18n-label="opt_ui_var_value" spellcheck="false" autocomplete="off">
-                <mdui-button-icon slot="end-icon" id="var-eye" variant="standard" data-ui-icon="eye"></mdui-button-icon>
+                <mdui-button-icon slot="end-icon" id="var-eye" class="secret-toggle" variant="standard" data-ui-icon="eye"></mdui-button-icon>
               </mdui-text-field>
             </div>
           </div>
         </mdui-card>
-      </div>
-      <div class="empty-hint" id="vars-empty" data-i18n="opt_ui_empty_vars" hidden>还没有自定义变量</div>
+      </div></div></div>
+      <div class="empty-hint" id="vars-empty" data-i18n="opt_ui_empty_vars" hidden>还没有自定义变量</div></div>
     </section>
 
     <!-- ============================ 设置 ============================ -->
     <section class="tabpanel" data-panel="settings" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
-      <aside class="list settings-sidebar">
+      <mdui-card variant="filled" class="list settings-sidebar sidebar-card" role="complementary">
         <mdui-top-app-bar class="settings-directory-title" data-mobile-app-bar variant="small"><mdui-top-app-bar-title><h1 data-i18n="opt_set_006">设置</h1></mdui-top-app-bar-title><div class="settings-page-actions"></div></mdui-top-app-bar>
         <div class="settings-index">
           <div class="settings-search" role="search">
@@ -247,8 +263,8 @@
             <p class="settings-empty" id="settings-empty" data-i18n="opt_ui_search_empty" role="status" hidden>未找到匹配的设置。</p>
           </div>
         </div>
-      </aside>
-      <div class="settings-detail">
+      </mdui-card>
+      <div class="detail-pane"><div class="settings-detail">
         <article class="set-group" data-category="selection" hidden>
           <mdui-top-app-bar class="settings-title" data-mobile-app-bar variant="small"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_039">划词行为</h1></mdui-top-app-bar-title></mdui-top-app-bar>
           <div class="set-group-body">
@@ -267,32 +283,38 @@
             </div>
 
             <mdui-card variant="filled" class="setting card-wide">
-              <div class="card-label setting-heading">
+              <div class="card-label">
                 <span id="shortcut-title" data-i18n="opt_shortcuts_and_menu">快捷键与右键菜单</span>
-                <mdui-button id="btn-hotkey-open" variant="outlined"><span slot="icon" data-ui-icon="out"></span><span data-i18n="opt_set_045">打开浏览器快捷键设置</span></mdui-button>
               </div>
               <div class="card-control shortcut-control">
                 <table id="hotkey-list" class="shortcut-table" role="table" aria-labelledby="shortcut-title">
                   <thead role="rowgroup"><tr role="row">
                     <th scope="col" role="columnheader" data-i18n="opt_shortcut_action">操作</th>
-                    <th scope="col" role="columnheader" data-i18n="opt_set_044">快捷键</th>
+                    <th scope="col" role="columnheader" aria-labelledby="shortcut-column-name">
+                      <div class="shortcut-column-label">
+                        <span id="shortcut-column-name" data-i18n="opt_set_044">快捷键</span>
+                        <mdui-tooltip>
+                          <mdui-button-icon id="btn-hotkey-open" variant="standard" data-ui-icon="out" data-ui-label="opt_set_045"></mdui-button-icon>
+                        </mdui-tooltip>
+                      </div>
+                    </th>
                     <th scope="col" role="columnheader" data-i18n="opt_set_049">右键菜单</th>
                   </tr></thead>
                   <tbody role="rowgroup">
                     <tr role="row">
                       <th scope="row" role="rowheader" class="shortcut-action" data-i18n="cmdTranslateSelection">翻译选中文字</th>
-                      <td role="cell"><span class="shortcut-cell-label" aria-hidden="true" data-i18n="opt_set_044">快捷键</span><span data-command="translate-selection" data-i18n="opt_hotkey_unset">未设置</span></td>
-                      <td role="cell"><span class="shortcut-cell-label" aria-hidden="true" data-i18n="opt_set_049">右键菜单</span><mdui-checkbox id="s-ctx"><span class="shortcut-menu-label" data-context-action="cmdTranslateSelection"></span></mdui-checkbox></td>
+                      <td role="cell"><span data-command="translate-selection" data-i18n="opt_hotkey_unset">未设置</span></td>
+                      <td role="cell"><mdui-checkbox id="s-ctx"><span class="shortcut-menu-label" data-context-action="cmdTranslateSelection"></span></mdui-checkbox></td>
                     </tr>
                     <tr role="row">
                       <th scope="row" role="rowheader" class="shortcut-action" data-i18n="cmdShotTranslate">框选截图翻译</th>
-                      <td role="cell"><span class="shortcut-cell-label" aria-hidden="true" data-i18n="opt_set_044">快捷键</span><span data-command="shot-translate" data-i18n="opt_hotkey_unset">未设置</span></td>
-                      <td role="cell"><span class="shortcut-cell-label" aria-hidden="true" data-i18n="opt_set_049">右键菜单</span><mdui-checkbox id="s-shotmenu"><span class="shortcut-menu-label" data-context-action="cmdShotTranslate"></span></mdui-checkbox></td>
+                      <td role="cell"><span data-command="shot-translate" data-i18n="opt_hotkey_unset">未设置</span></td>
+                      <td role="cell"><mdui-checkbox id="s-shotmenu"><span class="shortcut-menu-label" data-context-action="cmdShotTranslate"></span></mdui-checkbox></td>
                     </tr>
                     <tr role="row">
                       <th scope="row" role="rowheader" class="shortcut-action" data-i18n="cmdOcrClipboard">翻译剪切板中的截图</th>
-                      <td role="cell"><span class="shortcut-cell-label" aria-hidden="true" data-i18n="opt_set_044">快捷键</span><span data-command="ocr-clipboard" data-i18n="opt_hotkey_unset">未设置</span></td>
-                      <td role="cell"><span class="shortcut-cell-label" aria-hidden="true" data-i18n="opt_set_049">右键菜单</span><mdui-checkbox id="s-ocrmenu"><span class="shortcut-menu-label" data-context-action="cmdOcrClipboard"></span></mdui-checkbox></td>
+                      <td role="cell"><span data-command="ocr-clipboard" data-i18n="opt_hotkey_unset">未设置</span></td>
+                      <td role="cell"><mdui-checkbox id="s-ocrmenu"><span class="shortcut-menu-label" data-context-action="cmdOcrClipboard"></span></mdui-checkbox></td>
                     </tr>
                   </tbody>
                 </table>
@@ -338,7 +360,7 @@
               </mdui-card>
               <mdui-card variant="filled" class="setting card-wide" id="trigger-svg-card" hidden>
                 <div class="card-label"><label for="s-trigsvg" data-i18n="opt_set_076">自定义图标（SVG）</label></div>
-                <div class="card-control"><textarea id="s-trigsvg" spellcheck="false" rows="6" placeholder="&lt;svg viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot;&gt;&#10;  &lt;path d=&quot;M4 12h10M9 7l5 5-5 5&quot;/&gt;&#10;&lt;/svg&gt;"></textarea>
+                <div class="card-control"><textarea id="s-trigsvg" class="native-outlined code-editor" spellcheck="false" rows="6" placeholder="&lt;svg viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot;&gt;&#10;  &lt;path d=&quot;M4 12h10M9 7l5 5-5 5&quot;/&gt;&#10;&lt;/svg&gt;"></textarea>
                   <p class="trig-svg-msg" id="s-trigsvg-msg" hidden></p>
                   <div class="card-actions"><mdui-collapse class="help-collapse" accordion><mdui-collapse-item value="open" class="help-details">
                     <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_svg_help">SVG 用法</span></button>
@@ -401,43 +423,45 @@
               </mdui-select></div>
             </mdui-card>
 
-            <mdui-card variant="filled" class="setting card-wide setting-group-card">
-              <div class="card-label"><span data-i18n="opt_panel_size_group">面板尺寸</span></div>
-              <div class="card-control">
-                <div class="param-grid param-grid-2">
-                  <div class="param-field numeric-row">
-                    <div class="card-label"><label for="s-width" data-i18n="opt_set_086">面板宽度</label></div>
-                    <div class="card-control"><mdui-text-field id="s-width" type="number" variant="outlined" end-aligned suffix="px" min="280" max="1600" step="10"></mdui-text-field></div>
-                  </div>
-                  <div class="param-field numeric-row">
-                    <div class="card-label" data-setting-help="opt_height_detail"><label for="s-height" data-i18n="opt_set_087">面板高度</label></div>
-                    <div class="card-control"><mdui-text-field id="s-height" type="number" variant="outlined" end-aligned suffix="px" min="0" max="2000" step="20"></mdui-text-field></div>
-                  </div>
-                  <div class="param-field numeric-row">
-                    <div class="card-label" data-setting-help="opt_hint_src_maxh"><label for="s-src-maxh" data-i18n="opt_set_src_maxh">原文区最大高度</label></div>
-                    <div class="card-control"><mdui-text-field id="s-src-maxh" type="number" variant="outlined" end-aligned suffix="vh" min="0" max="100" step="1"></mdui-text-field></div>
-                  </div>
-                  <div class="param-field numeric-row">
-                    <div class="card-label" data-setting-help="opt_hint_maxh"><label for="s-maxh" data-i18n="opt_set_088">结果区最大高度</label></div>
-                    <div class="card-control"><mdui-text-field id="s-maxh" type="number" variant="outlined" end-aligned suffix="vh" min="0" max="100" step="1"></mdui-text-field></div>
+            <div class="setting-card-group">
+              <mdui-card variant="filled" class="setting card-wide setting-group-card">
+                <div class="card-label"><span data-i18n="opt_panel_size_group">面板尺寸</span></div>
+                <div class="card-control">
+                  <div class="param-grid param-grid-2">
+                    <div class="param-field numeric-row">
+                      <div class="card-label"><label for="s-width" data-i18n="opt_set_086">面板宽度</label></div>
+                      <div class="card-control"><mdui-text-field id="s-width" type="number" variant="outlined" end-aligned suffix="px" min="280" max="1600" step="10"></mdui-text-field></div>
+                    </div>
+                    <div class="param-field numeric-row">
+                      <div class="card-label" data-setting-help="opt_height_detail"><label for="s-height" data-i18n="opt_set_087">面板高度</label></div>
+                      <div class="card-control"><mdui-text-field id="s-height" type="number" variant="outlined" end-aligned suffix="px" min="0" max="2000" step="20"></mdui-text-field></div>
+                    </div>
+                    <div class="param-field numeric-row">
+                      <div class="card-label" data-setting-help="opt_hint_src_maxh"><label for="s-src-maxh" data-i18n="opt_set_src_maxh">原文区最大高度</label></div>
+                      <div class="card-control"><mdui-text-field id="s-src-maxh" type="number" variant="outlined" end-aligned suffix="vh" min="0" max="100" step="1"></mdui-text-field></div>
+                    </div>
+                    <div class="param-field numeric-row">
+                      <div class="card-label" data-setting-help="opt_hint_maxh"><label for="s-maxh" data-i18n="opt_set_088">结果区最大高度</label></div>
+                      <div class="card-control"><mdui-text-field id="s-maxh" type="number" variant="outlined" end-aligned suffix="vh" min="0" max="100" step="1"></mdui-text-field></div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </mdui-card>
+              </mdui-card>
 
-            <mdui-card variant="filled" class="setting card-inline numeric-row">
-              <div class="card-label"><label for="s-font" data-i18n="opt_set_089">面板字号</label></div>
-              <div class="card-control"><mdui-text-field id="s-font" type="number" variant="outlined" end-aligned suffix="px" min="11" max="48" step="1"></mdui-text-field></div>
-            </mdui-card>
+              <mdui-card variant="filled" class="setting card-inline numeric-row">
+                <div class="card-label"><label for="s-font" data-i18n="opt_set_089">面板字号</label></div>
+                <div class="card-control"><mdui-text-field id="s-font" type="number" variant="outlined" end-aligned suffix="px" min="11" max="48" step="1"></mdui-text-field></div>
+              </mdui-card>
 
-            <mdui-card variant="filled" class="setting card-inline"><div class="card-label"><label for="s-showsrc"><span data-i18n="opt_set_094">显示原文</span></label></div><div class="card-control"><mdui-switch id="s-showsrc"></mdui-switch></div></mdui-card>
+              <mdui-card variant="filled" class="setting card-inline"><div class="card-label"><label for="s-showsrc"><span data-i18n="opt_set_094">显示原文</span></label></div><div class="card-control"><mdui-switch id="s-showsrc"></mdui-switch></div></mdui-card>
+            </div>
 
             <mdui-card variant="filled" class="setting card-wide">
               <div class="card-label"><label for="s-panelcss" data-i18n="opt_set_095">自定义面板样式（CSS）</label></div>
-              <div class="card-control"><textarea id="s-panelcss" rows="6" spellcheck="false" placeholder="/* 例： #rt-panel { border-radius: 8px } */" data-i18n-ph="opt_ph_211"></textarea>
+              <div class="card-control"><textarea id="s-panelcss" class="native-outlined code-editor" rows="6" spellcheck="false" placeholder="/* 例： #rt-panel { border-radius: 8px } */" data-i18n-ph="opt_ph_211"></textarea>
                 <div class="card-actions"><mdui-collapse class="help-collapse" accordion><mdui-collapse-item value="open" class="help-details">
                   <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_css_help">CSS 选择器参考</span></button>
-                  <p class="hint" data-i18n-html="opt_hint_panelcss">这里的 CSS 写入面板的 Shadow DOM。用 <code>#rt-panel</code> 设定面板样式，用 <code>[data-rt-theme="dark"]</code> 或 <code>[data-rt-theme="light"]</code> 区分主题。也可以为单个控件设置样式。<br><code>.rt-head</code> <code>.rt-cfg</code> <code>.rt-lang</code> <code>.rt-out</code> <code>.rt-src</code> <code>.rt-slot</code> <code>.rt-slot-h</code> <code>.rt-slot-name</code> <code>.rt-slot-b</code> <code>.rt-acts</code> <code>.rt-act</code> <code>.rt-foot</code> <code>.rt-msg</code> <code>.rt-more</code> <code>.rt-diag</code> <code>.d-k</code> <code>.d-v</code> <code>.rt-btn</code> <code>.rt-dot</code>。</p>
+                  <p class="hint selector-reference" data-i18n-html="opt_hint_panelcss">这里的 CSS 写入面板的 Shadow DOM。用 <code>#rt-panel</code> 设定面板样式，用 <code>[data-rt-theme="dark"]</code> 或 <code>[data-rt-theme="light"]</code> 区分主题。也可以为单个控件设置样式。<br><code>.rt-head</code> <code>.rt-cfg</code> <code>.rt-lang</code> <code>.rt-out</code> <code>.rt-src</code> <code>.rt-slot</code> <code>.rt-slot-h</code> <code>.rt-slot-name</code> <code>.rt-slot-b</code> <code>.rt-acts</code> <code>.rt-act</code> <code>.rt-foot</code> <code>.rt-msg</code> <code>.rt-more</code> <code>.rt-diag</code> <code>.d-k</code> <code>.d-v</code> <code>.rt-btn</code> <code>.rt-dot</code>。</p>
                 </mdui-collapse-item></mdui-collapse><div class="io-row">
                   <mdui-button id="btn-panelcss-warm" variant="outlined"><span slot="icon" data-ui-icon="palette"></span><span data-i18n="opt_set_096">插入暖色示例</span></mdui-button>
                   <mdui-button id="btn-panelcss-clear" variant="outlined"><span slot="icon" data-ui-icon="clear"></span><span data-i18n="opt_set_081">清空</span></mdui-button>
@@ -499,7 +523,7 @@
           </div>
         </article>
 
-      </div>
+      </div></div>
     </section>
   </main>
 

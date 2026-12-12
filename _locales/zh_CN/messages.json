@@ -2402,13 +2402,13 @@
     "message": "查看请求预览"
   },
   "opt_preview_masked": {
-    "message": "凭据已遮蔽。"
+    "message": "凭据已隐藏。"
   },
   "opt_ui_bing_adapter": {
     "message": "Bing 翻译"
   },
   "opt_preview_masked_image": {
-    "message": "预览使用示例图，凭据已遮蔽。"
+    "message": "预览使用示例图，凭据已隐藏。"
   },
   "opt_source_image_template": {
     "message": "$1$ · 图片模板。",

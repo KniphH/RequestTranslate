@@ -103,16 +103,16 @@ mdui-card.popup-card {
 .popup-source mdui-text-field { width: 100%; }
 .popup-source mdui-text-field::part(container) {
   align-items: flex-start;
-  padding: 10px 12px;
+  padding: 10px 0 0 12px;
   background: var(--bg);
 }
 .popup-source mdui-text-field::part(input) {
   margin-top: 0;
-  padding: 0;
+  padding: 0 12px 10px 0;
   font-size: 14px;
   line-height: 1.55;
-  min-height: 68px;
-  max-height: 164px;
+  min-height: 78px;
+  max-height: 174px;
   resize: vertical;
 }
 

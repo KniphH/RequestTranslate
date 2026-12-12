@@ -109,12 +109,12 @@ mdui-text-field:not([rows]):not([type=number]) {
   --mdui-typescale-body-large-line-height: 1rem;
 }
 :where(mdui-text-field:not([rows]):not([type=number]))::part(container) { height: 48px; min-height: 48px; }
-mdui-text-field[rows]::part(container) { height: auto; }
+mdui-text-field[rows]::part(container) { height: auto; padding-inline-end: 0; padding-block-end: 0; }
 mdui-text-field:not([rows])::part(input) {
   padding-block: 11px; font-size: 14px; line-height: 22px; font-family: var(--body);
 }
 mdui-text-field[rows]::part(input) {
-  font-size: 14px; line-height: 1.55; font-family: var(--body); resize: vertical;
+  font-size: 14px; line-height: 1.55; font-family: var(--body); padding-inline-end: 12px; resize: vertical;
 }
 :where(mdui-text-field[type=number])::part(container) { padding: 0 12px; }
 mdui-text-field[type=number]::part(input) {
