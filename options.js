@@ -72,8 +72,8 @@ import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
 import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
 import {
-  bindOptionsNavigation, bindSettingsDirectory, cancelOptionsDetailTransition, closeOptionsDetail,
-  compactOptions, narrowOptions, openOptionsDetail, switchOptionsObject, switchOptionsTab
+  bindOptionsNavigation, bindSettingsDirectory, closeOptionsDetail, compactOptions,
+  narrowOptions, openOptionsDetail, switchOptionsTab
 } from './lib/options-navigation.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
 import { ADAPTERS } from './lib/adapters.js';
@@ -834,12 +834,10 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   btn.setAttribute('aria-pressed', String(active));
   btn.append(order, nameEl, subEl);
   const activate = () => {
-    switchOptionsObject(listEl, row, () => {
-      if (!inCompare && typeof onAddToCompare === 'function') {
-        onAddToCompare(id, { redraw: false });
-      }
-      if (typeof onSelect === 'function') onSelect();
-    });
+    if (!inCompare && typeof onAddToCompare === 'function') {
+      onAddToCompare(id, { redraw: false });
+    }
+    if (typeof onSelect === 'function') onSelect();
   };
   btn.addEventListener('click', activate);
   btn.addEventListener('keydown', (e) => {
@@ -1582,7 +1580,6 @@ function renderEditor() {
   const cfg = currentConfig();
 
   if (!cfg) {
-    cancelOptionsDetailTransition(els.editor);
     els.editor.hidden = true;
     els.emptyHint.hidden = false;
     closeOptionsDetail(els.editor.closest('.tabpanel'));
@@ -1646,7 +1643,6 @@ function bindConfigList() {
   });
 
   $('#btn-new').addEventListener('click', () => {
-    cancelOptionsDetailTransition(els.editor);
     const listScroll = window.scrollY;
     flushEditor();
     const cfg = {
@@ -1770,7 +1766,6 @@ function bindEditor() {
 $('#btn-duplicate').addEventListener('click', () => {
     const cfg = currentConfig();
     if (!cfg) return;
-    cancelOptionsDetailTransition(els.editor);
     const copy = {
       ...cfg,
       id: uid(),
@@ -1795,7 +1790,6 @@ $('#btn-duplicate').addEventListener('click', () => {
     if (!await confirmAction(() => T('opt_ui_delete_config', '删除配置'), () => T('opt_del_confirm_a', '确定删除「') +
       (cfg.name || T('opt_untitled', '未命名')) + T('opt_del_confirm_b', '」？此操作不可撤销。'), () => T('opt_delete_action', '删除'))) return;
 
-    cancelOptionsDetailTransition(els.editor);
     const idx = state.configs.findIndex((c) => c.id === cfg.id);
     state.configs.splice(idx, 1);
     editingId = state.configs[Math.max(0, idx - 1)].id;
@@ -2249,7 +2243,6 @@ function moveVariable(id, to) {
 function bindVars() {
   const editor = $('#vars-editor');
   $('#btn-add-var').addEventListener('click', () => {
-    cancelOptionsDetailTransition(editor);
     const listScroll = window.scrollY;
     state.vars.push({name: '', value: ''});
     editingVarIdx = state.vars.length - 1;
@@ -2293,7 +2286,6 @@ function bindVars() {
     const row = state.vars[editingVarIdx];
     if (!row || !await confirmAction(() => T('opt_delete_variable', '删除变量'),
       () => T('opt_ui_delete_var', '确定删除「$1$」？', [row.name || T('opt_unnamed', '(未命名)')]), () => T('opt_delete_action', '删除'))) return;
-    cancelOptionsDetailTransition(editor);
     state.vars.splice(editingVarIdx, 1);
     editingVarIdx = Math.min(editingVarIdx, state.vars.length - 1);
     renderVars();
@@ -2370,7 +2362,6 @@ function renderVars() {
   editor.hidden = !variable;
   $('#vars-empty').hidden = Boolean(variable);
   if (!variable) {
-    cancelOptionsDetailTransition(editor);
     closeOptionsDetail(editor.closest('.tabpanel'));
     return;
   }
@@ -2502,7 +2493,6 @@ function renderImageConfigList() {
 
   // 一条都没有：把引导摊在列表里，别只留个空框
   if (!list.length) {
-    cancelOptionsDetailTransition(els.ocrEditor);
     els.oName.value = T('opt_img_configs', '图片配置');
     els.oName.title = '';
     const empty = document.createElement('p');
@@ -2520,7 +2510,6 @@ function renderImageConfigList() {
   // 选中的那条被删了 / 图片模板被清空了：挑回第一条，别让选中项悬空
   // （background 那边也有兜底 —— 找不到就退回顶栏那条）
   if (!list.some((c) => c.id === state.ocr.imageConfigId)) {
-    cancelOptionsDetailTransition(els.ocrEditor);
     state.ocr.imageConfigId = list[0].id;
     scheduleSave();
   }
@@ -2562,7 +2551,6 @@ function renderImageConfigList() {
 }
 
 function selectImageConfig(id) {
-  cancelOptionsDetailTransition(els.ocrEditor);
   const listScroll = window.scrollY;
   state.ocr.imageConfigId = id;
   renderImageConfigList();
@@ -2605,7 +2593,6 @@ function renderOcrDisabled() {
   const off = !!state.ocr.disabled;
   const switchedMode = els.ocrEditor.classList.contains('is-imgcfg') !== off;
   const provider = currentOcrProvider();
-  if (switchedMode || (!off && !provider)) cancelOptionsDetailTransition(els.ocrEditor);
   els.oDisabled.checked = off;
 
   els.ocrEditor.hidden = !off && !provider;
@@ -2822,7 +2809,6 @@ function bindOcr() {
   });
 
   els.btnOcrNew.addEventListener('click', () => {
-    cancelOptionsDetailTransition(els.ocrEditor);
     const listScroll = window.scrollY;
     collectOcrEditor();
     // 新供应商的初始模板直接抄内置那条 —— 手抄一份的话，改了内置模板这里会漂。
@@ -2848,7 +2834,6 @@ function bindOcr() {
   els.btnOcrDuplicate.addEventListener('click', () => {
     const src = collectOcrEditor();
     if (!src) return;
-    cancelOptionsDetailTransition(els.ocrEditor);
     const copy = normalizeOcrProvider({
       ...src,
       id: '',
@@ -2869,7 +2854,6 @@ function bindOcr() {
 
     const idx = state.ocr.providers.findIndex((x) => x.id === p.id);
     if (idx < 0 || state.ocr.providers.length <= 1) return;
-    cancelOptionsDetailTransition(els.ocrEditor);
     state.ocr.providers.splice(idx, 1);
     // 内置的那两条会在 loadState 里被自动补齐 —— 删掉就得记一笔，否则下次启动又回来了
     if (BUILTIN_OCR_IDS.includes(p.id) && !state.ocr.hidden.includes(p.id)) {
@@ -4957,30 +4941,18 @@ function renderStateChanges(before) {
   const varsChanged = changed(before.vars, state.vars);
   const settingsChanged = changed(before.settings, state.settings);
   if (configsChanged) {
-    if (!currentConfig()) {
-      cancelOptionsDetailTransition(els.editor);
-      editingId = state.activeConfigId;
-    }
+    if (!currentConfig()) editingId = state.activeConfigId;
     const previous = before.configs.find(config => config.id === editingId);
     if (changed(previous, currentConfig())) renderEditor();
   }
   if (configsChanged || before.settings.panelSlots !== state.settings.panelSlots ||
       changed(before.settings.slotConfigs, state.settings.slotConfigs)) renderConfigList();
   if (readyTabs.has('ocr') && (configsChanged || ocrChanged)) {
-    if (!currentOcrProvider()) {
-      cancelOptionsDetailTransition(els.ocrEditor);
-      editingOcrId = state.ocr.activeId;
-    }
-    if (state.ocr.disabled && before.ocr.imageConfigId !== state.ocr.imageConfigId) {
-      cancelOptionsDetailTransition(els.ocrEditor);
-    }
+    if (!currentOcrProvider()) editingOcrId = state.ocr.activeId;
     renderOcrList();
     renderOcrEditor();
   }
-  if (varsChanged && readyTabs.has('vars')) {
-    if (state.vars.length < before.vars.length) cancelOptionsDetailTransition($('#vars-editor'));
-    renderVars();
-  }
+  if (varsChanged && readyTabs.has('vars')) renderVars();
   if (settingsChanged && readyTabs.has('settings')) {
     fillTargetLangOptions();
     renderSettings();

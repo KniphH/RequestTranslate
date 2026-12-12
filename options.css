@@ -1217,11 +1217,11 @@ mdui-card.detail-card {
     container: none;
   }
   /* Size the cards to the grid column, leaving the page gutter inside the scrollport. */
-  .editor-layout { inline-size: 100cqi; }
+  .editor { inline-size: 100cqi; }
   .editor-scroll:has(.editor[hidden]) { display: none; }
   .settings-detail > .set-group { max-inline-size: 100cqi; }
-  .detail-pane:has(.is-detail-leaving) { position: relative; }
-  .is-detail-leaving {
+  .detail-pane:has(.set-group.is-detail-leaving) { position: relative; }
+  .set-group.is-detail-leaving {
     position: absolute;
     inset-block-start: var(--detail-exit-top);
     inset-inline-start: 0;
@@ -1231,7 +1231,7 @@ mdui-card.detail-card {
     z-index: 0;
     pointer-events: none;
   }
-  .is-detail-entering { position: relative; z-index: 1; overflow: clip; }
+  .set-group.is-detail-entering { position: relative; z-index: 1; overflow: clip; }
   .settings-index-list { padding: 0; }
   .category-list, .settings-results { gap: var(--list-item-gap); }
   .set-group-body { --setting-card-gap: var(--workspace-gap); }
@@ -1673,9 +1673,9 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
     margin-inline: var(--mobile-content-inset);
   }
   .detail-pane { display: contents; }
-  .editor-scroll, .editor-layout { display: contents; }
+  .editor-scroll { display: contents; }
   .editor { container: content-pane / inline-size; }
-  .is-detail-leaving { display: none; }
+  .set-group.is-detail-leaving { display: none; }
   .tabpanel:not(.show-detail) > .detail-pane,
   .tabpanel.show-detail > .list { display: none; }
 
