@@ -837,7 +837,7 @@ const {
    这不算「在 Node 里跑浏览器代码」：本文件从不调用它的 DOM 函数，只读字符串。 */
 globalThis.window = globalThis.window || {};
 await import('../lib/panel-core.js');
-const { BRAND_MARK_SVG, TRIGGER_CSS, PANEL_CSS } = globalThis.window.RTPanelCore;
+const { BRAND_MARK_SVG, TRANSLATE_SVG, TRIGGER_CSS, PANEL_CSS } = globalThis.window.RTPanelCore;
 
 section('11. 翻译按钮：样式预设与尺寸');
 {
@@ -865,8 +865,7 @@ section('11. 翻译按钮：样式预设与尺寸');
 
   const custom = getTriggerStyle('custom');
   check('自定义 = 无底座', custom.round === false && custom.bare === true);
-  // 设置页那张卡上画的是「你实际会用的图标」，没填就该空着 —— 塞个示例图标进去
-  // 会让人以为这个预设就长三条线加箭头的样子（kniph 提的）
+  // 未填写 SVG 时，自定义预览卡保持空白。
   check('自定义不带占位图标（卡片留空，等用户自己填）', !custom.svg, String(custom.svg));
   check('只有「自定义」不给底座', TRIGGER_STYLES.filter((s) => s.bare).length === 1);
 
@@ -957,9 +956,9 @@ section('13. 按钮样式：content.js 里的副本必须和 lib 一致');
 
   check('预设名都对得上（badge/globe/custom）',
     ['badge', 'globe', 'custom'].every((id) => squash(src).includes(id + ':{')));
-  // 「自定义」的占位图标也得抄过去 —— 设置页卡片可以不画，页面按钮不能空。
-  check('页面按钮的占位图标（示例图标）在 content.js 里',
-    squash(src).includes(squash(TRIGGER_SVG_SAMPLE)));
+  check('网页自定义按钮回退至 Iconify Translate 图标',
+    /custom:\s*\{[^}]*html:\s*window\.RTPanelCore\.TRANSLATE_SVG/.test(src) &&
+      TRANSLATE_SVG.includes(globalThis.RT_UI_ICONS.translate.body));
   check('content.js 里也没留下笔尖', !src.includes('s-nib') && !src.includes('M8.3 3.1h7.4'));
 
   const guardBlock = src.slice(src.indexOf('const SVG_GUARDS = ['), src.indexOf('];', src.indexOf('const SVG_GUARDS = [')));

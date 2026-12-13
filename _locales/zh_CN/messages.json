@@ -414,7 +414,7 @@
     "description": "设置页"
   },
   "opt_custom_icon_empty": {
-    "message": "填写 SVG 前，网页上的翻译按钮使用示例图标。",
+    "message": "填写 SVG 前，网页上的翻译按钮使用默认翻译图标。",
     "description": "设置页"
   },
   "opt_del_confirm_a": {
@@ -556,7 +556,7 @@
     "description": "设置页：各项说明"
   },
   "opt_hint_trigsvg": {
-    "message": "粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。<code>currentColor</code> 跟随主题。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。",
+    "message": "粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。",
     "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
     "html": true
   },
@@ -2312,6 +2312,12 @@
   "opt_code_unexpected": {
     "message": "第 $1$ 行，第 $2$ 列：多余的 $3$。",
     "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } }
+  },
+  "opt_trigsvg_follow_palette": {
+    "message": "跟随调色板"
+  },
+  "opt_trigsvg_follow_palette_hint": {
+    "message": "仅影响使用 currentColor 的部分"
   },
   "opt_css_help": {
     "message": "CSS 选择器参考"

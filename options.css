@@ -1503,11 +1503,22 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 .card-wide .card-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .card-wide .setting-checks { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px; }
 .card-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.card-actions > :is(.trig-examples, .io-row) {
+.card-actions > .io-row {
   justify-self: end;
   justify-content: flex-end;
   max-inline-size: 100%;
 }
+.trigger-svg-footer,
+.trigger-svg-palette {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.trigger-svg-palette { flex: 1 1 10rem; min-inline-size: 0; }
+.trigger-svg-palette-label { display: inline-flex; align-items: center; gap: 8px; }
+.trigger-svg-palette-label label { cursor: pointer; }
+.trigger-svg-footer .trig-examples { margin-inline-start: auto; justify-content: flex-end; max-inline-size: 100%; }
 .card-wide .shortcut-control { container: shortcuts / inline-size; }
 .shortcut-table { width: 100%; border-collapse: collapse; }
 .shortcut-table :is(th, td) {

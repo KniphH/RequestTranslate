@@ -362,13 +362,28 @@
                 <div class="card-label"><label for="s-trigsvg" data-i18n="opt_set_076">自定义图标（SVG）</label></div>
                 <div class="card-control"><textarea id="s-trigsvg" class="native-outlined code-editor" spellcheck="false" rows="6" placeholder="&lt;svg viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot;&gt;&#10;  &lt;path d=&quot;M4 12h10M9 7l5 5-5 5&quot;/&gt;&#10;&lt;/svg&gt;"></textarea>
                   <p class="trig-svg-msg" id="s-trigsvg-msg" hidden></p>
-                  <div class="card-actions"><mdui-collapse class="help-collapse" accordion><mdui-collapse-item value="open" class="help-details">
-                    <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_svg_help">SVG 用法</span></button>
-                    <p class="hint" data-i18n-html="opt_hint_trigsvg">粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。<code>currentColor</code> 跟随主题。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。</p>
-                  </mdui-collapse-item></mdui-collapse><div class="trig-examples">
-                    <mdui-button id="btn-trigsvg-demo" variant="outlined" class="trig-ex"><span slot="icon" data-ui-icon="code"></span><span data-i18n="opt_set_080">插入示例图标</span></mdui-button>
-                    <mdui-button id="btn-trigsvg-clear" variant="outlined" class="trig-ex"><span slot="icon" data-ui-icon="clear"></span><span data-i18n="opt_set_081">清空</span></mdui-button>
-                  </div></div></div>
+                  <div class="card-actions">
+                    <mdui-collapse class="help-collapse" accordion>
+                      <mdui-collapse-item value="open" class="help-details">
+                        <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_svg_help">SVG 用法</span></button>
+                        <p class="hint" data-i18n-html="opt_hint_trigsvg">粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。</p>
+                      </mdui-collapse-item>
+                    </mdui-collapse>
+                    <div class="trigger-svg-footer">
+                      <div class="trigger-svg-palette">
+                        <div class="trigger-svg-palette-label">
+                          <mdui-switch id="s-trigsvg-palette" data-ui-label="opt_trigsvg_follow_palette"></mdui-switch>
+                          <label id="trigsvg-palette-label" for="s-trigsvg-palette" data-i18n="opt_trigsvg_follow_palette">跟随调色板</label>
+                        </div>
+                        <p class="hint" data-i18n="opt_trigsvg_follow_palette_hint">仅影响使用 currentColor 的部分</p>
+                      </div>
+                      <div class="trig-examples">
+                        <mdui-button id="btn-trigsvg-demo" variant="outlined" class="trig-ex"><span slot="icon" data-ui-icon="code"></span><span data-i18n="opt_set_080">插入示例图标</span></mdui-button>
+                        <mdui-button id="btn-trigsvg-clear" variant="outlined" class="trig-ex"><span slot="icon" data-ui-icon="clear"></span><span data-i18n="opt_set_081">清空</span></mdui-button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </mdui-card>
             </div>
 

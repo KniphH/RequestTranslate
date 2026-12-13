@@ -26,7 +26,7 @@ import {
 /* 两个样式表都由 lib/panel-core.js 提供（普通脚本、挂在 window.RTPanelCore 上，
    options.html 里它在 options.js 之前加载）。以前是 import 两个 module，现在一处。
    原因见 lib/panel-core.js 头注：content script 不能 import，样式表必须能两边共用。 */
-const { BRAND_MARK_SVG, TRIGGER_CSS, PANEL_CSS, formatBytes } = window.RTPanelCore;
+const { BRAND_MARK_SVG, TRANSLATE_SVG, TRIGGER_CSS, PANEL_CSS, formatBytes } = window.RTPanelCore;
 
 /* 文案查表。lib/i18n.js 是普通脚本、在 options.html 里排在 options.js 之前；
    万一没加载，回落成中文原文 —— 设置页不能因为少一个文件就显示成 key。 */
@@ -235,6 +235,9 @@ function setUiLabel(element, label) {
   if (!element) return;
   element.setAttribute('aria-label', label);
   if (element.parentElement?.matches('mdui-tooltip')) element.parentElement.content = label;
+  if (element.matches('mdui-switch')) {
+    element.updateComplete.then(() => element.focusElement?.setAttribute('aria-label', label));
+  }
 }
 
 function updateSecretButton(button, masked) {
@@ -3176,6 +3179,11 @@ const SETTING_MAP = [
       updateTriggerSvgMsg();
       renderPreview();
     }
+  },
+  {
+    sel: '#s-trigsvg-palette', key: 'triggerSvgFollowPalette', kind: 'checked',
+    load: (v) => v === true, save: (el) => el.checked,
+    after: () => renderPreview()
   }
 ];
 
@@ -3924,7 +3932,7 @@ function updateTriggerSvgMsg() {
     if (style.id === 'custom') {
       els.trigSvgMsg.hidden = false;
       els.trigSvgMsg.className = 'trig-svg-msg warn';
-      els.trigSvgMsg.textContent = T('opt_custom_icon_empty', '填写 SVG 前，网页上的翻译按钮使用示例图标。');
+      els.trigSvgMsg.textContent = T('opt_custom_icon_empty', '填写 SVG 前，网页上的翻译按钮使用默认翻译图标。');
     } else {
       els.trigSvgMsg.hidden = true;
       els.trigSvgMsg.textContent = '';
@@ -3965,19 +3973,21 @@ function renderPreview() {
   const size = clampTriggerSize(state.settings.triggerSize);
   // 非法的那段会被 parseTriggerSvg 拦成空串，于是自定义卡片空着、页面按钮回落到预设
   const customSvg = parseTriggerSvg(state.settings.triggerSvg).svg;
+  const followsPalette = state.settings.triggerSvgFollowPalette === true;
   for (const preview of document.querySelectorAll('.choice-trigger')) {
     preview.style.setProperty('--choice-trigger-size', size + 'px');
     const preset = preview.dataset.previewStyle;
     const style = getTriggerStyle(preset || state.settings.triggerStyle);
+    const usesDefault = !preset && style.id === 'custom' && !customSvg;
     const root = ensurePreviewRoot(preview);
     const el = root.querySelector('.rt-trigger');
     el.className = 'rt-trigger s-' + style.id + (light ? ' light' : '');
+    el.classList.toggle('default-icon', usesDefault);
+    el.classList.toggle('follows-palette', style.id === 'custom' && (usesDefault || Boolean(customSvg)) && followsPalette);
     el.style.setProperty('--rt-tr-size', size + 'px');
     el.style.setProperty('--rt-tr-radius', style.round ? (size * 0.29).toFixed(2) + 'px' : '50%');
     el.style.setProperty('--rt-tr-font', (size * 0.47).toFixed(2) + 'px');
-    const icon = preset
-      ? previewIcon(style, customSvg)
-      : customSvg || (style.id === 'custom' ? TRIGGER_SVG_SAMPLE : previewIcon(style, ''));
+    const icon = preset ? previewIcon(style, customSvg) : customSvg || (usesDefault ? TRANSLATE_SVG : previewIcon(style, ''));
     const holder = root.querySelector('.rt-ico');
     if (holder.__markup !== icon) {
       holder.innerHTML = icon;
@@ -4162,6 +4172,12 @@ function bindSettings() {
   bindSettingsChoices();
   bindCodeEditor(els.panelCss, 'css', T);
   bindCodeEditor(els.trigSvg, 'svg', T);
+  $('#trigsvg-palette-label').addEventListener('click', (e) => {
+    e.preventDefault();
+    const control = $('#s-trigsvg-palette');
+    control.focus();
+    control.click();
+  });
 
   /* 快捷键：Chromium 不给扩展改快捷键的 API（只有 getAll / onCommand —— e2e 实证
      chrome.commands.update 根本不存在），所以这里只能「显示当前绑定 + 跳转浏览器设置页」。

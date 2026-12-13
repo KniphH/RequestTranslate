@@ -1733,12 +1733,12 @@ try {
       note: msg.textContent.trim()
     };
   });
-  check('清空图标后「自定义」卡片空着（页面上顶着示例图标的是那个按钮，不是这张卡）', customEmpty.svg === false);
+  check('清空 SVG 后「自定义」样式卡仍为空', customEmpty.svg === false);
   check('同一时刻 Logo 那张卡照旧是品牌标', customEmpty.badgePathD.startsWith('M4.4 6.5h7'), customEmpty.badgePathD);
   check(
     '而且会直说「还没填图标」（不做静默回退）',
     customEmpty.noteHidden === false && /warn/.test(customEmpty.noteCls) &&
-      customEmpty.note.includes('示例图标'),
+      customEmpty.note.includes('默认翻译图标'),
     `${customEmpty.noteCls}｜${customEmpty.note}`
   );
   check('样式没变，只是卡片里没图标了', /s-custom/.test(customEmpty.cls), customEmpty.cls);
