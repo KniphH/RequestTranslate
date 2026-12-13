@@ -2294,6 +2294,25 @@
   "opt_svg_help": {
     "message": "SVG 用法"
   },
+  "opt_code_json": {
+    "message": "第 $1$ 行，第 $2$ 列：JSON 格式无效。",
+    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" } }
+  },
+  "opt_code_json_invalid": {
+    "message": "JSON 格式无效。"
+  },
+  "opt_code_mismatch": {
+    "message": "第 $1$ 行，第 $2$ 列：应为 $3$，实际为 $4$。",
+    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } }
+  },
+  "opt_code_unclosed": {
+    "message": "第 $1$ 行，第 $2$ 列：此处开始的结构缺少 $3$。",
+    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } }
+  },
+  "opt_code_unexpected": {
+    "message": "第 $1$ 行，第 $2$ 列：多余的 $3$。",
+    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } }
+  },
   "opt_css_help": {
     "message": "CSS 选择器参考"
   },

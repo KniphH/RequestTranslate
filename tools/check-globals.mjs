@@ -21,6 +21,8 @@ const DEFAULT_TARGETS = [
   'offscreen.js',
   'popup.js',
   'options.js',
+  'lib/code-editor.js',
+  'lib/code-syntax.js',
   'lib/request-parser.js',
   'lib/template.js',
   'lib/extract.js',

@@ -567,6 +567,11 @@
     "opt_image_list_empty": "「構成」タブでメインリクエストまたはフォールバックリクエストに画像テンプレートを入力すると、ここに表示されます。",
     "opt_image_test_unavailable": "画像リクエストテンプレートを入力するとテストできます。",
     "opt_svg_help": "SVG の使い方",
+    "opt_code_json": "$1$ 行 $2$ 列：JSON の形式が正しくありません。",
+    "opt_code_json_invalid": "JSON の形式が正しくありません。",
+    "opt_code_mismatch": "$1$ 行 $2$ 列：$3$ が必要ですが、$4$ が見つかりました。",
+    "opt_code_unclosed": "$1$ 行 $2$ 列：ここから始まる構造を閉じる $3$ がありません。",
+    "opt_code_unexpected": "$1$ 行 $2$ 列：予期しない $3$ があります。",
     "opt_css_help": "CSS セレクター一覧",
     "opt_share_export": "共有用にエクスポート",
     "opt_request_management": "リクエスト",
@@ -663,6 +668,10 @@
     "opt_preview_logo": "Logo"
   },
   "placeholders": {
+    "opt_code_json": { "1": { "content": "$1" }, "2": { "content": "$2" } },
+    "opt_code_mismatch": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } },
+    "opt_code_unclosed": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
+    "opt_code_unexpected": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
     "panel_switched_to": {
       "1": {
         "content": "$1"

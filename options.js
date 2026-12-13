@@ -69,6 +69,7 @@ import { uid, allRequests, requestChain, requestTemplateFor, planRequestAttempts
 import { runRequest, previewRequest } from './lib/engine.js';
 import { localizeResult } from './lib/localize.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
+import { bindCodeEditor, refreshCodeEditor, forgetCodeEditors } from './lib/code-editor.js';
 import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, bindClippedTextTooltip, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
 import {
@@ -968,6 +969,7 @@ function bindBlockInputs(container, after) {
     block.querySelector('.basic-error').textContent = block.querySelector('[data-request-field][aria-invalid=true]')?.validationMessage || '';
     if (next === null) return false;
     box.value = next;
+    refreshCodeEditor(box);
     if (field.type === 'password') field.helper = fieldReference(field.value);
     block.querySelector('.rb-sub').textContent = blockSummary(readBlock(block), 'request');
     return true;
@@ -1519,6 +1521,7 @@ function foldOpen(id, main = false) {
     两栏共用这一套 —— 只差标签排和 `ocr: true` 这两个参数（kniph 2026-10-14：
     「这三个部分都要复用同一套逻辑」，别再各写一遍）。 */
 function renderBlocksInto(host, owner, opts) {
+  forgetCodeEditors(host);
   const all = allRequests(owner);
   const tplSel = opts.ocr ? '.rb-request' : '.rb-request, .rb-image-request';
   host.innerHTML = all.map((it, i) => blockHtml(it, i, all.length - 1, {...opts, basicHelpId: `${host.id}-basic-help-${i}`})).join('');
@@ -1858,6 +1861,7 @@ function insertAtCursor(textarea, text) {
 
 /** 给一个模板输入框装上「Tab 缩进」和「记住焦点」 */
 function bindTemplateBox(el) {
+  bindCodeEditor(el, 'request', T);
   el.addEventListener('focus', () => {
     focusedTemplate = el;
   });
@@ -3599,6 +3603,8 @@ function renderSettings() {
   }
   syncSlotInsertRow();
   syncPanelHeightMode();
+  refreshCodeEditor(els.panelCss);
+  refreshCodeEditor(els.trigSvg);
 
   renderTargetLang();
   renderSettingsChoices();
@@ -4154,6 +4160,8 @@ function updateContextMenuLabels() {
 function bindSettings() {
   bindTargetLang();
   bindSettingsChoices();
+  bindCodeEditor(els.panelCss, 'css', T);
+  bindCodeEditor(els.trigSvg, 'svg', T);
 
   /* 快捷键：Chromium 不给扩展改快捷键的 API（只有 getAll / onCommand —— e2e 实证
      chrome.commands.update 根本不存在），所以这里只能「显示当前绑定 + 跳转浏览器设置页」。

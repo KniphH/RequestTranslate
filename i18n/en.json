@@ -567,6 +567,11 @@
     "opt_image_list_empty": "Add an image template to a main or fallback request on the Configs tab to list it here.",
     "opt_image_test_unavailable": "Add an image request template to run this test.",
     "opt_svg_help": "SVG tips",
+    "opt_code_json": "Line $1$, column $2$: invalid JSON.",
+    "opt_code_json_invalid": "Invalid JSON.",
+    "opt_code_mismatch": "Line $1$, column $2$: expected $3$, found $4$.",
+    "opt_code_unclosed": "Line $1$, column $2$: the structure starting here is missing $3$.",
+    "opt_code_unexpected": "Line $1$, column $2$: unexpected $3$.",
     "opt_css_help": "CSS selector reference",
     "opt_share_export": "Export for sharing",
     "opt_request_management": "Requests",
@@ -663,6 +668,10 @@
     "opt_preview_logo": "Logo"
   },
   "placeholders": {
+    "opt_code_json": { "1": { "content": "$1" }, "2": { "content": "$2" } },
+    "opt_code_mismatch": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } },
+    "opt_code_unclosed": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
+    "opt_code_unexpected": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
     "panel_switched_to": {
       "1": {
         "content": "$1"
