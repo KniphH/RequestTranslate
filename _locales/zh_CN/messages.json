@@ -2309,6 +2309,9 @@
   "opt_request_basic": {
     "message": "基础配置"
   },
+  "opt_request_basic_unavailable": {
+    "message": "当前请求模板无法映射为基础表单，请在高级配置中编辑。"
+  },
   "opt_request_advanced": {
     "message": "高级配置"
   },
@@ -2551,6 +2554,9 @@
   "opt_compare_badge": {
     "message": "在面板中显示结果",
     "description": "配置列表项：显示结果的配置图标 Tooltip"
+  },
+  "opt_compare_remove_hint": {
+    "message": "右键此条目可移出"
   },
   "opt_compare_footer": {
     "message": "面板显示 · $1$ 条结果",

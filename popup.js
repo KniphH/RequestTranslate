@@ -9,7 +9,7 @@ import { requestFields } from './lib/request-fields.js';
 import { enrichEnPack } from './lib/i18n-msg.js';
 
 import { fillUiIcons } from './lib/ui-icons.js';
-import { setSelectItems, keepSingleValue, syncTooltips, showSnackbar, setCollapseOpen, bindCollapseA11y, bindAdaptiveSelectMenus } from './lib/mdui-helpers.js';
+import { setSelectItems, keepSingleValue, syncTooltips, bindClippedTextTooltip, showSnackbar, setCollapseOpen, bindCollapseA11y, bindAdaptiveSelectMenus } from './lib/mdui-helpers.js';
 
 fillUiIcons();
 bindCollapseA11y();
@@ -26,6 +26,14 @@ const $ = (s) => document.querySelector(s);
 
 const sel = $('#sel');
 const langSel = $('#lang');
+const configTip = sel.parentElement;
+bindClippedTextTooltip(configTip, () => {
+  if (sel.shadowRoot?.querySelector('mdui-dropdown')?.open) return '';
+  const field = sel.shadowRoot?.querySelector('[part="text-field"]');
+  const input = field?.shadowRoot?.querySelector('[part="input"]');
+  return input && input.scrollWidth > input.clientWidth ? input.value : '';
+});
+sel.addEventListener('open', () => { configTip.open = false; });
 
 /** popup 没有 content/options 那套 T()，这里保持「下载包 → chrome.i18n → fallback」。 */
 let packStrings = null;
@@ -65,9 +73,10 @@ function applyPopupI18n(root) {
   for (const el of scope.querySelectorAll('[data-i18n]')) {
     el.textContent = uiText(el.dataset.i18n);
   }
-  for (const el of scope.querySelectorAll('[data-i18n-title]')) {
-    el.title = uiText(el.dataset.i18nTitle);
-    if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.title);
+  for (const el of scope.querySelectorAll('[data-ui-label]')) {
+    const label = uiText(el.dataset.uiLabel);
+    el.setAttribute('aria-label', label);
+    if (el.parentElement?.matches('mdui-tooltip')) el.parentElement.content = label;
   }
   for (const el of scope.querySelectorAll('[data-i18n-ph]')) {
     el.placeholder = uiText(el.dataset.i18nPh);
@@ -286,6 +295,7 @@ async function init() {
 }
 
 function renderSelectors() {
+  configTip.open = false;
   setSelectItems(
     sel,
     state.configs.map(c => ({ value: c.id, text: c.name })),

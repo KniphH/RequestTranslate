@@ -193,6 +193,7 @@ mdui-dropdown > mdui-tooltip[slot=trigger] {
 .cfg-row.drop-before{box-shadow:inset 0 2px 0 0 var(--brand)}
 .cfg-row.drop-after{box-shadow:inset 0 -2px 0 0 var(--brand)}
 .cfg-row .cfg-grip{display:none;width:36px;height:36px;color:var(--muted);cursor:grab;touch-action:none;user-select:none}
+.cfg-row > .options-tooltip { display: none; }
 .cfg-row .cfg-grip:active{cursor:grabbing}
 .cfg-grip svg{pointer-events:none}
 .order{font:11.5px var(--mono);color:var(--muted);text-align:center;min-width:20px}
@@ -206,7 +207,8 @@ mdui-dropdown > mdui-tooltip[slot=trigger] {
 .cfg-item::part(headline), .settings-entry::part(headline){font-size:14px;font-weight:620;line-height:1.35}
 .cfg-item::part(description), .settings-entry::part(description){font-size:11.5px;line-height:1.35}
 .cfg-item .name{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
-.cfg-name-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cfg-name-tooltip{flex:0 1 auto}
+.cfg-name-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cfg-compare-tip{display:inline-flex;align-items:center;flex:none}
 .cfg-compare-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;color:var(--m3-primary)}
 .cfg-compare-badge .icon{width:15px;height:15px}
@@ -1126,7 +1128,6 @@ mdui-card.detail-card {
 .detail-card .result:not(:has(.badge.ok)):not(:has(.badge.err)) { background: var(--bg); }
 .settings-title { min-width: 0; }
 .editor-heading-copy .save-status { margin: 0; flex: none; white-space: nowrap; }
-.heading-back { display: none; }
 .save-status { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
 .save-status.saved { color: var(--ok); }
 .save-status .icon { width: 14px; }
@@ -1162,6 +1163,8 @@ mdui-card.detail-card {
 .add-fallback { display: block; width: 100%; height: 40px; margin-top: 2px; }
 .add-fallback::part(button) { width: 100%; height: 40px; min-height: 40px; }
 .request-modes { margin-bottom: 16px; }
+.request-modes:has(+ .request-mode-help:not([hidden])) { margin-bottom: 6px; }
+.request-mode-help { margin: 0 0 16px; }
 
 .basic-fields {
   display: grid;
@@ -1348,6 +1351,11 @@ mdui-card.detail-card {
 }
 mdui-button-icon.setting-info { flex: none; width: 32px; height: 32px; color: var(--muted); }
 mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
+.options-tooltip { display: inline-flex; align-items: center; min-width: 0; }
+.options-tooltip[hidden], .options-tooltip:has(> [hidden]) { display: none; }
+.options-tooltip::part(content) { white-space: normal; overflow-wrap: anywhere; }
+.options-tooltip::part(popup) { white-space: normal; }
+.back-tooltip { display: none; }
 
 .card-inline .card-control { justify-self: end; display: grid; min-width: 0; max-width: 100%; justify-items: end; gap: 4px; }
 .settings-detail .card-inline .card-control > mdui-select { width: var(--setting-select-width); }
@@ -1408,7 +1416,7 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 .setting-entry-btn:hover:not(:disabled) { background: transparent; border-color: transparent; }
 .setting-entry-btn:focus-visible { outline: none; }
 .setting-entry-btn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
-.setting-link-card .setting-info { position: relative; z-index: 2; }
+.setting-link-card .options-tooltip:has(> .setting-info) { position: relative; z-index: 2; }
 .setting-chevron { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
 .setting-chevron .icon { width: 18px; height: 18px; }
 
@@ -1662,7 +1670,7 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
     inset: var(--tab-exit-top) auto auto env(safe-area-inset-left, 0px);
     width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
   }
-  .tabpanel.is-leaving .list > mdui-fab { display: none; }
+  .tabpanel.is-leaving .list > .list-fab-tooltip { display: none; }
   .list, .variable-layout > .list, .editor, .settings-detail {
     display: block; padding: 0 0 12px; border: 0; overflow: visible;
     background: var(--bg); --mdui-color-background: var(--mdui-color-surface);
@@ -1677,13 +1685,13 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   .tabpanel:not([data-panel="settings"]) > .list {
     padding-bottom: 84px;
   }
-  .list > mdui-fab {
+  .list > .list-fab-tooltip {
     position: fixed;
     z-index: 25;
     inset-inline-end: max(12px, env(safe-area-inset-right, 0px), calc((100vw - 480px) / 2));
     bottom: calc(var(--bottom-nav-height) + var(--bottom-nav-offset) + 16px);
   }
-  .list > :not([data-mobile-app-bar]):not(.list-widget):not(mdui-fab),
+  .list > :not([data-mobile-app-bar], .list-widget, .list-fab-tooltip),
   .list-widget > :not([data-mobile-app-bar]),
   .detail-card-body,
   .set-group > :not([data-mobile-app-bar]) {
@@ -1750,6 +1758,7 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   .cfg-row { grid-template-columns: 36px minmax(0, 1fr); padding-inline: 6px 8px; padding-block: 2px; gap: 0; }
   .cfg-row .cfg-item::part(container) { min-height: 52px; padding: 7px 10px 7px 4px; }
   .cfg-row .cfg-grip { display: inline-flex; width: 36px; height: 36px; }
+  .cfg-row > .options-tooltip { display: inline-flex; }
   .cfg-row.current .cfg-grip { color: var(--m3-on-secondary-container); }
   .cfg-row .cfg-mv { display: none; }
   .cfg-row.order-open .cfg-mv { display: flex; grid-column: 1 / -1; gap: 6px; padding: 2px 4px 8px 36px; }
@@ -1773,7 +1782,7 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   .rt input.editor-name { height: 36px; padding-block: 0; }
   .editor-heading-copy .save-status { margin: 0; font-size: 0; }
   .editor-heading-copy .save-status .icon { width: 16px; }
-  mdui-button-icon.heading-back { display: inline-flex; flex: none; color: var(--brand-ink); }
+  .back-tooltip, mdui-button-icon.heading-back { display: inline-flex; flex: none; color: var(--brand-ink); }
   .heading-back::part(button) {
     border-radius: 50%;
     background: var(--m3-surface-container-high);

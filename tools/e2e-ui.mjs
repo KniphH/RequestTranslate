@@ -3497,14 +3497,14 @@ try {
     const head = document.querySelector('#req-blocks .req-block:first-child .rb-head');
     const badge = head && head.querySelector('.rb-badge');
     if (!badge) return { badge: false };
-    return { badge: true, icon: Boolean(badge.querySelector('svg')), label: badge.getAttribute('aria-label'), width: Math.round(badge.getBoundingClientRect().width), title: badge.title };
+    return { badge: true, icon: Boolean(badge.querySelector('svg')), label: badge.getAttribute('aria-label'), width: Math.round(badge.getBoundingClientRect().width), tooltip: badge.closest('mdui-tooltip')?.content };
   }, imgTestCfgId);
   check('填了图片模板的那条，块头显示有可访问名称的图片图标',
     imgBadge.badge && imgBadge.icon && imgBadge.label === '图片请求模板', JSON.stringify(imgBadge));
   check('标记是固定宽度的（不把块头那句摘要挤歪）',
     imgBadge.badge && imgBadge.width <= 26, `宽 ${imgBadge.width}px`);
   check('鼠标停上去说清它是干什么的',
-    imgBadge.badge && /图片请求模板/.test(imgBadge.title), imgBadge.title || '(没有 title)');
+    imgBadge.badge && /图片请求模板/.test(imgBadge.tooltip), imgBadge.tooltip || '(没有提示)');
   await opt.evaluate(async () => {
     document.querySelector('.tab[data-tab="ocr"]')?.click();
     await new Promise((r) => setTimeout(r, 300));

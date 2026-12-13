@@ -134,7 +134,11 @@ mdui-text-field[type=number]::part(supporting) {
 }
 mdui-text-field::part(supporting) { padding: 4px 12px 0; }
 mdui-text-field [slot=icon], mdui-text-field [slot=end-icon] { display: inline-flex; align-items: center; color: var(--muted); }
-mdui-text-field [slot=clear-button], mdui-text-field [slot=toggle-password-button] { width: 34px; height: 34px; }
+mdui-text-field :is([slot=clear-button], [slot=toggle-password-button]):not(mdui-tooltip),
+mdui-text-field mdui-tooltip:is([slot=clear-button], [slot=toggle-password-button]) > mdui-button-icon {
+  width: 34px;
+  height: 34px;
+}
 mdui-text-field [slot=clear-button] svg.icon, mdui-text-field [slot=toggle-password-button] svg.icon { width: 17px; height: 17px; }
 
 /* Native M3 Outlined Select */
@@ -231,7 +235,7 @@ mdui-dialog::part(action) { gap: 8px; }
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .file-choose .icon { width: 18px; height: 18px; color: var(--brand); }
-.file-choose input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.file-choose input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
 .file-choose:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 .file-picker[data-chosen] .file-choose { flex: 0 0 32px; justify-content: center; padding: 0; }
 .file-picker [data-file-name] {

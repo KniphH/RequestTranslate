@@ -82,6 +82,11 @@ mdui-card.popup-card {
   gap: 8px;
 }
 .popup .selects mdui-select { min-width: 0; width: 100%; }
+.popup-config-tooltip { display: block; }
+.popup-config-tooltip::part(popup), .popup-config-tooltip::part(content) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .popup .selects mdui-select::part(text-field__container) {
   min-height: 46px;
   height: 46px;

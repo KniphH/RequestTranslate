@@ -69,7 +69,7 @@ import { uid, allRequests, requestChain, requestTemplateFor, planRequestAttempts
 import { runRequest, previewRequest } from './lib/engine.js';
 import { localizeResult } from './lib/localize.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
-import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
+import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, bindClippedTextTooltip, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
 import {
   bindOptionsNavigation, bindSettingsDirectory, closeOptionsDetail, compactOptions,
@@ -215,12 +215,25 @@ function prepareScope(root, { force = false } = {}) {
   for (const element of root.querySelectorAll('[data-ui-label]')) {
     if (!force && element.dataset.uiLabelDone) continue;
     const label = T(element.dataset.uiLabel, element.textContent.trim());
-    element.setAttribute('aria-label', label);
-    element.title = label;
+    setUiLabel(element, label);
     element.dataset.uiLabelDone = '1';
   }
   preparePasswordButtons(root);
   syncTooltips(root);
+}
+
+function tooltipFor(trigger, content) {
+  const tip = document.createElement('mdui-tooltip');
+  tip.className = 'options-tooltip';
+  tip.content = content;
+  tip.append(trigger);
+  return tip;
+}
+
+function setUiLabel(element, label) {
+  if (!element) return;
+  element.setAttribute('aria-label', label);
+  if (element.parentElement?.matches('mdui-tooltip')) element.parentElement.content = label;
 }
 
 function updateSecretButton(button, masked) {
@@ -230,20 +243,20 @@ function updateSecretButton(button, masked) {
     button.innerHTML = uiIcon(icon);
   }
   const label = masked ? T('opt_show', '显示') : T('opt_hide', '隐藏');
-  button.setAttribute('aria-label', label);
+  setUiLabel(button, label);
   button.setAttribute('aria-pressed', String(!masked));
-  button.title = label;
 }
 
 function preparePasswordButtons(root) {
   for (const field of root.querySelectorAll('mdui-text-field[toggle-password]')) {
-    let button = field.querySelector('[slot="toggle-password-button"]');
+    let button = field.querySelector('.secret-toggle');
     if (!button) {
       button = document.createElement('mdui-button-icon');
-      button.slot = 'toggle-password-button';
       button.className = 'secret-toggle';
       button.setAttribute('variant', 'standard');
-      field.append(button);
+      const tip = tooltipFor(button);
+      tip.slot = 'toggle-password-button';
+      field.append(tip);
       field.addEventListener('click', async event => {
         if (!button.contains(event.target)) return;
         await field.updateComplete;
@@ -568,7 +581,7 @@ function bindFilePicker(input) {
     picker.toggleAttribute('data-chosen', !!file);
     picker.querySelector('[data-file-placeholder]').hidden = !!file;
     clear.hidden = name.hidden = !file;
-    name.textContent = fullName.textContent = name.title = file?.name || '';
+    name.textContent = fullName.textContent = file?.name || '';
     closeName();
   });
   name.addEventListener('click', () => {
@@ -775,8 +788,8 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   grip.variant = 'standard';
   grip.className = 'cfg-grip';
   grip.innerHTML = uiIcon('grip');
-  grip.title = T('opt_ui_order', '拖动或点按排序');
-  grip.setAttribute('aria-label', grip.title + ' · ' + name);
+  const orderLabel = T('opt_ui_order', '拖动或点按排序');
+  grip.setAttribute('aria-label', orderLabel + ' · ' + name);
   grip.setAttribute('aria-expanded', 'false');
   grip.disabled = total < 2;
   grip.addEventListener('click', event => {
@@ -809,19 +822,21 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   const nameText = document.createElement('span');
   nameText.className = 'cfg-name-text';
   nameText.textContent = name || T('opt_unnamed', '(未命名)');
-  nameEl.append(nameText);
+  const nameTip = tooltipFor(nameText);
+  nameTip.classList.add('cfg-name-tooltip');
+  bindClippedTextTooltip(nameTip, () => nameText.scrollWidth > nameText.clientWidth ? nameText.textContent : '');
+  nameEl.append(nameTip);
   if (inCompare) {
     const compareLabel = T('opt_compare_badge', '在面板中显示结果');
-    const tip = document.createElement('mdui-tooltip');
-    tip.className = 'cfg-compare-tip';
-    tip.content = compareLabel;
-    tip.placement = 'top';
+    const removeHint = T('opt_compare_remove_hint', '右键此条目可移出');
     const badge = document.createElement('span');
     badge.className = 'cfg-compare-badge';
     badge.setAttribute('role', 'img');
     badge.setAttribute('aria-label', compareLabel);
     badge.innerHTML = uiIcon('compare');
-    tip.append(badge);
+    const tip = tooltipFor(badge, `${compareLabel} · ${removeHint}`);
+    tip.classList.add('cfg-compare-tip');
+    tip.placement = 'top';
     nameEl.append(tip);
   }
 
@@ -830,7 +845,6 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   subEl.className = 'sub';
   subEl.textContent = sub;
 
-  btn.title = nameText.textContent;
   btn.setAttribute('aria-pressed', String(active));
   btn.append(order, nameEl, subEl);
   const activate = () => {
@@ -896,7 +910,7 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
     moveButton({ listEl, id, name, index, delta: 1, total, onMove })
   );
 
-  row.append(rowRipple, grip, btn, mv);
+  row.append(rowRipple, tooltipFor(grip, orderLabel), btn, mv);
   return row;
 }
 
@@ -909,7 +923,6 @@ function moveButton({ listEl, id, name, index, delta, total, onMove }) {
   b.innerHTML = uiIcon(delta < 0 ? 'up' : 'down');
   b.disabled = delta < 0 ? index === 0 : index === total - 1;
   const label = delta < 0 ? T('opt_move_up_word', '上移') : T('opt_move_down_word', '下移');
-  b.title = label;
   b.setAttribute('aria-label', `${label} ${name || T('opt_unnamed', '(未命名)')}`);
 
   b.addEventListener('click', (e) => {
@@ -921,7 +934,7 @@ function moveButton({ listEl, id, name, index, delta, total, onMove }) {
     (narrowOptions.matches ? moved?.querySelector('.cfg-grip') : same || alternate) &&
       focusWhenReady(narrowOptions.matches ? moved?.querySelector('.cfg-grip') : same || alternate, {preventScroll: true});
   });
-  return b;
+  return tooltipFor(b, label);
 }
 
 /**
@@ -1289,8 +1302,8 @@ const OCR_CHIPS = [
 /** 占位符标签使用和插入文本相同的模板语法。 */
 function chipsHtml(list) {
   return `<div class="chips">` + list.map((c) =>
-    `<mdui-chip variant="assist" class="chip" data-ins="${c.ins}" title="${escapeHtml(c.k ? T(c.k, c.t) : c.t)}">` +
-    `${escapeHtml(c.ins)}</mdui-chip>`
+    `<mdui-tooltip class="options-tooltip" content="${escapeHtml(c.k ? T(c.k, c.t) : c.t)}">` +
+    `<mdui-chip variant="assist" class="chip" data-ins="${c.ins}">${escapeHtml(c.ins)}</mdui-chip></mdui-tooltip>`
   ).join('') + '</div>';
 }
 
@@ -1398,6 +1411,10 @@ function paintRequestView(node, requested) {
   modes.hidden = !node.hasAttribute('data-supports-basic');
   const basicBtn = modes.querySelector('[value=basic]');
   if (basicBtn) basicBtn.disabled = !mapping;
+  const help = node.querySelector('.request-mode-help');
+  help.hidden = modes.hidden || Boolean(mapping);
+  if (help.hidden) modes.removeAttribute('aria-describedby');
+  else modes.setAttribute('aria-describedby', help.id);
   setSingleValue(modes, mode);
   const basic = node.querySelector('.rb-basic');
   basic.hidden = mode !== 'basic';
@@ -1414,6 +1431,11 @@ function paintRequestView(node, requested) {
   }
 }
 
+function requestActionHtml(className, icon, label, attributes = '') {
+  const text = escapeHtml(label);
+  return `<mdui-tooltip class="options-tooltip" content="${text}"><mdui-button-icon variant="standard" class="${className}" aria-label="${text}"${attributes}>${uiIcon(icon)}</mdui-button-icon></mdui-tooltip>`;
+}
+
 function blockHtml(item, idx, lastIdx, opts = {}) {
   const isMain = !!item.main;
   const isAdapter = !!item.adapter;
@@ -1425,20 +1447,20 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
       <mdui-collapse class="rb-collapse" accordion>
         <mdui-collapse-item value="open" class="rb-item" trigger=".rb-head-toggle, .rb-fold">
           <div slot="header" class="rb-head">
-            <span class="rb-on" title="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换（测试也不跑它）'))}">
+            <mdui-tooltip class="options-tooltip rb-on" content="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换（测试也不跑它）'))}">
               <mdui-checkbox class="rb-enable" aria-label="${escapeHtml(T('opt_ui_enable_request', '启用请求'))}"${item.enabled ? ' checked' : ''}></mdui-checkbox>
-            </span>
+            </mdui-tooltip>
             <div class="rb-head-toggle">
               <span class="rb-tag">${escapeHtml(isMain ? T('opt_main_req', '主请求') : T('opt_ui_fallback_index', '后备 $1$', [String(idx)]))}</span>
               <small class="rb-sub">${escapeHtml(blockSummary(item, kind))}</small>
-              ${item.imageRequest && item.imageRequest.trim() ? `<span class="rb-badge" role="img" aria-label="${escapeHtml(T('opt_ui_image_template', '图片请求模板'))}" title="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）'))}">${uiIcon('image')}</span>` : ''}
+              ${item.imageRequest && item.imageRequest.trim() ? `<mdui-tooltip class="options-tooltip" content="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）'))}"><span class="rb-badge" role="img" aria-label="${escapeHtml(T('opt_ui_image_template', '图片请求模板'))}">${uiIcon('image')}</span></mdui-tooltip>` : ''}
             </div>
             <span class="rb-actions">
             ${isMain ? '' : `
-              <mdui-button-icon variant="standard" class="rb-mini rb-up" title="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}" aria-label="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}"${idx <= 1 ? ' disabled' : ''}>${uiIcon("up")}</mdui-button-icon>
-              <mdui-button-icon variant="standard" class="rb-mini rb-down" title="${escapeHtml(T('opt_down', '下移'))}" aria-label="${escapeHtml(T('opt_down', '下移'))}"${idx >= lastIdx ? ' disabled' : ''}>${uiIcon("down")}</mdui-button-icon>
-              <mdui-button-icon variant="standard" class="rb-mini rb-del danger" title="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}" aria-label="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}">${uiIcon("trash")}</mdui-button-icon>`}
-              <mdui-button-icon variant="standard" class="rb-fold" aria-expanded="false" title="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}" aria-label="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}">${uiIcon("chevron")}</mdui-button-icon>
+              ${requestActionHtml('rb-mini rb-up', 'up', T('opt_up', '上移（越靠前越先试）'), idx <= 1 ? ' disabled' : '')}
+              ${requestActionHtml('rb-mini rb-down', 'down', T('opt_down', '下移'), idx >= lastIdx ? ' disabled' : '')}
+              ${requestActionHtml('rb-mini rb-del danger', 'trash', T('opt_del_fallback', '删掉这条后备请求'))}`}
+              ${requestActionHtml('rb-fold', 'chevron', T('opt_fold', '折叠 / 展开（点这一行也行）'), ' aria-expanded="false"')}
             </span>
           </div>
           <div class="rb-body">
@@ -1447,10 +1469,11 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
               <label>${escapeHtml(T('opt_label_adapter', '内置适配器'))}</label>
               <p class="rb-adapter-note">${escapeHtml(adapterLabel(item.adapter))}</p>
             </div>` : ''}
-            <mdui-segmented-button-group class="request-modes" selects="single" full-width aria-label="${escapeHtml(T('opt_request_mode', '请求编辑方式'))}" hidden>
+            <mdui-segmented-button-group class="request-modes" selects="single" full-width role="group" aria-label="${escapeHtml(T('opt_request_mode', '请求编辑方式'))}" hidden>
               <mdui-segmented-button value="basic">${escapeHtml(T('opt_request_basic', '基础配置'))}</mdui-segmented-button>
               <mdui-segmented-button value="advanced">${escapeHtml(T('opt_request_advanced', '高级配置'))}</mdui-segmented-button>
             </mdui-segmented-button-group>
+            <p class="hint request-mode-help" id="${opts.basicHelpId}" hidden>${escapeHtml(T('opt_request_basic_unavailable', '当前请求模板无法映射为基础表单，请在高级配置中编辑。'))}</p>
             <div class="rb-basic" hidden></div>
             <div class="rb-advanced">
             ${templateFieldHtml({
@@ -1498,7 +1521,7 @@ function foldOpen(id, main = false) {
 function renderBlocksInto(host, owner, opts) {
   const all = allRequests(owner);
   const tplSel = opts.ocr ? '.rb-request' : '.rb-request, .rb-image-request';
-  host.innerHTML = all.map((it, i) => blockHtml(it, i, all.length - 1, {...opts, ownerId: host.id + '-' + owner.id})).join('');
+  host.innerHTML = all.map((it, i) => blockHtml(it, i, all.length - 1, {...opts, basicHelpId: `${host.id}-basic-help-${i}`})).join('');
   /* 折叠 / 勾选这两个状态是**这里贴上去的**，不写进模板 —— 模板里 `class="req-block${…}"`
      一旦插值，`check-dom` 那套「从 class="…" 字面量里收类名」就认不出 `req-block` 了。 */
   host.querySelectorAll('.req-block').forEach((node) => {
@@ -1590,7 +1613,6 @@ function renderEditor() {
   els.emptyHint.hidden = true;
 
   els.name.value = cfg.name || '';
-  els.name.title = cfg.name || T('opt_unnamed', '(未命名)');
   els.name.placeholder = T('opt_unnamed', '(未命名)');
   els.testResult.hidden = true;
   els.testResult.innerHTML = '';
@@ -1700,7 +1722,6 @@ function bindTitleEdit() {
 
 function bindEditor() {
   els.name.addEventListener('input', () => {
-    els.name.title = els.name.value || T('opt_unnamed', '(未命名)');
     collectEditor();
     updatePreview();
     scheduleSave();
@@ -2296,19 +2317,21 @@ function bindVars() {
   els.builtinBody.addEventListener('click', async event => {
     const button = event.target.closest('[data-copy-variable]');
     if (!button) return;
-    const label = button.getAttribute('aria-label');
+    const tip = button.parentElement;
+    let message;
     try {
       await navigator.clipboard.writeText(button.dataset.copyVariable);
       button.innerHTML = uiIcon('check');
+      message = T('popup_copied', '已复制');
     } catch {
-      button.title = T('popup_copy_failed', '无法访问剪贴板');
-      return;
+      message = T('popup_copy_failed', '无法访问剪贴板');
     }
-    button.title = T('popup_copied', '已复制');
-    showSnackbar(T('popup_copied', '已复制'));
-    setTimeout(() => {
+    tip.content = message;
+    showSnackbar(message);
+    clearTimeout(button.copyFeedbackTimer);
+    button.copyFeedbackTimer = setTimeout(() => {
       button.innerHTML = uiIcon('copy');
-      button.title = label;
+      tip.content = button.getAttribute('aria-label');
     }, 1500);
   });
 }
@@ -2316,7 +2339,6 @@ function bindVars() {
 function updateVarHeading(variable) {
   const name = variable.name || T('opt_unnamed', '(未命名)');
   $('#var-title').textContent = name;
-  $('#var-title').title = name;
 }
 
 function renderVarValue(variable) {
@@ -2379,7 +2401,7 @@ function renderBuiltinVariables() {
     const description = escapeHtml(VAR_HINT_KEYS[key] ? T(VAR_HINT_KEYS[key], hint) : hint);
     const label = escapeHtml(T('opt_ui_copy_variable', '复制 $1$', [token]));
     return `<mdui-list-item class="builtin-row" nonclickable alignment="start"><mdui-collapse class="builtin-collapse" accordion><mdui-collapse-item value="open" class="builtin-collapse-item"><button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><code>${token}</code>${uiIcon('right')}</button><p>${description}</p></mdui-collapse-item></mdui-collapse>` +
-      `<mdui-button-icon slot="end-icon" variant="standard" data-copy-variable="${token}" aria-label="${label}" title="${label}">${uiIcon('copy')}</mdui-button-icon></mdui-list-item>`;
+      `<mdui-tooltip slot="end-icon" class="options-tooltip" content="${label}"><mdui-button-icon variant="standard" data-copy-variable="${token}" aria-label="${label}">${uiIcon('copy')}</mdui-button-icon></mdui-tooltip></mdui-list-item>`;
   }).join('');
   const syncBuiltins = () => {
     const mobile = narrowOptions.matches;
@@ -2494,7 +2516,6 @@ function renderImageConfigList() {
   // 一条都没有：把引导摊在列表里，别只留个空框
   if (!list.length) {
     els.oName.value = T('opt_img_configs', '图片配置');
-    els.oName.title = '';
     const empty = document.createElement('p');
     empty.className = 'hint';
     empty.textContent = T('opt_image_list_empty', '在“配置”页给主请求或后备请求填写图片模板后，配置会显示在这里。');
@@ -2523,7 +2544,6 @@ function renderImageConfigList() {
     : T('opt_ui_fallback_index', '后备 $1$', [String(index + 1)]);
   $('#image-request-source').textContent = T('opt_source_image_template', '$1$ · 图片模板。', [source]);
   els.oName.value = imageName;
-  els.oName.title = imageName;
   const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
   const imgCompareSet = new Set(compareEnabled ? imgSlotConfigIds() : []);
   for (let i = 0; i < list.length; i++) {
@@ -2612,7 +2632,6 @@ function renderOcrDisabled() {
   if (off) renderImageConfigList();
   else {
     els.oName.value = provider?.name || '';
-    els.oName.title = els.oName.value;
     els.oName.placeholder = T('opt_unnamed', '(未命名)');
     syncImageConfigUi(false);
   }
@@ -2642,7 +2661,6 @@ function renderOcrEditor() {
   const builtin = OCR_PROVIDERS.find(item => item.id === p.id && item.note === p.note);
   const noteText = builtin?.noteKey ? T(builtin.noteKey, p.note) : (p.note || '');
   els.oNote.textContent = noteText;
-  els.oNote.title = noteText;
   // 主请求 + 后备，和配置栏同一套块（blockHtml 的 ocr 变体）
   renderOcrBlocks(p);
 
@@ -2759,7 +2777,6 @@ function bindOcr() {
 
   els.oName.addEventListener('input', () => {
     if (els.oName.readOnly) return;
-    els.oName.title = els.oName.value || T('opt_unnamed', '(未命名)');
     const p = currentOcrProvider();
     if (!p) return;
     p.name = els.oName.value;
@@ -3490,8 +3507,7 @@ function updateSettingHelpLabels(root = document) {
     if (!button) continue;
     const title = label.firstElementChild.textContent.trim();
     const name = T('opt_setting_info_label', '查看「$1$」的说明', [title]);
-    button.title = name;
-    button.setAttribute('aria-label', name);
+    setUiLabel(button, name);
   }
   for (const field of root.querySelectorAll('mdui-text-field[type=number]')) {
     const label = field.id ? root.querySelector(`label[for="${field.id}"]`) : null;
@@ -3508,12 +3524,11 @@ function bindSettingHelp(root) {
     const button = document.createElement('mdui-button-icon');
     button.variant = 'standard';
     button.className = 'setting-info';
-    button.title = name;
     button.setAttribute('aria-label', name);
     button.setAttribute('aria-haspopup', 'dialog');
     button.innerHTML = uiIcon('info');
     button.addEventListener('click', () => showActionDialog(() => label.firstElementChild.textContent.trim(), () => settingHelp(label.dataset.settingHelp)));
-    label.append(button);
+    label.append(tooltipFor(button, name));
   }
 }
 
@@ -3602,14 +3617,6 @@ function renderSettings() {
  * 为什么重翻要走 runRequest 而不是「再翻一次网页选区」：记录里存的是**当时那段原文**，
  * 用户想用**当前配置**重试它 —— 和网页上选没选中文字无关。
  */
-function setIconBtnTip(btn, text) {
-  if (!btn) return;
-  const label = String(text || '');
-  btn.setAttribute('aria-label', label);
-  const tip = btn.closest('mdui-tooltip');
-  if (tip) tip.content = label;
-}
-
 function updateHistoryExpanders() {
   const list = $('#history-list');
   if (!list || list.closest('[hidden]')) return;
@@ -3687,7 +3694,7 @@ function renderHistory() {
       const idx = all.indexOf(h);
       const metaParts = [
         `<span class="h-time">${escapeHtml(fmt(h.ts))}</span>`,
-        h.configName ? `<span class="h-cfg" title="${escapeHtml(h.configName)}">${escapeHtml(h.configName)}</span>` : '',
+        h.configName ? `<span class="h-cfg">${escapeHtml(h.configName)}</span>` : '',
         h.lang ? `<span class="h-lang">${escapeHtml(h.lang)}</span>` : ''
       ].filter(Boolean);
       const srcText = String(h.src || '');
@@ -3728,12 +3735,12 @@ function flashHistoryCopyIcon(btn, ok) {
   btn.dataset.uiIcon = ok ? 'check' : 'copy';
   fillUiIcons(btn);
   btn.classList.toggle('is-done', ok);
-  setIconBtnTip(btn, T(ok ? 'opt_copied' : 'opt_copy_failed', ok ? '已复制' : '复制失败'));
+  setUiLabel(btn, T(ok ? 'opt_copied' : 'opt_copy_failed', ok ? '已复制' : '复制失败'));
   btn._copyTimer = setTimeout(() => {
     btn.dataset.uiIcon = 'copy';
     fillUiIcons(btn);
     btn.classList.remove('is-done');
-    setIconBtnTip(btn, restoreLabel);
+    setUiLabel(btn, restoreLabel);
   }, 1400);
 }
 
@@ -3776,7 +3783,7 @@ async function onHistoryAction(e) {
     const oldLabel = btn.getAttribute('aria-label') || T('panel_retry', '重新翻译');
     btn.disabled = true;
     btn.loading = true;
-    setIconBtnTip(btn, T('opt_translating', '翻译中…'));
+    setUiLabel(btn, T('opt_translating', '翻译中…'));
     try {
       const vars = buildVars(state, String(h.src || ''), {});
       const r = await localizeResult(await runRequest({
@@ -3802,7 +3809,7 @@ async function onHistoryAction(e) {
     } finally {
       btn.loading = false;
       btn.disabled = false;
-      setIconBtnTip(btn, oldLabel);
+      setUiLabel(btn, oldLabel);
     }
   }
 }
@@ -3980,8 +3987,7 @@ function updatePaletteLabels() {
   document.querySelectorAll('#palette-menu button').forEach(button => {
     const spec = colorNames[button.dataset.color];
     if (!spec) return;
-    button.title = T(...spec);
-    button.setAttribute('aria-label', button.title);
+    setUiLabel(button, T(...spec));
   });
 }
 function updatePalette() {
@@ -3998,15 +4004,15 @@ function bindPalette() {
     const button = document.createElement('button');
     button.type = 'button'; button.dataset.color = name;
     button.style.setProperty('--swatch', seed);
-    button.title = T(...colorNames[name]);
-    button.setAttribute('aria-label', button.title);
+    const label = T(...colorNames[name]);
+    button.setAttribute('aria-label', label);
     button.addEventListener('click', () => {
       state.settings.themeColor = name;
       applyTheme();
       dropdown.open = false;
       persist(false);
     });
-    menu.append(button);
+    menu.append(tooltipFor(button, label));
   }
   const tip = dropdown.querySelector('mdui-tooltip');
   dropdown.addEventListener('open', (e) => {
@@ -4132,7 +4138,7 @@ function applyTheme() {
       button.dataset.uiIcon = icon;
       button.dataset.themeMode = configuredMode;
     }
-    setIconBtnTip(button, title);
+    setUiLabel(button, title);
   }
   updatePalette();
   if ($('#panel-preview')?.shadowRoot) renderPanelPreview();

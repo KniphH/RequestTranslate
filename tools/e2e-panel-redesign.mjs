@@ -26,8 +26,12 @@ try {
  await page.locator('.rt-select-config .rt-select-button').click();
  assert(await page.locator('.rt-select-menu:not([hidden])').isVisible());
  const menuMetrics=await page.locator('.rt-select-menu:not([hidden])').evaluate(el=>{const item=[...el.querySelectorAll('[role=option]')].find(x=>x.textContent.startsWith('这是特别长'));const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d');const style=getComputedStyle(item);ctx.font=style.fontSize+' '+style.fontFamily;return {width:el.clientWidth,needed:ctx.measureText(item.textContent).width+16,right:el.getBoundingClientRect().right};});
- const ellipsis=await page.locator('.rt-select-menu:not([hidden]) [role=option]').filter({hasText:'超长配置名称'}).evaluate(el=>({overflow:getComputedStyle(el).textOverflow,whiteSpace:getComputedStyle(el).whiteSpace,scroll:el.scrollWidth,client:el.clientWidth,title:el.title,text:el.textContent}));
- assert.equal(ellipsis.overflow,'ellipsis'); assert.equal(ellipsis.whiteSpace,'nowrap'); assert(ellipsis.scroll>ellipsis.client); assert.equal(ellipsis.title,ellipsis.text);
+ const longOption=page.locator('.rt-select-menu:not([hidden]) [role=option]').filter({hasText:'超长配置名称'});
+ const ellipsis=await longOption.evaluate(el=>({overflow:getComputedStyle(el).textOverflow,whiteSpace:getComputedStyle(el).whiteSpace,scroll:el.scrollWidth,client:el.clientWidth,text:el.textContent}));
+ assert.equal(ellipsis.overflow,'ellipsis'); assert.equal(ellipsis.whiteSpace,'nowrap'); assert(ellipsis.scroll>ellipsis.client);
+ await longOption.hover();
+ const menuTooltip=page.locator('.rt-tooltip');
+ assert(await menuTooltip.isVisible()); assert.equal(await menuTooltip.textContent(),ellipsis.text);
  for (const theme of ['light','dark']) {
    await opt.evaluate(async theme=>{const {state}=await chrome.storage.local.get('state');state.settings.theme=theme;await chrome.storage.local.set({state});},theme);
    await page.waitForFunction(theme=>document.querySelector('#request-translate-host').shadowRoot.querySelector('.rt-panel').dataset.rtTheme===theme,theme);
