@@ -2114,8 +2114,9 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   check('块头标题区 cursor: pointer + 文字不可选（拖选文字会顺手把块折了）',
     /\.rb-head \{[^}]*user-select: none;/.test(css) && /\.rb-head-toggle \{[^}]*cursor: pointer;/.test(css));
   check('折叠图标使用统一 SVG，沿用请求启闭行为',
-    opt.includes('uiIcon("chevron")') && /\.rb-mini, \.rb-fold \{[^}]*width: (?:28|32)px/.test(css) &&
-    opt.includes('mdui-button-icon variant="standard" class="rb-fold"'));
+    opt.includes("requestActionHtml('rb-fold', 'chevron'") &&
+    /\.rb-mini, \.rb-fold \{[^}]*width: (?:28|32)px/.test(css) &&
+    /function requestActionHtml\([^\n]+\)[\s\S]*?<mdui-button-icon variant="standard" class="\$\{className\}"[^>]*>\$\{uiIcon\(icon\)\}/.test(opt));
   check('往框里插标签前先把模板那层 MDUI Collapse 摊开（收起时 selectionStart 恒为 0）',
     /textarea\.closest\('mdui-collapse\.tpl-collapse'\)[\s\S]{0,80}setCollapseOpen\(fold, true\)/.test(opt));
 
@@ -5715,8 +5716,8 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
   check('Firefox 头改写只处理扩展后台请求（tabId < 0）', /details\.tabId >= 0\) return \{\}/.test(bgD));
   check('收起态眼睛按钮有读屏名',
     optD.includes('updateSecretButton(eye, !secret || masked)') &&
-      /const label = masked \? T\('opt_show'.*T\('opt_hide'/.test(optD) &&
-      optD.includes("button.setAttribute('aria-label', label)") && optD.includes('button.title = label'));
+      /const label = masked \? T\('opt_show'.*T\('opt_hide'.*;\s*setUiLabel\(button, label\);/.test(optD) &&
+      /function setUiLabel\(element, label\) \{[^}]*element\.setAttribute\('aria-label', label\)[^}]*element\.parentElement\.content = label;/.test(optD));
   check('RTL 选区会设置面板 dir，并反转贴边方向', /getComputedStyle\(node\)\.direction/.test(ctD) && /panelDirection === 'rtl'/.test(ctD) && /panel\.dir = panelDirection/.test(ctD));
   check('配置下拉回滚时显式重绘并同步 value', /renderConfigOptions\(\);\s*cfgSelect\.value = cfgMode === 'image'/.test(ctD));
   check('多槽对比时换目标语言：所有槽一起重翻（configId 传空，不再只发当前那一条）',

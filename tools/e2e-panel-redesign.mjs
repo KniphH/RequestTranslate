@@ -5,8 +5,12 @@ import {join,resolve} from 'node:path';
 import http from 'node:http';
 import assert from 'node:assert/strict';
 let failAll=false;
+const providerCalls = [];
 const server=http.createServer((req,res)=>{if(req.url.startsWith('/fail') || (failAll && req.url.startsWith('/translate'))){setTimeout(()=>res.destroy(),failAll ? 400 : 0);} else if(req.url.startsWith('/translate')){res.writeHead(200,{'content-type':'application/json; charset=utf-8'});res.end(JSON.stringify({choices:[{message:{content:'我教授的课程'}}]}));} else {res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end('<style>*{color:red;scrollbar-color:red yellow} button{font-size:48px}</style><p id="sample">我教的课</p>');}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r)); const port=server.address().port, ext=resolve(process.argv[2] || '.');
+server.on('request', req => {
+  if (req.url.startsWith('/translate?provider=')) providerCalls.push(req.url);
+});
 const ctx=await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(),'rt-panel-')),{executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,viewport:{width:1000,height:700},args:['--disable-extensions-except='+ext,'--load-extension='+ext]});
 try {
  const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker');const origin=sw.url().replace(/\/[^/]+$/,'');const opt=await ctx.newPage();await opt.goto(origin+'/options.html');await opt.waitForSelector('#cfg-list .cfg-item');
@@ -81,5 +85,57 @@ try {
  await page.waitForFunction(()=>document.querySelector('#request-translate-host').shadowRoot.querySelector('.rt-slot')?.dataset.state==='done');
  const fit320 = await page.locator('.rt-select-value').evaluateAll(nodes=>nodes.map(n=>({text:n.textContent,client:n.clientWidth,scroll:n.scrollWidth})));
  assert(fit320.every(x=>x.scroll<=x.client), 'Expected bilibili (free) + 繁體中文 to fit at 320px: '+JSON.stringify(fit320));
+
+ // A comparison list can remain in storage after switching back to one result.
+ await opt.evaluate(async url => {
+   const { state } = await chrome.storage.local.get('state');
+   for (const [id, name] of [['builtin-bilibili', 'bilibili'], ['builtin-openai', 'openai']]) {
+     const config = state.configs.find(item => item.id === id);
+     config.request = 'GET ' + url + '/translate?provider=' + name;
+     config.responseMode = 'json';
+     config.path = 'choices[0].message.content';
+     config.mainEnabled = true;
+     config.fallbacks = [];
+   }
+   state.activeConfigId = 'builtin-bilibili';
+   state.settings.slotConfigs = ['builtin-openai'];
+   await chrome.storage.local.set({ state });
+ }, `http://127.0.0.1:${port}`);
+ await opt.reload();
+ await opt.locator('#cfg-list [data-id=builtin-bilibili].current').waitFor();
+ await page.reload();
+ const configSelect = page.locator('.rt-head select.rt-cfg');
+ await page.waitForFunction(() => document.getElementById('request-translate-host')?.shadowRoot
+   .querySelector('select.rt-cfg')?.value === 'builtin-bilibili');
+
+ async function chooseOptionsConfig(id) {
+   await opt.locator(`#cfg-list [data-id="${id}"] .cfg-item`).click();
+   await opt.waitForFunction(async id => (await chrome.storage.local.get('state')).state.activeConfigId === id, id);
+ }
+ await chooseOptionsConfig('builtin-openai');
+ await chooseOptionsConfig('builtin-bilibili');
+ await page.evaluate(() => {
+   const range = document.createRange();
+   range.selectNodeContents(document.querySelector('#sample'));
+   const selection = getSelection();
+   selection.removeAllRanges();
+   selection.addRange(range);
+   const rect = range.getBoundingClientRect();
+   document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: rect.right - 1, clientY: rect.top + 4 }));
+ });
+ await page.locator('.rt-trigger').click();
+ await page.locator('.rt-slot[data-state=done]').waitFor();
+ assert.equal(await configSelect.inputValue(), 'builtin-bilibili');
+ assert.equal(await page.locator('.rt-slot').getAttribute('data-cid'), 'builtin-bilibili');
+ assert.deepEqual(providerCalls, ['/translate?provider=bilibili']);
+
+ await chooseOptionsConfig('builtin-openai');
+ await page.locator('.rt-slot').waitFor({ state: 'hidden' });
+ assert.equal(await configSelect.inputValue(), 'builtin-openai');
+ await chooseOptionsConfig('builtin-bilibili');
+ await page.locator('.rt-slot[data-cid=builtin-bilibili][data-state=done]').waitFor();
+ assert.deepEqual(providerCalls, ['/translate?provider=bilibili']);
+ console.log('Single-result panel follows the saved configuration, including the request and displayed result.');
+
  assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:'320px layout, single/multi unified slot actions, topbar controls, fallback diagnostics, host isolation',data,diag,fit320}));
 }finally{await ctx.close();server.close();}
