@@ -237,7 +237,7 @@ function showRequestDetails(result, vars) {
       'warn'
     ]);
   } else {
-    rows.push([uiText('diag_think', null, '模型思考'), uiText('diag_think_off', null, '无（直接作答）')]);
+    rows.push([uiText('diag_think', null, '模型思考'), uiText('diag_think_off', null, '无 (直接作答)')]);
   }
   if (result.missingVars && result.missingVars.length) {
     rows.push([uiText('diag_missing', null, '缺失变量'), result.missingVars.join('、'), 'err']);

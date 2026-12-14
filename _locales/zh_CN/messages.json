@@ -1,6 +1,6 @@
 {
   "extName": {
-    "message": "RequestTranslate | 请求式划词翻译"
+    "message": "RequestTranslate"
   },
   "extDesc": {
     "message": "划词翻译，但配置是你自己的 HTTP 请求。直接写 curl 或原始请求报文，可保存多个命名配置。"
@@ -39,7 +39,7 @@
     "description": "后台"
   },
   "bg_recognizing": {
-    "message": "正在识别截图（$1$）…",
+    "message": "正在识别截图 ($1$)…",
     "description": "后台",
     "placeholders": {
       "1": {
@@ -92,7 +92,7 @@
     "description": "面板诊断行：标签与提示"
   },
   "diag_model_hint": {
-    "message": "这条请求里写的模型名（读的是请求体 / 地址，不是猜的）",
+    "message": "这条请求里写的模型名 (读的是请求体 / 地址，不是猜的)",
     "description": "面板诊断行：标签与提示"
   },
   "diag_path": {
@@ -104,7 +104,7 @@
     "description": "面板诊断行：标签与提示"
   },
   "diag_think_off": {
-    "message": "无（直接作答）",
+    "message": "无 (直接作答)",
     "description": "面板诊断行：标签与提示"
   },
   "diag_think_on": {
@@ -281,7 +281,7 @@
     }
   },
   "opt_block_off": {
-    "message": "（已勾掉，不参与轮换）",
+    "message": " (已勾掉，不参与轮换)",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_cfg_004": {
@@ -319,7 +319,7 @@
     "description": "占位符/响应格式标签的说明"
   },
   "opt_chip_image_extra_desc": {
-    "message": "图片那一段（含前导逗号），写在 content 数组最后；没图时是空串。用它就能让一段模板同时翻文字和翻图",
+    "message": "图片那一段 (含前导逗号)，写在 content 数组最后；没图时是空串。用它就能让一段模板同时翻文字和翻图",
     "description": "设置页"
   },
   "opt_chip_imageb64": {
@@ -327,7 +327,7 @@
     "description": "占位符/响应格式标签的说明"
   },
   "opt_chip_imagepart": {
-    "message": "图片那一段（含前导逗号），没图时为空。",
+    "message": "图片那一段 (含前导逗号)，没图时为空。",
     "description": "占位符/响应格式标签的说明"
   },
   "opt_chip_imageurl": {
@@ -338,7 +338,7 @@
     "message": "“变量”页中的 model"
   },
   "opt_chip_target": {
-    "message": "设置里的目标语言，原样搬过来（给聊天模型看）",
+    "message": "设置里的目标语言，原样搬过来 (给聊天模型看)",
     "description": "占位符/响应格式标签的说明"
   },
   "opt_chip_target_code_desc": {
@@ -346,7 +346,7 @@
     "description": "设置页"
   },
   "opt_chip_targetcode": {
-    "message": "映射成接口要的代码，内置是 DeepL 的 language code（ZH-HANS / JA）。换服务就在请求文本里写 #@lang 表，键写语言代码",
+    "message": "映射成接口要的代码，内置是 DeepL 的 language code (ZH-HANS / JA)。换服务就在请求文本里写 #@lang 表，键写语言代码",
     "description": "占位符 {{targetCode}} 的说明"
   },
   "opt_chip_text": {
@@ -470,7 +470,7 @@
     }
   },
   "opt_exported_encrypted_n": {
-    "message": "已导出（加密） | $1$ 条配置",
+    "message": "已导出 (加密) | $1$ 条配置",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -488,11 +488,11 @@
     }
   },
   "opt_exported_shared_clean": {
-    "message": "已导出分享版（没有发现要清的密钥值）",
+    "message": "已导出分享版 (没有发现要清的密钥值)",
     "description": "设置页"
   },
   "opt_exported_shared_cleared": {
-    "message": "已导出分享版（清掉了 $1$ 个密钥值）",
+    "message": "已导出分享版 (清掉了 $1$ 个密钥值)",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -517,7 +517,7 @@
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_fold": {
-    "message": "折叠 / 展开（点这一行也行）",
+    "message": "折叠 / 展开 (点这一行也行)",
     "description": "设置页 JS 动态文案"
   },
   "opt_hide": {
@@ -596,7 +596,7 @@
     "description": "设置页"
   },
   "opt_img_badge": {
-    "message": "这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）",
+    "message": "这条填了「图片请求模板」，截图翻译时会走它 (图片直传模式)",
     "description": "设置页 JS 动态文案"
   },
   "opt_img_configs": {
@@ -612,11 +612,11 @@
     "description": "图片请求模板输入框占位"
   },
   "opt_imgtpl_sep": {
-    "message": "══════ 图片请求模板（截图直传那一次用它）══════",
+    "message": "══════ 图片请求模板 (截图直传那一次用它)══════",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_import_done_n": {
-    "message": "导入完成（$1$ 条配置）",
+    "message": "导入完成 ($1$ 条配置)",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -777,11 +777,11 @@
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_model_rotate_c": {
-    "message": " 个候选，上面摊的是第一个（",
+    "message": " 个候选，上面摊的是第一个 (",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_model_rotate_d": {
-    "message": "）；",
+    "message": ")；",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_model_rotate2": {
@@ -809,7 +809,7 @@
     "description": "设置页"
   },
   "opt_no_config": {
-    "message": "（没有配置）",
+    "message": "(没有配置)",
     "description": "设置页"
   },
   "opt_no_image": {
@@ -817,11 +817,11 @@
     "description": "设置页"
   },
   "opt_no_request": {
-    "message": "（还没写请求模板）",
+    "message": "(还没写请求模板)",
     "description": "设置页：测试面板/诊断/配置操作"
   },
   "opt_no_rotate": {
-    "message": "不勾就不参与轮换（测试也不跑它）",
+    "message": "不勾就不参与轮换 (测试也不跑它)",
     "description": "设置页 JS 动态文案"
   },
   "opt_no_text_recognized": {
@@ -885,7 +885,7 @@
     "description": "设置页"
   },
   "opt_redo_with_hint": {
-    "message": "用「$1$」重翻这条（当时用的是「$2$」）",
+    "message": "用「$1$」重翻这条 (当时用的是「$2$」)",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -1106,7 +1106,7 @@
     "description": "设置页：set 区域"
   },
   "opt_set_076": {
-    "message": "自定义图标（SVG）",
+    "message": "自定义图标 (SVG)",
     "description": "设置页：set 区域"
   },
   "opt_set_080": {
@@ -1170,7 +1170,7 @@
     "description": "设置页：set 区域"
   },
   "opt_set_095": {
-    "message": "自定义面板样式（CSS）",
+    "message": "自定义面板样式 (CSS)",
     "description": "设置页：set 区域"
   },
   "opt_set_096": {
@@ -1306,7 +1306,7 @@
     }
   },
   "opt_style_auto": {
-    "message": "（自动识别）",
+    "message": " (自动识别)",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_style_prefix": {
@@ -1366,7 +1366,7 @@
     "description": "设置页：测试面板/诊断/配置操作"
   },
   "opt_t_undef": {
-    "message": "未定义的变量（按空串替换）：",
+    "message": "未定义的变量 (按空串替换)：",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_t_url": {
@@ -1406,7 +1406,7 @@
     "description": "设置页"
   },
   "opt_truncated_suffix": {
-    "message": "\n\n…（已截断，共 $1$ 字）",
+    "message": "\n\n… (已截断，共 $1$ 字)",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -1428,7 +1428,7 @@
     "description": "界面语言切换"
   },
   "opt_ui_lang_builtin": {
-    "message": "中文（内置）",
+    "message": "中文 (内置)",
     "description": "界面语言切换"
   },
   "opt_ui_lang_checking": {
@@ -1476,7 +1476,7 @@
     "description": "界面语言切换"
   },
   "opt_unknown_adapter": {
-    "message": "（未知适配器）",
+    "message": "(未知适配器)",
     "description": "设置页：测试面板/诊断/配置操作"
   },
   "opt_unnamed": {
@@ -1496,7 +1496,7 @@
     "description": "设置页：测试面板/诊断/配置操作"
   },
   "opt_up": {
-    "message": "上移（越靠前越先试）",
+    "message": "上移 (越靠前越先试)",
     "description": "设置页 JS 动态文案"
   },
   "opt_var_005": {
@@ -1547,7 +1547,7 @@
     "description": "顶栏关闭按钮的 title"
   },
   "panel_compare_note": {
-    "message": "（$1$ 条结果）",
+    "message": " ($1$ 条结果)",
     "description": "多配置对比时接在 title 后面",
     "placeholders": {
       "1": {
@@ -1576,7 +1576,7 @@
     "description": "面板"
   },
   "panel_direct_note": {
-    "message": "（这张截图直接发给了模型，没有先做外置 OCR）",
+    "message": "(这张截图直接发给了模型，没有先做外置 OCR)",
     "description": "面板"
   },
   "panel_error": {
@@ -1647,7 +1647,7 @@
     "description": "顶栏「…」按钮的 title"
   },
   "panel_no_config": {
-    "message": "（没有配置）",
+    "message": "(没有配置)",
     "description": "配置下拉在一条配置都没有时的占位项"
   },
   "panel_no_content": {
@@ -1723,7 +1723,7 @@
     "description": "面板"
   },
   "panel_shot_tip": {
-    "message": "拖动框选要翻译的区域（可滚动页面） | Esc 或右键取消",
+    "message": "拖动框选要翻译的区域 (可滚动页面) | Esc 或右键取消",
     "description": "面板"
   },
   "panel_size_suffix": {
@@ -1736,7 +1736,7 @@
     }
   },
   "panel_slot_remove": {
-    "message": "不再显示这一条（只影响这次，不改设置里的默认组合）",
+    "message": "不再显示这一条 (只影响这次，不改设置里的默认组合)",
     "description": "对比槽位上的 × 的 title"
   },
   "panel_speak": {
@@ -1748,11 +1748,11 @@
     "description": "朗读按钮的 title（未播放时）"
   },
   "panel_src_hidden": {
-    "message": "显示原文（当前隐藏中）",
+    "message": "显示原文 (当前隐藏中)",
     "description": "原文按钮 title：当前隐藏"
   },
   "panel_src_showing": {
-    "message": "隐藏原文（当前显示中）",
+    "message": "隐藏原文 (当前显示中)",
     "description": "原文按钮 title：正在显示"
   },
   "panel_src_toggle": {
@@ -1891,7 +1891,7 @@
     "description": "触发按钮预设的说明"
   },
   "trigger_hint_globe": {
-    "message": "正圆底 + 线描地球（带经纬线）",
+    "message": "正圆底 + 线描地球 (带经纬线)",
     "description": "触发按钮预设的说明"
   },
   "trigger_style_custom": {
@@ -1919,7 +1919,7 @@
     "description": "内置变量的说明（变量页签那张表）"
   },
   "varhint_imagepart": {
-    "message": "图片那一段（含前导逗号），没图时为空。",
+    "message": "图片那一段 (含前导逗号)，没图时为空。",
     "description": "内置变量的说明（变量页签那张表）"
   },
   "varhint_imageurl": {
@@ -1931,7 +1931,7 @@
     "description": "内置变量的说明（变量页签那张表）"
   },
   "varhint_target": {
-    "message": "设置里的目标语言，原样搬过来（给聊天模型看）",
+    "message": "设置里的目标语言，原样搬过来 (给聊天模型看)",
     "description": "内置变量的说明（变量页签那张表）"
   },
   "varhint_targetcode": {
@@ -1991,13 +1991,13 @@
     }
   },
   "bing_parse_failed": {
-    "message": "没能从 bing.com/translator 页面里解析出鉴权参数（Bing 可能改版了）"
+    "message": "没能从 bing.com/translator 页面里解析出鉴权参数 (Bing 可能改版了)"
   },
   "bing_token_expired": {
     "message": "Bing 的 token 过期了，已自动重新获取并重试"
   },
   "bing_empty": {
-    "message": "Bing 返回了空响应。通常是 token 失效或被限流，重试一次一般就好；如果每次都空，八成是请求走了代理 —— 节点把这个接口掐了，换节点也一样。在代理客户端里给 bing.com 加一条直连规则（DOMAIN-SUFFIX,bing.com,DIRECT）即可。"
+    "message": "Bing 返回了空响应。通常是 token 失效或被限流，重试一次一般就好；如果每次都空，八成是请求走了代理 —— 节点把这个接口掐了，换节点也一样。在代理客户端里给 bing.com 加一条直连规则 (DOMAIN-SUFFIX,bing.com,DIRECT) 即可。"
   },
   "bing_not_json": {
     "message": "Bing 返回的不是 JSON：$1$",
@@ -2058,13 +2058,13 @@
     "message": "-F / --form / -T 这类上传文件的参数要读本地文件，扩展不支持，这一段已忽略"
   },
   "parse_urlencode": {
-    "message": "--data-urlencode 的值没有做 URL 编码（curl 会编，扩展按原样发）—— 需要编码请自己在模板里写好"
+    "message": "--data-urlencode 的值没有做 URL 编码 (curl 会编，扩展按原样发)—— 需要编码请自己在模板里写好"
   },
   "err_cancelled": {
     "message": "已取消"
   },
   "err_send_failed": {
-    "message": "请求发送失败：$1$（检查 URL、是否被代理拦了、或者目标站点是否允许扩展访问）",
+    "message": "请求发送失败：$1$ (检查 URL、是否被代理拦了、或者目标站点是否允许扩展访问)",
     "placeholders": {
       "1": {
         "content": "$1"
@@ -2151,7 +2151,7 @@
     "message": "模块"
   },
   "opt_ui_github": {
-    "message": "在 GitHub 打开项目（新标签页）"
+    "message": "在 GitHub 打开项目 (新标签页)"
   },
   "opt_ui_theme": {
     "message": "主题"

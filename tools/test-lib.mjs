@@ -3084,7 +3084,7 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
     !multiReq.url.includes('gemini-3.7-flash') && !multiReq.url.includes('gemini-3.6-flash'),
     JSON.stringify(multiReq.url));
   check('同一次还顺手把 GEMINI_API_KEY 打码了（key 走变量跟随）',
-    multiReq.url.includes('key=AQ.Ab8…（已隐藏）'), JSON.stringify(multiReq.url));
+    multiReq.url.includes('key=AQ.Ab8… (已隐藏)'), JSON.stringify(multiReq.url));
 
   /* OCR 模板路径与翻译路径共用同一个 JSON 修复器。 */
   {
@@ -3223,23 +3223,23 @@ section('26. 打码跟着变量走：名字里含 key 的才是密钥');
   const req = previewRequest(tpl, V, '').request;
 
   check('地址里的 key 打码了（kniph 报的那处）',
-    req.url.includes('key=AQ.Ab8…（已隐藏）') && !req.url.includes(KEY),
+    req.url.includes('key=AQ.Ab8… (已隐藏)') && !req.url.includes(KEY),
     req.url);
   check('Authorization 头打码了（老行为保留）',
-    req.headers.Authorization === 'Bearer AQ.Ab8…（已隐藏）',
+    req.headers.Authorization === 'Bearer AQ.Ab8… (已隐藏)',
     req.headers.Authorization);
   check('不是 Authorization 的头里出现同一把 key 也打码',
     previewRequest("curl https://x/y -H 'X-Auth: {{apiKey}}'", V, '').request.headers['X-Auth']
-      === 'AQ.Ab8…（已隐藏）');
+      === 'AQ.Ab8… (已隐藏)');
   check('请求体里的 key 也打码',
-    !req.body.includes(KEY) && req.body.includes('AQ.Ab8…（已隐藏）'),
+    !req.body.includes(KEY) && req.body.includes('AQ.Ab8… (已隐藏)'),
     req.body);
   check('打码只影响展示：渲染出来的正文里还是真的（发出去的那份没被动）',
     previewRequest(tpl, V, '').rendered.includes(KEY));
 
   /* 幂等：变量那一步打过的，Authorization 那一步不许再打一遍（会叠成两层后缀） */
-  check('不会叠成两层「…（已隐藏）」',
-    (req.headers.Authorization.match(/（已隐藏）/g) || []).length === 1,
+  check('遮蔽标记只出现一次',
+    (req.headers.Authorization.match(/\(已隐藏\)/g) || []).length === 1,
     req.headers.Authorization);
 
   /* 不越界打码 */
@@ -3250,10 +3250,10 @@ section('26. 打码跟着变量走：名字里含 key 的才是密钥');
   /* 没走变量、写死在 Authorization 头里的 key 仍然要兜住 */
   check('写死的 Authorization 也打码（兜底那条还在）',
     previewRequest("curl https://x/y -H 'Authorization: Bearer sk-hardcoded-key'", {}, '').request
-      .headers.Authorization === 'Bearer sk-har…（已隐藏）');
-  check('空 key 时打的是「Bearer （还没填）」—— 中间那个空格别丢',
+      .headers.Authorization === 'Bearer sk-har… (已隐藏)');
+  check('空 key 显示为「Bearer (还没填)」',
     previewRequest("curl https://x/y -H 'Authorization: Bearer {{apiKey}}'", {}, '').request
-      .headers.Authorization === 'Bearer （还没填）');
+      .headers.Authorization === 'Bearer (还没填)');
 
   /* 太短的「密钥」不做值替换：否则预览里所有同名片段都被涂掉 */
   const tiny = previewRequest("curl https://x/y?k={{apiKey}}&v=1", { apiKey: 'ab' }, '').request;

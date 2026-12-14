@@ -277,7 +277,7 @@ console.log('\n1. 标准 SSE 流式');
      Authorization 必须在这里就打好码（配置栏的「测试」漏过一次，写了明文 key）。
      但真发出去的那份不能被打码，否则请求当场就废。 */
   eq('记给用户看的请求里 key 打码了（配置栏「测试」会把这块摊开）',
-    r.request.headers.Authorization, 'Bearer sk-tes…（已隐藏）');
+    r.request.headers.Authorization, 'Bearer sk-tes… (已隐藏)');
   eq('真发出去的那份还是原文（打码只影响展示层）',
     received[before].headers.authorization, 'Bearer sk-test-123');
 }

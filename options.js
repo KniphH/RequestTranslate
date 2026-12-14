@@ -664,7 +664,7 @@ function renderConfigList() {
     els.cfgList.appendChild(sortableRow({
       id: cfg.id,
       name: cfg.name,
-      sub: cfg.adapter ? adapterLabel(cfg.adapter) : summarizeUrl(cfg.request, T('opt_empty', '(空)')),
+      sub: cfg.adapter ? adapterLabel(cfg.adapter) : summarizeUrl(cfg.request, T('opt_empty', '空')),
       active: cfg.id === editingId,
       inCompare: compareSet.has(cfg.id),
       index: idx,
@@ -826,7 +826,7 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   nameEl.className = 'name';
   const nameText = document.createElement('span');
   nameText.className = 'cfg-name-text';
-  nameText.textContent = name || T('opt_unnamed', '(未命名)');
+  nameText.textContent = name || T('opt_unnamed', '未命名');
   const nameTip = tooltipFor(nameText);
   nameTip.classList.add('cfg-name-tooltip');
   bindClippedTextTooltip(nameTip, () => nameText.scrollWidth > nameText.clientWidth ? nameText.textContent : '');
@@ -928,7 +928,7 @@ function moveButton({ listEl, id, name, index, delta, total, onMove }) {
   b.innerHTML = uiIcon(delta < 0 ? 'up' : 'down');
   b.disabled = delta < 0 ? index === 0 : index === total - 1;
   const label = delta < 0 ? T('opt_move_up_word', '上移') : T('opt_move_down_word', '下移');
-  b.setAttribute('aria-label', `${label} ${name || T('opt_unnamed', '(未命名)')}`);
+  b.setAttribute('aria-label', `${label} ${name || T('opt_unnamed', '未命名')}`);
 
   b.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1282,28 +1282,28 @@ function menuItemsHtml(list) {
 const MODEL_CHIP = { ins: '{{model}}', t: '“变量”页中的 model', k: 'opt_chip_model' };
 const CHIPS = [
   { ins: '{{text}}', t: '选中/待翻译的文本', k: 'opt_chip_text' },
-  { ins: '{{target}}', t: '设置里的目标语言，原样搬过来（给聊天模型看）', k: 'opt_chip_target' },
+  { ins: '{{target}}', t: '设置里的目标语言，原样搬过来 (给聊天模型看)', k: 'opt_chip_target' },
   {
     ins: '{{targetCode}}',
     k: 'opt_chip_targetcode',
       t: T('opt_chip_target_code_desc', `接口要的语言代码，内置是 DeepL 的；换服务写 #@lang。`),
   },
-  { ins: '{{image}}', t: '截图翻译直传模式下的图片（data URL）；普通翻译时是空串', k: 'opt_chip_image' },
+  { ins: '{{image}}', t: '截图翻译直传模式下的图片 (data URL)；普通翻译时是空串', k: 'opt_chip_image' },
   MODEL_CHIP,
   { ins: '{{apiKey}}', t: '「变量」页签里的 apiKey', k: 'opt_chip_apikey' },
   {
     ins: '{{imagePart}}',
     k: 'opt_chip_imagepart',
-      t: T('opt_chip_image_extra_desc', `图片那段（含逗号），放 content 最后；没图时是空串。`),
+      t: T('opt_chip_image_extra_desc', `图片那段 (含逗号)，放 content 最后；没图时是空串。`),
   },
   { ins: '{{url}}', t: '页面地址', k: 'opt_chip_url' },
   { ins: '{{title}}', t: '页面标题', k: 'opt_chip_title' },
   { ins: '{{date}}', t: '今天日期', k: 'opt_chip_date' }
 ];
 const OCR_CHIPS = [
-  { ins: '{{image}}', t: '截图的 data URL（OpenAI 兼容接口用这个）', k: 'opt_chip_image' },
-  { ins: '{{imageBase64}}', t: '裸 base64（不带 data: 前缀），给要纯 base64 的接口', k: 'opt_chip_imageb64' },
-  { ins: '{{imageUrlEncoded}}', t: 'base64 再过一遍 URL 编码（百度这类表单接口要这种）', k: 'opt_chip_imageurl' },
+  { ins: '{{image}}', t: '截图的 data URL (OpenAI 兼容接口用这个)', k: 'opt_chip_image' },
+  { ins: '{{imageBase64}}', t: '裸 base64 (不带 data: 前缀)，给要纯 base64 的接口', k: 'opt_chip_imageb64' },
+  { ins: '{{imageUrlEncoded}}', t: 'base64 再过一遍 URL 编码 (百度这类表单接口要这种)', k: 'opt_chip_imageurl' },
   MODEL_CHIP,
   { ins: '{{apiKey}}', t: '「变量」页签里的 apiKey，和翻译配置共用', k: 'opt_chip_apikey' }
 ];
@@ -1329,7 +1329,7 @@ function adapterLabel(id) {
   const a = ADAPTERS[id];
   // 自带 labelKey 的走查表（英文界面显示英文名），没有就退回中文原文
   if (a && a.labelKey) return T(a.labelKey, a.label);
-  return a ? a.label : String(id || T('opt_unknown_adapter', '（未知适配器）'));
+  return a ? a.label : String(id || T('opt_unknown_adapter', '(未知适配器)'));
 }
 
 /** 适配器的说明文字（跟着界面语言） */
@@ -1342,7 +1342,7 @@ function adapterHint(id) {
 /** 块头右边那句「这条打到哪儿」—— 折叠起来之后全靠它认人 */
 function blockSummary(item, kind) {
   if (kind === 'adapter') return adapterLabel(item.adapter);
-  return summarizeUrl(item.request, T('opt_no_request', '（还没写请求模板）'));
+  return summarizeUrl(item.request, T('opt_no_request', '(还没写请求模板)'));
 }
 
 function templateFieldHtml({boxAttrs, title, value, placeholder, image, open, hidden, chips}) {
@@ -1463,20 +1463,20 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
       <mdui-collapse class="rb-collapse" accordion>
         <mdui-collapse-item value="open" class="rb-item" trigger=".rb-head-toggle, .rb-fold">
           <div slot="header" class="rb-head">
-            <mdui-tooltip class="options-tooltip rb-on" content="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换（测试也不跑它）'))}">
+            <mdui-tooltip class="options-tooltip rb-on" content="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换 (测试也不跑它)'))}">
               <mdui-checkbox class="rb-enable" aria-label="${escapeHtml(T('opt_ui_enable_request', '启用请求'))}"${item.enabled ? ' checked' : ''}></mdui-checkbox>
             </mdui-tooltip>
             <div class="rb-head-toggle">
               <span class="rb-tag">${escapeHtml(isMain ? T('opt_main_req', '主请求') : T('opt_ui_fallback_index', '后备 $1$', [String(idx)]))}</span>
               <small class="rb-sub">${escapeHtml(blockSummary(item, kind))}</small>
-              ${item.imageRequest && item.imageRequest.trim() ? `<mdui-tooltip class="options-tooltip" content="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）'))}"><span class="rb-badge" role="img" aria-label="${escapeHtml(T('opt_ui_image_template', '图片请求模板'))}">${uiIcon('image')}</span></mdui-tooltip>` : ''}
+              ${item.imageRequest && item.imageRequest.trim() ? `<mdui-tooltip class="options-tooltip" content="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它 (图片直传模式)'))}"><span class="rb-badge" role="img" aria-label="${escapeHtml(T('opt_ui_image_template', '图片请求模板'))}">${uiIcon('image')}</span></mdui-tooltip>` : ''}
             </div>
             <span class="rb-actions">
             ${isMain ? '' : `
-              ${requestActionHtml('rb-mini rb-up', 'up', T('opt_up', '上移（越靠前越先试）'), idx <= 1 ? ' disabled' : '')}
+              ${requestActionHtml('rb-mini rb-up', 'up', T('opt_up', '上移 (越靠前越先试)'), idx <= 1 ? ' disabled' : '')}
               ${requestActionHtml('rb-mini rb-down', 'down', T('opt_down', '下移'), idx >= lastIdx ? ' disabled' : '')}
               ${requestActionHtml('rb-mini rb-del danger', 'trash', T('opt_del_fallback', '删掉这条后备请求'))}`}
-              ${requestActionHtml('rb-fold', 'chevron', T('opt_fold', '折叠 / 展开（点这一行也行）'), ' aria-expanded="false"')}
+              ${requestActionHtml('rb-fold', 'chevron', T('opt_fold', '折叠 / 展开 (点这一行也行)'), ' aria-expanded="false"')}
             </span>
           </div>
           <div class="rb-body">
@@ -1631,7 +1631,7 @@ function renderEditor() {
   els.emptyHint.hidden = true;
 
   els.name.value = cfg.name || '';
-  els.name.placeholder = T('opt_unnamed', '(未命名)');
+  els.name.placeholder = T('opt_unnamed', '未命名');
   els.testResult.hidden = true;
   els.testResult.innerHTML = '';
   renderBlocks(cfg);
@@ -1932,19 +1932,19 @@ function previewBlock(b, vars, ivars) {
   if (!b.request.trim()) return T('opt_t_notpl', '(请求模板为空)');
 
   const info = previewRequest(b.request, vars, b.path);
-  const notes = [T('opt_style_prefix', '写法：') + (info.request.style === 'raw' ? T('opt_style_raw', '原始 HTTP 报文') : 'curl') + T('opt_style_auto', '（自动识别）')];
+  const notes = [T('opt_style_prefix', '写法：') + (info.request.style === 'raw' ? T('opt_style_raw', '原始 HTTP 报文') : 'curl') + T('opt_style_auto', ' (自动识别)')];
   /* 预览一次只摊一个 model（一次请求就是一个 model）—— 填了多行时在这儿交代一句，
      免得看到地址里只有第一个就以为扩展不认后面几行（kniph 报过这个疑惑）。 */
   const mkey = modelVarFor(b.request, vars);
   const models = modelCandidates(b.request, vars);
   if (models.length > 1) {
     notes.push(
-      T('opt_model_rotate_a', 'model 轮换：') + mkey + T('opt_model_rotate_b', ' 填了 ') + models.length + T('opt_model_rotate_c', ' 个候选，上面摊的是第一个（') + models[0] + T('opt_model_rotate_d', '）；') +
+      T('opt_model_rotate_a', 'model 轮换：') + mkey + T('opt_model_rotate_b', ' 填了 ') + models.length + T('opt_model_rotate_c', ' 个候选，上面摊的是第一个 (') + models[0] + T('opt_model_rotate_d', ')；') +
       T('opt_model_rotate2', '「测试」和真翻译都会从它开始逐个试')
     );
   }
   if (info.missing.length) {
-    notes.push(T('opt_t_undef', '未定义的变量（按空串替换）：') + info.missing.map((m) => '{{' + m + '}}').join(' '));
+    notes.push(T('opt_t_undef', '未定义的变量 (按空串替换)：') + info.missing.map((m) => '{{' + m + '}}').join(' '));
   }
   for (const p of info.problems) notes.push(T('opt_t_problem', '问题：') + warnText(p));
   for (const w of info.warnings || []) notes.push(T('opt_t_hintlbl', '提示：') + warnText(w));
@@ -1958,12 +1958,12 @@ function previewBlock(b, vars, ivars) {
     const iinfo = previewRequest(imgTpl, ivars, b.path);
     const inotes = [];
     if (iinfo.missing.length) {
-      inotes.push(T('opt_t_undef', '未定义的变量（按空串替换）：') + iinfo.missing.map((m) => '{{' + m + '}}').join(' '));
+      inotes.push(T('opt_t_undef', '未定义的变量 (按空串替换)：') + iinfo.missing.map((m) => '{{' + m + '}}').join(' '));
     }
     for (const p of iinfo.problems) inotes.push(T('opt_t_problem', '问题：') + warnText(p));
     for (const w of iinfo.warnings || []) inotes.push(T('opt_t_hintlbl', '提示：') + warnText(w));
     for (const n of iinfo.notes) inotes.push(T('opt_t_fix', '修正：') + n);
-    out += '\n\n' + T('opt_imgtpl_sep', '══════ 图片请求模板（截图直传那一次用它）══════') + '\n\n' + formatPreview(iinfo.request, inotes);
+    out += '\n\n' + T('opt_imgtpl_sep', '══════ 图片请求模板 (截图直传那一次用它)══════') + '\n\n' + formatPreview(iinfo.request, inotes);
   }
   return out;
 }
@@ -2003,7 +2003,7 @@ function updatePreview() {
     const parts = [];
     nodes.forEach((node, i) => {
       const b = readBlock(node);
-      parts.push(`━━━━━━ ${blockTitle(i)}${b.enabled ? '' : T('opt_block_off', '（已勾掉，不参与轮换）')} ━━━━━━`);
+      parts.push(`━━━━━━ ${blockTitle(i)}${b.enabled ? '' : T('opt_block_off', ' (已勾掉，不参与轮换)')} ━━━━━━`);
       parts.push(previewBlock(b, vars, ivars));
     });
     els.preview.textContent = parts.join('\n\n');
@@ -2328,7 +2328,7 @@ function bindVars() {
   $('#var-delete').addEventListener('click', async () => {
     const row = state.vars[editingVarIdx];
     if (!row || !await confirmAction(() => T('opt_delete_variable', '删除变量'),
-      () => T('opt_ui_delete_var', '确定删除「$1$」？', [row.name || T('opt_unnamed', '(未命名)')]), () => T('opt_delete_action', '删除'))) return;
+      () => T('opt_ui_delete_var', '确定删除「$1$」？', [row.name || T('opt_unnamed', '未命名')]), () => T('opt_delete_action', '删除'))) return;
     state.vars.splice(editingVarIdx, 1);
     editingVarIdx = Math.min(editingVarIdx, state.vars.length - 1);
     renderVars();
@@ -2360,7 +2360,7 @@ function bindVars() {
 }
 
 function updateVarHeading(variable) {
-  const name = variable.name || T('opt_unnamed', '(未命名)');
+  const name = variable.name || T('opt_unnamed', '未命名');
   $('#var-title').textContent = name;
 }
 
@@ -2577,7 +2577,7 @@ function renderImageConfigList() {
     els.imgcfgList.appendChild(sortableRow({
       id: c.id,
       name: c.name,
-      sub: it ? summarizeUrl(it.imageRequest, T('opt_empty', '(空)')) : T('opt_empty', '(空)'),
+      sub: it ? summarizeUrl(it.imageRequest, T('opt_empty', '空')) : T('opt_empty', '空'),
       active: c.id === state.ocr.imageConfigId,
       inCompare: imgCompareSet.has(c.id),
       index: i,
@@ -2655,7 +2655,7 @@ function renderOcrDisabled() {
   if (off) renderImageConfigList();
   else {
     els.oName.value = provider?.name || '';
-    els.oName.placeholder = T('opt_unnamed', '(未命名)');
+    els.oName.placeholder = T('opt_unnamed', '未命名');
     syncImageConfigUi(false);
   }
   els.oName.readOnly = off;
@@ -2739,7 +2739,7 @@ function renderOcrPreview() {
   const parts = chain.map((item) => {
     const req = previewOcrRequest(item, OCR_SAMPLE_IMAGE, vars);
     const notes = (req.warnings || []).map(warnText);
-    if (req.style) notes.unshift(T('opt_style_prefix', '写法：') + (req.style === 'raw' ? T('opt_style_raw', '原始 HTTP 报文') : 'curl') + T('opt_style_auto', '（自动识别）'));
+    if (req.style) notes.unshift(T('opt_style_prefix', '写法：') + (req.style === 'raw' ? T('opt_style_raw', '原始 HTTP 报文') : 'curl') + T('opt_style_auto', ' (自动识别)'));
     if (/{{image(Base64|UrlEncoded)?}}/.test(String(item.request || ''))) {
     notes.push(T('opt_note_fake_image', `预览里的示例图，实际会换成真截图。`));
     }
@@ -2924,7 +2924,7 @@ function bindOcr() {
 
 function truncateText(s, n) {
   const t = String(s ?? '');
-    return t.length > n ? t.slice(0, n) + T('opt_truncated_suffix', '\n\n…（已截断，共 $1$ 字）', [String(t.length)]) : t;
+    return t.length > n ? t.slice(0, n) + T('opt_truncated_suffix', '\n\n… (已截断，共 $1$ 字)', [String(t.length)]) : t;
 }
 
 /** 剪切板里的第一张图。「里面没图」和「压根读不到」分开报 */
@@ -3400,7 +3400,7 @@ function renderPanelPreview() {
     const langSel = host.shadowRoot.querySelector(".rt-lang");
     const cfgs = (state.configs || []).filter((c) => c && c.name);
     if (cfgSel) {
-  const list = cfgs.length ? cfgs : [{ id: "", name: T('opt_no_config', '（没有配置）') }];
+  const list = cfgs.length ? cfgs : [{ id: "", name: T('opt_no_config', '(没有配置)') }];
       cfgSel.textContent = "";
       for (const c of list) {
         const o = document.createElement("option");
@@ -3709,7 +3709,7 @@ function renderHistory() {
     const now = getConfig(state, state.activeConfigId);
     const was = h.configName || '';
     return now && was && now.name !== was
-      ? T('opt_redo_with_hint', '用「$1$」重翻这条（当时用的是「$2$」）', [now.name, was])
+      ? T('opt_redo_with_hint', '用「$1$」重翻这条 (当时用的是「$2$」)', [now.name, was])
       : T('opt_redo_hint', '用当前配置重翻这条原文');
   };
 
@@ -4266,7 +4266,7 @@ function bindSettings() {
      它本质就是一组 CSS 变量覆盖，所以「预设」和「自定义」用的是同一套机制 ——
      以后想加第四个配色，往这里加一段示例就行，不用再动主题逻辑。 */
   const PANEL_CSS_WARM = [
-    '/* 护眼暖色（参照 Gruvbox Dark 的暖褐基调；对比度已验过：正文 11.2、次要 6.7）',
+    '/* 护眼暖色 (参照 Gruvbox Dark 的暖褐基调；对比度已验过：正文 11.2、次要 6.7)',
     '   只覆盖颜色变量，不动布局 —— 想微调就改这里的值 */',
     '#rt-panel {',
     '  --rt-bg: #181713;',
@@ -4393,7 +4393,7 @@ function pickImportConfigs(parsed, exportedAt) {
       const dup = mine.has(c.name) ? `<span class="imp-sub">${localizedTextHtml('opt_import_dup', '同名，导入后会覆盖现有的这条')}</span>` : '';
       const host = requestHostOf(c.request || '');
       return (`<mdui-checkbox class="imp-row" data-ci="${i}" checked>` +
-        `<span class="imp-row-copy"><span class="imp-name">${c.name ? escapeHtml(c.name) : localizedTextHtml('opt_unnamed', '(未命名)')}</span>` +
+        `<span class="imp-row-copy"><span class="imp-name">${c.name ? escapeHtml(c.name) : localizedTextHtml('opt_unnamed', '未命名')}</span>` +
         (host ? '<span class="imp-sub">' + escapeHtml(host) + '</span>' : '') +
         dup +
         '</span>' +
@@ -4634,10 +4634,10 @@ async function bindUiLang() {
       if (usable.length) {
         say(T('opt_ui_lang_count_pre', '核实到') + ' ' + usable.length + ' ' + T('opt_ui_lang_count_post', '种可用语言，选中即会下载。'), false, true);
       } else {
-        say(T('opt_ui_lang_none', '清单里没有可用的语言包（文件都取不到）。'), true);
+        say(T('opt_ui_lang_none', '清单里没有可用的语言包 (文件都取不到)。'), true);
       }
     } catch {
-      say(T('opt_ui_lang_offline', '取不到语言清单（离线或被挡），先用内置中文。'), true);
+      say(T('opt_ui_lang_offline', '取不到语言清单 (离线或被挡)，先用内置中文。'), true);
     } finally {
       probed = true;
       probing = false;
@@ -4823,7 +4823,7 @@ function bindImportExport() {
           }
           downloadJson(wrapped);
           backupDlg.open = false;
-          setSaveStatus(() => T('opt_exported_encrypted_n', '已导出（加密） | $1$ 条配置', [String(state.configs.length)]));
+          setSaveStatus(() => T('opt_exported_encrypted_n', '已导出 (加密) | $1$ 条配置', [String(state.configs.length)]));
           return;
         }
         collectEditor();
@@ -4879,8 +4879,8 @@ function bindImportExport() {
     downloadJson(exportState(shared));
     setSaveStatus(
       () => cleared
-      ? T('opt_exported_shared_cleared', '已导出分享版（清掉了 $1$ 个密钥值）', [String(cleared)])
-      : T('opt_exported_shared_clean', '已导出分享版（没有发现要清的密钥值）')
+      ? T('opt_exported_shared_cleared', '已导出分享版 (清掉了 $1$ 个密钥值)', [String(cleared)])
+      : T('opt_exported_shared_clean', '已导出分享版 (没有发现要清的密钥值)')
     );
   });
 
@@ -4965,7 +4965,7 @@ function bindImportExport() {
       editingOcrId = state.ocr.activeId;
       refreshReadyTabs();
       await persist();
-      setSaveStatus(() => T('opt_import_done_n', '导入完成（$1$ 条配置）', [String(state.configs.length)]));
+      setSaveStatus(() => T('opt_import_done_n', '导入完成 ($1$ 条配置)', [String(state.configs.length)]));
     } catch (err) {
       await showActionDialog(() => T('opt_set_110', '导入'), () => T('opt_import_failed', '导入失败：') + (err && err.message));
     }

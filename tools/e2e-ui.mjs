@@ -2647,7 +2647,7 @@ try {
   );
   check(
     '还没填 Key 时预览直说「还没填」（不用等他点了测试才知道）',
-    ocrShape.preview.includes('Bearer （还没填）'),
+    ocrShape.preview.includes('Bearer (还没填)'),
     ocrShape.preview.split('\n').slice(-4).join(' ｜ ')
   );
   /* 编辑器是一列 flex：预览块曾经被当成**可压缩项**，被压成几十像素高、
@@ -2871,14 +2871,14 @@ try {
     cfgTestOut.text.includes('第 1 条拿到译文') && cfgTestOut.text.includes('后面 1 条没跑'),
     cfgTestOut.text.slice(0, 90));
   check('配置栏「实际请求」里的 key 也是打码的（曾经是明文摆着）',
-    /Authorization: Bearer sk-cfg…（已隐藏）/.test(cfgTestOut.text) &&
+    /Authorization: Bearer sk-cfg… \(已隐藏\)/.test(cfgTestOut.text) &&
       !cfgTestOut.text.includes('sk-cfg-1234567890'),
     (cfgTestOut.text.match(/Authorization: Bearer [^\n]*/) || [''])[0].slice(0, 60));
   /* 地址里的 key：老实现只认 Authorization 头，`?key=…` 一直明文摆着（kniph 报的） */
   check('地址查询串里的 key 也打码了（打码跟着变量走）',
-    /\?key=sk-cfg…（已隐藏）/.test(cfgTestOut.text),
+    /\?key=sk-cfg… \(已隐藏\)/.test(cfgTestOut.text),
     (cfgTestOut.text.match(/HTTP[^\n]*|\/text[^\n]*/) || [''])[0].slice(0, 80));
-  check('打码没叠成两层后缀', !cfgTestOut.text.includes('（已隐藏）…（已隐藏）'));
+  check('打码没叠成两层后缀', !cfgTestOut.text.includes('(已隐藏)… (已隐藏)'));
 
   /* 收尾：删掉临时配置、把选中的配置还回去、把临时填上的 key 清掉、切回 OCR 页签 —— 别污染后面的小节 */
   await opt.evaluate(async (prevId) => {
