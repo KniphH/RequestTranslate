@@ -87,6 +87,7 @@ function applyPopupI18n(root) {
     if ('label' in el) el.label = label;
   }
   syncTooltips(scope);
+  if (scope.contains(requestDetailsBtn)) syncRequestDetailsControl();
 }
 
 function langNameOf(code) {
@@ -102,6 +103,9 @@ const goBtn = $('#btn-go');
 const goLabel = $('#go-label');
 const clearBtn = $('#btn-clear');
 const copyBtn = $('#btn-copy');
+const requestDetailsBtn = $('#btn-request-details');
+const requestDetailsTip = requestDetailsBtn.parentElement;
+const requestDetails = $('#success-diagnostic');
 const resultPanels = ['loading', 'translation', 'failure', 'empty-input'];
 
 function showResult(panel) {
@@ -147,10 +151,34 @@ function appendTechText(el, val) {
   if (last < s.length) el.append(s.slice(last));
 }
 
+function syncRequestDetailsControl() {
+  // The MDUI host opens the tooltip, while the inner button receives keyboard focus.
+  Promise.resolve(requestDetailsBtn.updateComplete).then(() => {
+    const control = requestDetailsBtn.focusElement;
+    if (!control) return;
+    control.setAttribute('aria-label', requestDetailsBtn.getAttribute('aria-label'));
+    control.setAttribute('aria-expanded', String(!requestDetails.hidden));
+    if ('ariaControlsElements' in control) control.ariaControlsElements = [requestDetails];
+  });
+}
+
+function setRequestDetailsOpen(open) {
+  requestDetails.hidden = !open;
+  requestDetailsBtn.setAttribute('aria-expanded', String(open));
+  requestDetailsBtn.variant = open ? 'tonal' : 'standard';
+  syncRequestDetailsControl();
+}
+
+function setRequestDetailsAvailable(available) {
+  requestDetailsTip.hidden = !available;
+  if (!available) {
+    requestDetailsTip.open = false;
+    setRequestDetailsOpen(false);
+  }
+}
+
 function showRequestDetails(result, vars) {
   lastDiagRender = result ? { result, vars } : null;
-  const details = $('#success-diagnostic');
-  const wasOpen = details.value === 'open';
   const secs = (v) => (typeof v === 'number' ? (v / 1000).toFixed(2) + ' s' : '—');
   const rows = [];
   if (result.status) rows.push(['HTTP', String(result.status)]);
@@ -190,8 +218,7 @@ function showRequestDetails(result, vars) {
     return [term, data];
   });
   $('#request-details').replaceChildren(...fields);
-  setCollapseOpen(details, wasOpen);
-  details.hidden = !fields.length;
+  setRequestDetailsAvailable(fields.length > 0);
 }
 
 function setBusy(busy) {
@@ -374,6 +401,8 @@ copyBtn.addEventListener('click', async () => {
   }
 });
 
+requestDetailsBtn.addEventListener('click', () => setRequestDetailsOpen(requestDetails.hidden));
+
 txt.addEventListener('input', () => {
   updateClearButton();
   if (!$('#empty-input').hidden) showResult();
@@ -499,8 +528,7 @@ async function run() {
   setStatus('');
   setOut('');
   copyBtn.disabled = true;
-  $('#success-diagnostic').hidden = true;
-  setCollapseOpen($('#success-diagnostic'), false);
+  setRequestDetailsAvailable(false);
   lastDiagRender = null;
   $('#request-details').replaceChildren();
   showResult('loading');

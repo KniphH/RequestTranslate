@@ -282,8 +282,8 @@ try {
       return {height: r.height, left: r.left, right: r.right, whiteSpace: cs.whiteSpace, singleLine: r.height <= lh + 14 && r.left >= 0 && r.right <= innerWidth + 0.5};
     })()`);
     assert(copyTip.singleLine && copyTip.whiteSpace === 'nowrap', `Copy tooltip wrapped/clipped: ${JSON.stringify(copyTip)}`);
-    await evaluate("document.querySelector('#success-diagnostic .collapse-trigger').click()");
-    assert.equal(await evaluate("document.querySelector('#success-diagnostic').value"), 'open');
+    await evaluate("document.querySelector('#btn-request-details').click()");
+    assert.equal(await evaluate("document.querySelector('#btn-request-details').getAttribute('aria-expanded')"), 'true');
     assert.match(await evaluate("document.querySelector('#request-details').textContent"), /200/);
     const cardParity = await evaluate(`(() => {
       const compose = document.getElementById('compose-card');

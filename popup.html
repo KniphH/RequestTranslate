@@ -42,12 +42,19 @@
     </div>
     <div class="popup-result popup-loading" id="loading" role="status" hidden><div class="status"><mdui-circular-progress class="popup-spin" aria-hidden="true"></mdui-circular-progress><span data-i18n="popup_loading_status">正在翻译…</span></div></div>
     <mdui-card variant="filled" class="popup-card popup-result" id="translation" hidden>
-      <div class="row-flex">
-        <h3 data-i18n="popup_result">译文</h3>
-        <mdui-tooltip placement="left"><mdui-button-icon variant="standard" id="btn-copy" class="card-action copy-result" data-ui-icon="copy" data-ui-label="popup_copy" aria-label="复制"></mdui-button-icon></mdui-tooltip>
+      <div class="popup-translation">
+        <div class="row-flex">
+          <h3 data-i18n="popup_result">译文</h3>
+          <div class="popup-result-actions">
+            <mdui-tooltip placement="left"><mdui-button-icon variant="standard" id="btn-copy" class="card-action copy-result" data-ui-icon="copy" data-ui-label="popup_copy" aria-label="复制"></mdui-button-icon></mdui-tooltip>
+            <mdui-tooltip placement="left" hidden><mdui-button-icon variant="standard" id="btn-request-details" class="card-action" data-ui-icon="info" data-ui-label="popup_request_details" aria-label="请求详情" aria-expanded="false" aria-controls="success-diagnostic"></mdui-button-icon></mdui-tooltip>
+          </div>
+        </div>
+        <div id="out" class="popup-result-body" tabindex="0"><p id="out-text"></p></div>
       </div>
-      <div id="out" class="popup-result-body" tabindex="0"><p id="out-text"></p></div>
-      <mdui-collapse id="success-diagnostic" accordion hidden><mdui-collapse-item value="open"><button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="popup_request_details">请求详情</span></button><dl id="request-details" class="popup-diagnostic-fields"></dl></mdui-collapse-item></mdui-collapse>
+      <div id="success-diagnostic" class="popup-request-details" hidden>
+        <dl id="request-details" class="popup-diagnostic-fields"></dl>
+      </div>
     </mdui-card>
     <mdui-card variant="filled" class="popup-card popup-result error" id="failure" hidden>
       <div class="popup-error-heading"><strong data-i18n="popup_failed">翻译失败</strong><mdui-button variant="text" class="inline-retry" id="btn-retry"><span slot="icon" data-ui-icon="retry"></span><span data-i18n="popup_retry">重试</span></mdui-button></div>
