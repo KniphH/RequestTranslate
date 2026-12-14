@@ -141,7 +141,7 @@ try {
   async function checkLayout(state) {
     const geometry = await evaluate(`(() => {
       const rects = {};
-      for (const selector of ['html','body','.popup-frame','#popup-top-bar','#popup-tabs','#tab-text','.popup-top-actions','#btn-ocr-clipboard','#btn-shot-translate','#link-options','.popup','.selects','.field','#sel','#lang','#txt','#btn-go']) {
+      for (const selector of ['html','body','.popup-frame','#popup-top-bar','#popup-tabs','#tab-text','.popup-top-actions','#btn-ocr-clipboard','#btn-shot-translate','#link-options','.popup','.popup-controls','#sel','#lang','#txt','#btn-go']) {
         const element = document.querySelector(selector);
         const {x,y,width,height,right,bottom} = element.getBoundingClientRect();
         rects[selector] = {x,y,width,height,right,bottom,scrollWidth:element.scrollWidth};
@@ -177,10 +177,20 @@ try {
       assert.notEqual(geometry.resultBg, 'rgba(0, 0, 0, 0)', `${state}: result card background transparent`);
       assert.notEqual(geometry.resultBg, geometry.bodyBg, `${state}: result card matches body background`);
     }
-    assert(r['#sel'].width >= 164 && r['#lang'].width >= 150 && (r['#sel'].width + r['#lang'].width) >= 330 && r['#sel'].right < r['#lang'].x, `${state}: selectors should expand cleanly and fit both labels`);
+    assert(r['#sel'].width > r['#lang'].width && r['#lang'].width > 0, `${state}: configuration should have the wider selector`);
+    assert.equal(r['#lang'].x - r['#sel'].right, 8);
+    assert.equal(r['#btn-go'].x - r['#lang'].right, 8);
+    assert.equal(r['#sel'].height, 46);
+    assert.equal(r['#lang'].height, 46);
+    assert.equal(r['#btn-go'].width, 40);
+    assert.equal(r['#btn-go'].height, 40);
+    assert.equal(r['#sel'].y + r['#sel'].height / 2, r['#btn-go'].y + r['#btn-go'].height / 2);
     assert.equal(r['#sel'].y, r['#lang'].y);
     for (const selector of ['#lang','#txt','#btn-go']) assert(r[selector].right < r['.popup'].right);
-    if (state === 'success') assert(geometry.translationHeight <= 150 && geometry.translationScroll > geometry.translationHeight);
+    if (state === 'success') {
+      assert(geometry.translationHeight > 0 && geometry.translationScroll > geometry.translationHeight);
+      assert(r['.popup-frame'].bottom <= geometry.height + 0.5, 'Long translation must fit the toolbar viewport');
+    }
     measurements[state] = geometry;
     if (evidence && process.env.RT_POPUP_SKIP_SCREENSHOTS !== '1' && state !== 'loading') {
       const shot = await send('Page.captureScreenshot', {format: 'png'});
@@ -225,7 +235,7 @@ try {
       const results = [];
       for (const tip of document.querySelectorAll('mdui-tooltip')) {
         const trigger = tip.firstElementChild;
-        if (!trigger || !trigger.getClientRects().length) continue;
+        if (!trigger?.matches('mdui-button-icon') || !trigger.getClientRects().length) continue;
         const wasDisabled = Boolean(trigger.disabled);
         if (wasDisabled) trigger.disabled = false;
         tip.open = true;
@@ -288,30 +298,27 @@ try {
     const cardParity = await evaluate(`(() => {
       const compose = document.getElementById('compose-card');
       const trans = document.getElementById('translation');
-      const clr = document.getElementById('btn-clear').getBoundingClientRect();
-      const cpy = document.getElementById('btn-copy').getBoundingClientRect();
-      const srcH = document.getElementById('source-heading').getBoundingClientRect();
-      const dstH = trans.querySelector('h3').getBoundingClientRect();
       const cr = compose.getBoundingClientRect();
       const tr = trans.getBoundingClientRect();
       const go = document.getElementById('btn-go').getBoundingClientRect();
       const txt = document.getElementById('txt');
+      const field = txt.getBoundingClientRect();
+      const clr = document.getElementById('btn-clear').getBoundingClientRect();
+      const label = document.getElementById('popup-source-label').getBoundingClientRect();
       return {
         variantsMatch: compose.variant === 'filled' && trans.variant === 'filled',
         cardsAligned: Math.abs(cr.left - tr.left) <= 0.5 && Math.abs(cr.right - tr.right) <= 0.5,
-        btnBetweenCards: go.top >= cr.bottom - 1 && tr.top >= go.bottom - 1,
-        headingsAligned: Math.abs(srcH.left - dstH.left) <= 0.5,
-        actionsMatchSize: Math.round(clr.width) === Math.round(cpy.width) && Math.round(clr.height) === Math.round(cpy.height) && Math.abs(clr.right - cpy.right) <= 0.5,
-        noDuplicateFloatingLabel: !txt.hasAttribute('label') && !txt.shadowRoot.querySelector('[part="label"]')
+        actionInsideCompose: go.top >= field.bottom && go.bottom <= cr.bottom && tr.top >= cr.bottom,
+        clearInsideField: clr.width > 0 && clr.top >= field.top && clr.right <= field.right,
+        sourceUsesFloatingLabel: label.top < field.top && label.bottom > field.top && !compose.querySelector('h3')
       };
     })()`);
     assert.deepEqual(cardParity, {
       variantsMatch: true,
       cardsAligned: true,
-      btnBetweenCards: true,
-      headingsAligned: true,
-      actionsMatchSize: true,
-      noDuplicateFloatingLabel: true
+      actionInsideCompose: true,
+      clearInsideField: true,
+      sourceUsesFloatingLabel: true
     });
     async function waitTargetClosed(targetId) {
       const deadline = Date.now() + 5000;

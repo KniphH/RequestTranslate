@@ -561,9 +561,9 @@ try {
     selDefined: Boolean(customElements.get('mdui-select')),
     items: document.querySelectorAll('#sel mdui-menu-item').length,
     langItems: document.querySelectorAll('#lang mdui-menu-item').length,
-    clearDisabled: document.querySelector('#btn-clear').disabled
+    clearHidden: !document.querySelector('#btn-clear').getClientRects().length
   }));
-  assert(popCheck.selDefined && popCheck.items >= 1 && popCheck.langItems >= 25 && popCheck.clearDisabled);
+  assert(popCheck.selDefined && popCheck.items >= 1 && popCheck.langItems >= 25 && popCheck.clearHidden);
 
   // 10. Phase 04: Official MDUI Collapse animations, checkbox isolation, rapid toggles & reduced-motion + Offline Iconify check
   await opt.bringToFront();

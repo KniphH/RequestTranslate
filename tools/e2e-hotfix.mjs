@@ -814,7 +814,7 @@ try {
     shotTip: document.querySelector('#btn-shot-translate')?.closest('mdui-tooltip')?.getAttribute('content'),
     optTip: document.querySelector('#link-options')?.closest('mdui-tooltip')?.getAttribute('content'),
     goText: document.querySelector('#go-label')?.textContent?.trim(),
-    srcHeading: document.querySelector('#source-heading')?.textContent?.trim(),
+    srcLabel: document.querySelector('#popup-source-label')?.textContent,
     bodyText: document.body.innerText
   }));
   assert.equal(popEnChrome.tabText, 'Text translation');
@@ -822,7 +822,7 @@ try {
   assert.equal(popEnChrome.shotTip, 'Region translation');
   assert.equal(popEnChrome.optTip, 'Open full settings');
   assert.equal(popEnChrome.goText, 'Translate');
-  assert.equal(popEnChrome.srcHeading, 'Source text');
+  assert.equal(popEnChrome.srcLabel, 'Source text');
   assert.ok(!/[\u4e00-\u9fff]/.test(popEnChrome.bodyText), 'English Popup body still contains Chinese text: ' + popEnChrome.bodyText);
 
   // Even when rt_i18n was downloaded from origin/main (missing the 9 new MDUI/Popup keys), English mode must still localize them!

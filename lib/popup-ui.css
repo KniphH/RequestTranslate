@@ -7,10 +7,17 @@ html, body {
   background: var(--bg);
   --mdui-color-background: var(--mdui-color-surface);
 }
+.popup-frame {
+  display: flex;
+  flex-direction: column;
+  /* The toolbar can grow to 600 CSS px. Viewport units would cap it at its current size. */
+  max-block-size: min(600px, var(--popup-viewport-limit, 600px));
+}
 mdui-top-app-bar.popup-top {
   position: relative;
   inset: auto;
   z-index: 10;
+  flex: none;
   height: 48px;
   min-height: 48px;
   box-sizing: border-box;
@@ -59,13 +66,19 @@ mdui-tooltip::part(content) {
 }
 .popup {
   padding: 12px 14px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
   gap: 10px;
 }
+.popup > :not(#translation) { flex: none; }
 mdui-card.popup-card {
   --shape-corner: 14px;
-  --popup-card-padding: 12px 14px;
+  --popup-card-padding-block: 12px;
+  --popup-card-padding-inline: 14px;
+  --popup-card-padding: var(--popup-card-padding-block) var(--popup-card-padding-inline);
   --mdui-color-surface-container-highest: var(--mdui-color-surface-container);
   --mdui-color-background: var(--mdui-color-surface-container);
   padding: var(--popup-card-padding);
@@ -74,56 +87,118 @@ mdui-card.popup-card {
 .popup-compose {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: 16px;
 }
-.popup .selects {
+.popup-controls,
+.popup-controls-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(168px, 1fr);
   align-items: center;
   gap: 8px;
 }
-.popup .selects mdui-select { min-width: 0; width: 100%; }
+.popup-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.popup-controls-actions { grid-template-columns: minmax(0, 1fr) 40px; }
+.popup-controls mdui-select {
+  --rt-menu-height-limit: 196px;
+  min-width: 0;
+  width: 100%;
+}
 .popup-config-tooltip { display: block; }
+.popup-config-tooltip::part(popup) { max-width: calc(100vw - 24px); }
 .popup-config-tooltip::part(popup), .popup-config-tooltip::part(content) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.popup .selects mdui-select::part(text-field__container) {
+.popup-controls mdui-select::part(text-field__container) {
   min-height: 46px;
   height: 46px;
   padding-left: 12px;
   padding-right: 6px;
 }
-.popup .selects mdui-select::part(text-field__input) {
+.popup-controls mdui-select::part(text-field__input) {
   padding-block: 11px;
   font-size: 13.5px;
   line-height: 22px;
 }
-.popup .selects mdui-select::part(menu) {
+.popup-controls mdui-select::part(text-field__end-icon) { margin-inline-start: 6px; }
+.popup-controls mdui-select::part(menu) {
   width: max-content !important;
   min-width: max(154px, var(--rt-select-w, 0px));
   max-width: var(--rt-menu-max-w, calc(100vw - 24px));
-  max-height: 196px;
+  max-height: min(var(--rt-menu-height-limit), var(--rt-menu-available-height, var(--rt-menu-height-limit)));
+  padding: 4px 0;
+  overscroll-behavior-y: contain;
 }
+.popup-controls mdui-menu-item { border-radius: 0; }
+.popup-controls mdui-menu-item::part(container) {
+  min-height: 32px;
+  height: auto;
+  padding: 6px 10px 6px 8px;
+}
+.popup-controls mdui-menu-item::part(icon),
+.popup-controls mdui-menu-item::part(selected-icon) {
+  font-size: 16px;
+  margin-inline-end: 6px;
+}
+.popup-controls mdui-menu-item::part(label) {
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.popup-controls mdui-menu-item[selected]::part(label) { font-weight: 500; }
+#btn-go { width: 40px; height: 40px; }
+#btn-go:not([disabled]) {
+  background: var(--m3-primary);
+  color: var(--m3-on-primary);
+  --mdui-comp-ripple-state-layer-color: var(--mdui-color-on-primary);
+}
+#btn-go .icon path { fill: currentColor; paint-order: stroke; stroke-width: 1.5; }
 
-.popup-source mdui-text-field { width: 100%; }
-.popup-source mdui-text-field::part(container) {
+#txt {
+  --popup-clear-size: 32px;
+  --popup-clear-inset: 10px;
+}
+#txt::part(container) {
   align-items: flex-start;
   padding: 10px 0 0 12px;
-  background: var(--bg);
 }
-.popup-source mdui-text-field::part(input) {
+/* Keep the label in the outline while MDUI renders the native placeholder. */
+#txt::part(prefix) {
+  position: absolute;
+  display: block;
+  inset-block-start: -.5rem;
+  inset-inline-start: .75rem;
+  margin-inline: -.25rem;
+  padding: 0 .25rem;
+  background: rgb(var(--mdui-color-background));
+  font-size: var(--mdui-typescale-body-small-size);
+  font-weight: var(--mdui-typescale-body-small-weight);
+  line-height: var(--mdui-typescale-body-small-line-height);
+  letter-spacing: var(--mdui-typescale-body-small-tracking);
+  pointer-events: none;
+  transition: color var(--mdui-motion-duration-short4) var(--mdui-motion-easing-standard);
+}
+#txt:hover::part(prefix) { color: rgb(var(--mdui-color-on-surface)); }
+#txt[focused]::part(prefix) { color: rgb(var(--mdui-color-primary)); }
+#txt::part(input) {
   margin-top: 0;
-  padding: 0 12px 10px 0;
+  /* Keep text wrapping stable as the clear button appears. */
+  padding: 0 calc(var(--popup-clear-size) + var(--popup-clear-inset) + 4px) 10px 0;
   font-size: 14px;
   line-height: 1.55;
   min-height: 78px;
   max-height: 174px;
   resize: vertical;
+  scrollbar-width: thin;
 }
-
-.popup-action mdui-button { width: 100%; height: 40px; }
-.popup-action .icon path { fill: currentColor; paint-order: stroke; stroke-width: 1.5; }
+#txt::part(end-icon) {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: var(--popup-clear-inset);
+  margin: 0;
+}
+#btn-clear { width: var(--popup-clear-size); height: var(--popup-clear-size); }
 
 mdui-card.popup-result.error {
   --mdui-color-surface-container-highest: var(--mdui-color-error-container);
@@ -131,20 +206,51 @@ mdui-card.popup-result.error {
   color: var(--m3-on-error-container, var(--bad));
 }
 .popup-loading, .popup-inline-msg { padding: 6px 2px 2px; }
+.popup-loading { font-size: 13px; color: var(--muted); }
 .popup-inline-msg.error { color: var(--bad); font-size: 13px; }
 .popup-result p { margin-top: 4px; }
 .popup-card .row-flex { min-height: 32px; display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .popup-card .card-action { width: 32px; height: 32px; }
-.popup-compose .row-flex { margin-bottom: -2px; }
-mdui-card.popup-card#translation { padding: 0; }
-.popup-translation, .popup-request-details { padding: var(--popup-card-padding); }
+mdui-card.popup-card#translation {
+  --popup-result-heading-min: calc(32px + var(--popup-card-padding-block));
+  --popup-result-line-height: 1.6;
+  --popup-result-body-min: calc(var(--popup-result-line-height) * 1em + 4px + var(--popup-card-padding-block));
+  --popup-details-font-size: 11.5px;
+  --popup-details-line-height: 1.45;
+  --popup-details-min: 0px;
+  display: grid;
+  grid-template-rows: auto minmax(var(--popup-result-body-min), max-content);
+  /* Each scroll area grows to its content before unused space goes to the other. */
+  grid-auto-rows: minmax(var(--popup-details-min), max-content);
+  min-block-size: calc(var(--popup-result-heading-min) + var(--popup-result-body-min) + var(--popup-details-min));
+  padding: 0;
+}
+mdui-card.popup-card#translation:has(> .popup-request-details:not([hidden])) {
+  /* Reserve two readable lines when both result areas need to scroll. */
+  --popup-details-min: calc(2 * var(--popup-details-font-size) * var(--popup-details-line-height) + 2 * var(--popup-card-padding-block) + 1px);
+}
+#translation > .row-flex {
+  min-block-size: var(--popup-result-heading-min);
+  padding: var(--popup-card-padding-block) var(--popup-card-padding-inline) 0;
+}
+#translation h3 { color: var(--m3-on-surface-variant); font-weight: 500; }
 .popup-result-actions { display: flex; align-items: center; flex: none; gap: 2px; }
 .popup-result-body {
+  padding: 0 var(--popup-card-padding-inline) var(--popup-card-padding-block);
   white-space: pre-wrap; overflow-wrap: anywhere;
-  max-height: 124px; overflow-y: auto; overscroll-behavior: contain; line-height: 1.6;
+  line-height: var(--popup-result-line-height);
 }
-.popup-result .status { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
-.popup-spin { width: 18px; height: 18px; flex: none; }
+#translation:has(> .popup-request-details[hidden]) .popup-result-body {
+  border-end-start-radius: var(--shape-corner);
+  border-end-end-radius: var(--shape-corner);
+}
+.popup-result-body,
+.popup-request-details {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
 .popup-result .inline-retry { height: 30px; min-width: 0; font-weight: 650; }
 .popup-error-heading {
   display: flex; justify-content: space-between; align-items: center;
@@ -152,13 +258,11 @@ mdui-card.popup-card#translation { padding: 0; }
 }
 
 .popup #status { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
-.popup #status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#go-label, #clear-label, .popup #status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .popup #status.error-text { color: var(--bad); }
-/* A classic viewport scrollbar would widen the native toolbar popup. */
-html:has(#success-diagnostic:not([hidden])) { scrollbar-width: none; }
-html:has(#success-diagnostic:not([hidden]))::-webkit-scrollbar { display: none; }
 .popup-request-details {
   min-width: 0;
+  padding: var(--popup-card-padding);
   background: var(--m3-surface-container-high);
   border-block-start: 1px solid var(--line);
   border-end-start-radius: var(--shape-corner);
@@ -166,7 +270,8 @@ html:has(#success-diagnostic:not([hidden]))::-webkit-scrollbar { display: none; 
 }
 .popup-diagnostic-fields {
   display: grid; grid-template-columns: auto minmax(0, 1fr);
-  gap: 3px 10px; margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); min-width: 0;
+  gap: 3px 10px; margin: 0; font-size: var(--popup-details-font-size); line-height: var(--popup-details-line-height);
+  color: var(--muted); min-width: 0;
 }
 .popup-diagnostic-fields dt { font-family: var(--body); color: var(--muted); }
 .popup-diagnostic-fields dd {

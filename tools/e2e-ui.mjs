@@ -6994,9 +6994,9 @@ try {
       (await localeOptions.locator('#btn-clear-history').getAttribute('aria-label')) === 'Clear history');
 
     await localePopup.goto(`chrome-extension://${extId}/popup.html`);
-    await localePopup.waitForFunction(() => document.querySelector('#source-heading')?.textContent?.trim() === 'Source text');
+    await localePopup.waitForFunction(() => document.querySelector('#popup-source-label')?.textContent === 'Source text');
     check('Popup 读取同一缓存，原文和翻译配置标签同步切换',
-      await localePopup.locator('#source-heading').textContent() === 'Source text' &&
+      await localePopup.locator('#popup-source-label').textContent() === 'Source text' &&
       await localePopup.locator('#sel').getAttribute('label') === 'Translation config' &&
       await localePopup.locator('html').getAttribute('lang') === 'en');
   } finally {
