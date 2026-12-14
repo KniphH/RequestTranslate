@@ -2791,7 +2791,7 @@ try {
   check('认出来了就不折（要看的识别结果直接可见，和配置栏同一套 resultBlockHtml）',
     !ocrTestOut.folded, String(ocrTestOut.folded));
   check('标了 HTTP 200，也带上了这张图的来源和大小',
-    /HTTP 200/.test(ocrTestOut.text) && /本地图片 probe\.png · \d/.test(ocrTestOut.text),
+    /HTTP 200/.test(ocrTestOut.text) && /本地图片 probe\.png \| \d/.test(ocrTestOut.text),
     ocrTestOut.text.slice(0, 140));
   check('把实际请求和原始响应都摊出来了',
     ocrTestOut.html.includes('实际请求') && ocrTestOut.html.includes('原始响应'),

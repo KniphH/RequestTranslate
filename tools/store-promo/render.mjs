@@ -100,7 +100,7 @@ for (const job of JOBS) {
     await page.locator("#shot").screenshot({ path: join(ROOT, job.out), type: "png" });
     console.log(`  ✓ ${job.out} (${job.w}×${job.h}, ${boxes.length} 段文字, ${issues.length} 处问题)`);
   } else {
-    console.log(`  · ${job.html} (${boxes.length} 段文字, ${issues.length} 处问题)`);
+    console.log(`  - ${job.html} (${boxes.length} 段文字, ${issues.length} 处问题)`);
   }
   console.log(`    留白 上${extent.top} 下${extent.bottom} 左${extent.left} 右${extent.right}`);
   await ctx.close();

@@ -638,7 +638,7 @@ function renderConfigCompareFooter(compareCount) {
   foot.hidden = !compareEnabled;
   if (!compareEnabled) return;
   if (els.cfgListFootText) {
-    els.cfgListFootText.textContent = T('opt_compare_footer', '面板显示 · $1$ 条结果', [String(compareCount)]);
+    els.cfgListFootText.textContent = T('opt_compare_footer', '面板显示 | $1$ 条结果', [String(compareCount)]);
   }
 }
 
@@ -746,7 +746,7 @@ function toggleSlot(kind, id, opts) {
   persist(false);
   if (!isImg) {
     setSaveStatus(() => next.length
-      ? T('opt_compare', '面板显示 · $1$ 条结果', [String(next.length)])
+      ? T('opt_compare', '面板显示 | $1$ 条结果', [String(next.length)])
       : T('opt_compare_cleared', '已清空结果列表'));
   }
 }
@@ -793,7 +793,7 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   grip.className = 'cfg-grip';
   grip.innerHTML = uiIcon('grip');
   const orderLabel = T('opt_ui_order', '拖动或点按排序');
-  grip.setAttribute('aria-label', orderLabel + ' · ' + name);
+  grip.setAttribute('aria-label', orderLabel + ' | ' + name);
   grip.setAttribute('aria-expanded', 'false');
   grip.disabled = total < 2;
   grip.addEventListener('click', event => {
@@ -838,7 +838,7 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
     badge.setAttribute('role', 'img');
     badge.setAttribute('aria-label', compareLabel);
     badge.innerHTML = uiIcon('compare');
-    const tip = tooltipFor(badge, `${compareLabel} · ${removeHint}`);
+    const tip = tooltipFor(badge, `${compareLabel} | ${removeHint}`);
     tip.classList.add('cfg-compare-tip');
     tip.placement = 'top';
     nameEl.append(tip);
@@ -1898,7 +1898,7 @@ function formatPreview(req, notes = []) {
   if (notes.length) {
     lines.push('');
     lines.push(T('opt_t_note', '—— 备注 ——'));
-    for (const n of notes) lines.push('· ' + n);
+    for (const n of notes) lines.push('- ' + n);
   }
   return lines.join('\n');
 }
@@ -2152,7 +2152,7 @@ function resultErrorHtml(result) {
 /**
  * 块头上那行「为什么挂」。
  *
- * 错误正文长这样：`HTTP 400 · {"code":20015,"message":"max_tokens …"}`，后面**还跟着我们自己
+ * 错误正文长这样：`HTTP 400 - {"code":20015,"message":"max_tokens …"}`，后面**还跟着我们自己
  * 加的一句提示**（「模型上下文装不下这个 max_tokens。…」）—— 所以整体 `JSON.parse` 必然失败。
  * 直接按 `"message"` 把那段捞出来最稳，两种包法都认（`{"error":{"message":…}}` 和
  * `{"code":…,"message":…}`）。捞不到才退回「压平空白截断」——那样至少不会把 `{ "error": {` 摆出来当理由。
@@ -2252,7 +2252,7 @@ function varValueSummary(variable) {
   if (isSecretVar(variable.name)) return '••••••';
   const lines = String(variable.value || '').split('\n').filter(line => line.trim());
   if (!lines.length) return '';
-  return lines.length > 1 ? lines[0] + ' · ' + T('opt_ui_value_lines', '共 $1$ 行', [String(lines.length)]) : lines[0];
+  return lines.length > 1 ? lines[0] + ' | ' + T('opt_ui_value_lines', '共 $1$ 行', [String(lines.length)]) : lines[0];
 }
 
 function moveVariable(id, to) {
@@ -2549,7 +2549,7 @@ function renderImageConfigList() {
   const index = config.fallbacks.findIndex(fallback => fallback.id === item.id);
   const source = item.main ? T('opt_main_req', '主请求')
     : T('opt_ui_fallback_index', '后备 $1$', [String(index + 1)]);
-  $('#image-request-source').textContent = T('opt_source_image_template', '$1$ · 图片模板。', [source]);
+  $('#image-request-source').textContent = T('opt_source_image_template', '$1$ - 图片模板。', [source]);
   els.oName.value = imageName;
   const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
   const imgCompareSet = new Set(compareEnabled ? imgSlotConfigIds() : []);
@@ -2970,7 +2970,7 @@ async function runOcrTest() {
   const item = off ? imageItem(target) : null;
   const fallbackIndex = target.fallbacks?.findIndex(fallback => fallback.id === item?.id) ?? -1;
   const label = escapeHtml(target.name) + (fallbackIndex >= 0
-    ? ' · ' + localizedTextHtml('opt_ui_fallback_index', '后备 $1$', [fallbackIndex + 1]) : '');
+    ? ' | ' + localizedTextHtml('opt_ui_fallback_index', '后备 $1$', [fallbackIndex + 1]) : '');
 
   const btn = els.ocrTestBtn;
   /* 剪切板读取可能花几百毫秒 —— 拿到图之前就禁用，双击不会并发两轮测试 */
@@ -2992,7 +2992,7 @@ async function runOcrTest() {
     return;
   }
 
-  const srcLabel = shot.sourceHtml + ' · ' + formatBytes(shot.bytes);
+  const srcLabel = shot.sourceHtml + ' | ' + formatBytes(shot.bytes);
   setTestCaption('#btn-ocr-test-label', off ? 'opt_translating' : 'opt_recognizing');
   box.innerHTML =
     '<div class="result-head"><i class="spin" aria-hidden="true"></i><span class="badge">' + localizedTextHtml('panel_requesting', '请求中…') + '</span>' +
@@ -3015,7 +3015,7 @@ async function runOcrTest() {
   const ocrFallback = /^后备 (\d+)$/.exec(r?.from || '');
   renderOcrTestResult({
     // 是后备成的就带上那一跳：不然只看到供应商名，不知道该改哪段
-      name: label + (ocrFallback ? ' · ' + localizedTextHtml('opt_ui_fallback_index', '后备 $1$', [ocrFallback[1]]) : ''),
+      name: label + (ocrFallback ? ' | ' + localizedTextHtml('opt_ui_fallback_index', '后备 $1$', [ocrFallback[1]]) : ''),
     srcLabel,
     r,
     err,
@@ -3724,7 +3724,7 @@ function renderHistory() {
       return (
         `<div class="history-item" data-hi="${idx}">` +
         `<div class="h-head">` +
-        `<div class="h-meta">${metaParts.join('<span class="h-sep" aria-hidden="true">·</span>')}</div>` +
+        `<div class="h-meta">${metaParts.join('<span class="h-sep" aria-hidden="true">|</span>')}</div>` +
         `<div class="h-acts">` +
         `<mdui-tooltip content="${copyLabel}"><mdui-button-icon class="h-act" data-act="copy" data-ui-icon="copy" aria-label="${copyLabel}"></mdui-button-icon></mdui-tooltip>` +
         `<mdui-tooltip content="${redoLabel}"><mdui-button-icon class="h-act" data-act="redo" data-ui-icon="retry" aria-label="${redoLabel}"></mdui-button-icon></mdui-tooltip>` +
@@ -4807,7 +4807,7 @@ function bindImportExport() {
           }
           downloadJson(wrapped);
           backupDlg.open = false;
-          setSaveStatus(() => T('opt_exported_encrypted_n', '已导出（加密） · $1$ 条配置', [String(state.configs.length)]));
+          setSaveStatus(() => T('opt_exported_encrypted_n', '已导出（加密） | $1$ 条配置', [String(state.configs.length)]));
           return;
         }
         collectEditor();

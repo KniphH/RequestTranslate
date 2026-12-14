@@ -1,6 +1,6 @@
 # bilibili Index-Translate（内置免费翻译）
 
-> 2026-11-08 · **已接入，开箱即用**。无需 Key，标准 OpenAI 兼容接口。
+> 2026-11-08 - **已接入，开箱即用**。无需 Key，标准 OpenAI 兼容接口。
 > 官方仓库：<https://github.com/bilibili/Index-Translate>
 
 ---
@@ -105,7 +105,7 @@ MV3 的 service worker 是懒启动的，没有事件唤醒时顶层代码不会
 | 文本：`The quick brown fox jumps over the lazy dog.` | `敏捷的棕色狐狸跳过了懒惰的狗。` |
 | 文本：`Machine translation has improved...` | `过去十年间，机器翻译取得了长足的进步。` |
 | 图片：含 `Machine Learning Basics` 的 PNG | `机器学习基础` + `神经网络从数据中学习。` |
-| 扩展内端到端（流式） | `HTTP 200 · 0.6s`，SSE 8 分片，首字 0.42s |
+| 扩展内端到端（流式） | `HTTP 200 - 0.6s`，SSE 8 分片，首字 0.42s |
 | 连续 6 次非流式 | 6 成功 / 0 失败 |
 
 **偶发断连**：连续快速请求时出现过 `RemoteDisconnected`（3 次里 2 次）。

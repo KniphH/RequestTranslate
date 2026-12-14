@@ -135,7 +135,7 @@ You can keep several configs and drag the handle to reorder them (the context me
 
 `{{targetCode}}` is the **API code** mapped from the target language in Settings.
 **The built-in table is DeepL's** — full list in
-[DeepL docs · Supported languages](https://developers.deepl.com/docs/getting-started/supported-languages).
+[DeepL docs - Supported languages](https://developers.deepl.com/docs/getting-started/supported-languages).
 
 Other providers want something else (Baidu uses `zh`, Google uses `zh-CN`…). Declare your own table in the config:
 
@@ -194,7 +194,7 @@ If rotating models doesn't help (endpoint down, key expired, model retired), you
 - Each block **collapses**: collapsed it shows a single read-only header line (with its URL); ▾ expands, ↑↓ reorders, × deletes;
 - No naming needed — they're called "Fallback 1 / 2…" by position and renumber when reordered;
 - The checkbox at the left is the on/off switch — **only checked ones are sent**; none checked = only the main request runs (never nothing);
-- The status line names the fallback when it switches (`Translating… (Fallback 1 · Qwen3-32B)`), so you always know which one is running;
+- The status line names the fallback when it switches (`Translating… (Fallback 1 | Qwen3-32B)`), so you always know which one is running;
 - **Image translation works the same way**: the image request template can live on the main request or any fallback — the "Image configs" list in Settings shows every config that can translate images.
 
 ---

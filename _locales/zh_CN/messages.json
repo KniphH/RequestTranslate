@@ -1,6 +1,6 @@
 {
   "extName": {
-    "message": "RequestTranslate · 请求式划词翻译"
+    "message": "RequestTranslate | 请求式划词翻译"
   },
   "extDesc": {
     "message": "划词翻译，但配置是你自己的 HTTP 请求。直接写 curl 或原始请求报文，可保存多个命名配置。"
@@ -10,7 +10,7 @@
     "description": "内置适配器的显示名/说明"
   },
   "adapter_bing_label": {
-    "message": "Bing 翻译 · 免费，不需要 API Key",
+    "message": "Bing 翻译 - 免费，不需要 API Key",
     "description": "内置适配器的显示名/说明"
   },
   "adapter_unknown": {
@@ -359,7 +359,7 @@
     "description": "占位符/响应格式标签的说明"
   },
   "opt_compare": {
-    "message": "面板显示 · $1$ 条结果",
+    "message": "面板显示 | $1$ 条结果",
     "description": "底栏保存状态：正在对比几条",
     "placeholders": {
       "1": {
@@ -467,7 +467,7 @@
     }
   },
   "opt_exported_encrypted_n": {
-    "message": "已导出（加密） · $1$ 条配置",
+    "message": "已导出（加密） | $1$ 条配置",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -1720,11 +1720,11 @@
     "description": "面板"
   },
   "panel_shot_tip": {
-    "message": "拖动框选要翻译的区域（可滚动页面）· Esc 或右键取消",
+    "message": "拖动框选要翻译的区域（可滚动页面） | Esc 或右键取消",
     "description": "面板"
   },
   "panel_size_suffix": {
-    "message": " · 图 $1$",
+    "message": " | 图 $1$",
     "description": "面板",
     "placeholders": {
       "1": {
@@ -2439,7 +2439,7 @@
     "message": "预览使用示例图，凭据已隐藏。"
   },
   "opt_source_image_template": {
-    "message": "$1$ · 图片模板。",
+    "message": "$1$ - 图片模板。",
     "placeholders": {
       "1": {
         "content": "$1"
@@ -2584,7 +2584,7 @@
     "message": "右键此条目可移出"
   },
   "opt_compare_footer": {
-    "message": "面板显示 · $1$ 条结果",
+    "message": "面板显示 | $1$ 条结果",
     "description": "配置列表底部状态栏：显示结果的配置数量",
     "placeholders": {
       "1": {
@@ -2612,7 +2612,7 @@
     "message": "操作"
   },
   "opt_context_action_label": {
-    "message": "右键菜单 · $1$",
+    "message": "右键菜单 | $1$",
     "placeholders": {
       "1": {
         "content": "$1"

@@ -19,7 +19,7 @@
 <a href="https://microsoftedge.microsoft.com/addons/detail/kbkgflnmkghalnfhgdjefbalgbljlpod"><img alt="Microsoft Edge" src="https://img.shields.io/badge/dynamic/json?label=Microsoft%20Edge&query=%24.version&url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fkbkgflnmkghalnfhgdjefbalgbljlpod&style=for-the-badge&logo=microsoftedge&logoColor=white&color=0078D7"></a>
 <a href="https://addons.mozilla.org/firefox/addon/requesttranslate/"><img alt="Firefox Add-ons" src="https://img.shields.io/amo/v/requesttranslate?style=for-the-badge&logo=firefoxbrowser&logoColor=white"></a>
 
-**简体中文** · [English](README.en.md)
+**简体中文** | [English](README.en.md)
 
 ## 它是什么
 
@@ -115,7 +115,7 @@ Firefox 装正式版去 [Firefox Add-ons](https://addons.mozilla.org/firefox/add
 
 `{{targetCode}}` 是设置页那个「目标语言」映射出来的**接口代码**。
 **内置那套就是 DeepL 的 language code** —— 完整列表见
-[DeepL 官方文档 · Supported languages](https://developers.deepl.com/docs/getting-started/supported-languages)。
+[DeepL 官方文档 - Supported languages](https://developers.deepl.com/docs/getting-started/supported-languages)。
 
 别的服务要的不一样（百度是 `zh`、Google 是 `zh-CN`…），在配置里自己声明一张表就能换掉：
 
@@ -176,7 +176,7 @@ deepseek-ai/DeepSeek-V3
 - 每条能**折起来**，收着时只留一行（块头只读，后面挂着模板地址）；点 ▾ 展开编辑，↑↓ 调顺序，× 删掉；
 - 后备不用起名：它按位置自动叫「后备 1 / 后备 2…」，调序后跟着变；
 - 每条前面的勾是开关，**只有勾上的才会被发**；一条都没勾 = 只跑主请求（不会一条都不发）；
-- 状态行切到后备时会带上它的名字（`请求中…（后备 1 · Qwen3-32B）`），一眼知道现在跑的是谁；
+- 状态行切到后备时会带上它的名字（`请求中…（后备 1 | Qwen3-32B）`），一眼知道现在跑的是谁；
 - **图片翻译一样认**：图片请求模板填在主请求上或任意一条后备上都行，设置页「图片配置」列出来的就是能翻图的那些配置。
 
 ---

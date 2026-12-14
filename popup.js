@@ -479,7 +479,7 @@ async function triggerPageShortcut(type, button) {
           default: return error || fallbackError();
         }
       },
-      () => diagParts.join(' · '),
+      () => diagParts.join(' | '),
       () => triggerPageShortcut(type, button)
     );
   } catch (error) {
@@ -491,7 +491,7 @@ async function triggerPageShortcut(type, button) {
     const detail = String((error && error.message) || error || '').trim();
     showFailure(
       fallbackError,
-      () => detail || `type=${type} · tabId=${tab && typeof tab.id === 'number' ? tab.id : 'none'}`,
+      () => detail || `type=${type} | tabId=${tab && typeof tab.id === 'number' ? tab.id : 'none'}`,
       () => triggerPageShortcut(type, button)
     );
   } finally {
@@ -552,11 +552,11 @@ async function run() {
     cancelStreamRender();
     if (!result.text || result.status >= 400) {
       const diagnostic = () => result.errorCode ? uiText(result.errorCode, result.errorParams, result.error)
-        : result.error || [result.status && 'HTTP ' + result.status, result.statusText].filter(Boolean).join(' · ');
+        : result.error || [result.status && 'HTTP ' + result.status, result.statusText].filter(Boolean).join(' - ');
       const details = () => maskRequest({ body: diagnostic() || '' }, diagnosticVars).body.slice(0, 1200);
       const reason = () => result.status === 401 || result.status === 403
         ? uiText('popup_auth_failed')
-        : result.status >= 400 ? 'HTTP ' + result.status + (result.statusText ? ' · ' + result.statusText : '')
+        : result.status >= 400 ? 'HTTP ' + result.status + (result.statusText ? ' - ' + result.statusText : '')
           : uiText('popup_check_config');
       showFailure(() => maskRequest({ body: reason() }, diagnosticVars).body, details);
       return;

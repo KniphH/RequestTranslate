@@ -1891,7 +1891,7 @@ section('15d. 谁去翻译这一条：文字用顶栏那条，图片可另指一
     ['整条都是 null', null]
   ];
   for (const [label, c] of capSamples) {
-    eq('同形 · ' + label, imageCapable(c), canTranslateImage(c));
+    eq('同形 | ' + label, imageCapable(c), canTranslateImage(c));
   }
   check('后台随 ready 发 img 标志，面板照着它过滤 —— 别退回「页面自己猜一份」',
     /img: canTranslateImage\(c\)/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')));
@@ -1996,7 +1996,7 @@ section('15e. 后备请求：一个配置里挂几条请求，主请求挂了往
     '外层那个 break 或者它的注释没了');
   check('状态行只在后备那几条上带名字（主请求还是老样子「请求中…（model）」）',
     bgSrc.includes("const label = item.main ? '' : (item.name || '');") &&
-    bgSrc.includes("const bits = [label, model].filter(Boolean).join(' · ');"));
+    bgSrc.includes("const bits = [label, model].filter(Boolean).join(' | ');"));
   check('setState 不会写错：试每一轮都不写存档', !/chrome\.storage\.local\.set\(\{ state \}\)/.test(bgSrc.split('if (msg.type === \'translate\')')[1] || ''));
 }
 
@@ -3297,7 +3297,7 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
   check('摘要不显示密钥或长度，隐藏态值也只暴露固定圆点',
     opt.includes("if (isSecretVar(variable.name)) return '••••••'") && opt.includes("field.value = masked ? '••••••' : variable.value"));
   check('多行变量摘要提供首行及实际行数',
-    opt.includes("lines[0] + ' · ' + T('opt_ui_value_lines'"));
+    opt.includes("lines[0] + ' | ' + T('opt_ui_value_lines'"));
   check('变量编辑器提供独立名称和值字段',
     opt.includes("$('#var-name')") && opt.includes("$('#var-value')"));
   check('变量宽屏具有单侧列表和独立编辑区',
@@ -5385,10 +5385,10 @@ section('批次 A 闭环：用户可见修复的行为断言');
   lang = 'en';
   api.refreshStatusText();
   check('切语言后状态行静态文案重算', msgBox.textContent === 'English status');
-  api.setStatus('HTTP 200 · 1.3s · data.translations[0]', '');
+  api.setStatus('HTTP 200 | 1.3s | data.translations[0]', '');
   lang = 'zh';
   api.refreshStatusText();
-  check('动态拼接的状态行不被重算覆盖', msgBox.textContent === 'HTTP 200 · 1.3s · data.translations[0]');
+  check('动态拼接的状态行不被重算覆盖', msgBox.textContent === 'HTTP 200 | 1.3s | data.translations[0]');
 
   /* A5：panel-core 的 T() 与 content/options 同口径（三参 + 兜底替换） */
   const pcT = new Function('window', cut(pcSrc, 'T') + '\nreturn T;')({ RTI18n: null });

@@ -758,7 +758,7 @@ chrome.runtime.onConnect.addListener((port) => {
             const model = attempts[i];
             // 试第几个就把那个变量换成哪个（只覆盖这一次的组装，不动 state）
             const runVars = model == null ? vars : { ...vars, [mkey]: model };
-            const bits = [label, model].filter(Boolean).join(' · ');
+            const bits = [label, model].filter(Boolean).join(' | ');
             const statusText = bits ? `（${bits}）` : '';
 
             /* 批次已过期 / 这条被 abort —— 别再播「开始」，

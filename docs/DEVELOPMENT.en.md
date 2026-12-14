@@ -1,6 +1,6 @@
 # RequestTranslate — Development Notes
 
-[简体中文](DEVELOPMENT.md) · **English**
+[简体中文](DEVELOPMENT.md) | **English**
 
 For people changing this repo. **The README explains how to use it; this explains how it's built and how it's verified.**
 
@@ -289,7 +289,7 @@ The header language dropdown follows the same rules, plus it hangs off `applySta
   - **Fallbacks have no name field**: their name comes from **position in the chain**, computed in `allRequests` as `Fallback ${i + 1}` (so reordering renumbers). Letting users rename would require handling duplicates and empties, and the name only shows in the status line and block headers — changing it has no value (decided 2026-10-13).
   - **`enabled !== false`, not `!!enabled`**: a missing field means checked. `normalizeRequestItem` / `allRequests` / the `imageCapable` mirror in `content.js` must agree — this semantic drift was caught by a shape test that **extracts the function and runs it**, not by comparing source literals.
   - Two nested loops: outer `requestChain`, inner "rotate the model variable's lines" (`modelVarFor` + `splitVarValues`). **The success criterion remains a single `if (result && result.text) break;`** — after the inner break, check once more and break the outer. Both loops running one round each = old behaviour.
-  - Status line: the main request reports only the model (as before); switching to a fallback adds its name (the `Fallback N` computed by `allRequests`) — `bits = [item.main ? '' : item.name, model].filter(Boolean).join(' · ')`, empty if nothing can be joined.
+  - Status line: the main request reports only the model (as before); switching to a fallback adds its name (the `Fallback N` computed by `allRequests`) — `bits = [item.main ? '' : item.name, model].filter(Boolean).join(' | ')`, empty if nothing can be joined.
   - `canTranslateImage(config)` = **any entry in the chain** has a non-empty `imageRequest`. Three consumers share it: the Settings "Image configs" list, the panel header's image-mode dropdown, and `pickRequestConfig`'s eligibility test (`content.js` has a mirror of the same line).
   - Settings puts templates into `#req-blocks`; one `blockHtml()` template renders main and fallbacks (request template → image template → response format → response path, see below). Collapse state `blockFold` (`Map`) is **in memory only, never persisted**, and **anything unrecorded starts collapsed (main request included)** — you land on a tidy column of headers and the page is much shorter. The enable checkbox is `.rb-enable`; fallbacks also get ↑↓×.
   - The "Image configs" line always goes through the chain: criterion `canTranslateImage`, template from `imageItem(c)` in `options.js` (**the first** entry in the chain with an image template, possibly a fallback), and `runImageTranslate` receives that same item (reading `imageRequest` / `path`). **Don't read `c.responsePath` again** — configs have no such field (the top-level path is `path`; `responsePath` belongs to OCR providers), and that read was always `undefined`.
@@ -502,7 +502,7 @@ export PYTHONIOENCODING=utf-8
 - PowerShell **blocks `npm.ps1` by default** (execution policy `UnauthorizedAccess`), and `& npm ...` resolves to the `.ps1`. **Write `npm.cmd` explicitly**: `& "$nb\npm.cmd" run pack`. The error reads "cannot be loaded because running scripts is disabled on this system", which looks nothing like "command not found".
 - `$env:PATH` must include the node directory first, otherwise the `npm test` inside `pack.py` still hits `FileNotFoundError: [WinError 2]` (same root cause as #1, different host). `python` itself is on PATH.
 
-3. **Subprocess output decoding** (already fixed — no manual step) — `subprocess.run(..., text=True)` in `pack.py` / `verify-pack.py` decodes child output as ANSI (GBK) on Windows by default, while test output contains UTF-8 characters like `= · ✓`, so the decoding thread throws `UnicodeDecodeError`. Both sites got explicit `encoding="utf-8", errors="replace"` on 2026-10-17. **Copy those two arguments into any new Python code that calls `node`/`npm`**, or another machine will greet you with a screen of red.
+3. **Subprocess output decoding** (already fixed — no manual step) — `subprocess.run(..., text=True)` in `pack.py` / `verify-pack.py` decodes child output as ANSI (GBK) on Windows by default, while test output contains UTF-8 characters like `✓`, so the decoding thread throws `UnicodeDecodeError`. Both sites got explicit `encoding="utf-8", errors="replace"` on 2026-10-17. **Copy those two arguments into any new Python code that calls `node`/`npm`**, or another machine will greet you with a screen of red.
 
 **Sandbox note**: `test:ui` launches Edge with `--remote-debugging-pipe`, which is "pipe capture" — a file sandbox that forbids it shows `spawn EPERM` (a sandbox boundary, not a missing dependency). It works under `danger-full-access`; under `workspace-write` e2e can't run, and the other four layers are unaffected.
 
