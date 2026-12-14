@@ -556,7 +556,7 @@
     "description": "设置页：各项说明"
   },
   "opt_hint_trigsvg": {
-    "message": "粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。",
+    "message": "粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选“自定义”时使用这段 SVG 绘制按钮。切换到其他样式会保留已保存的 SVG。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。",
     "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
     "html": true
   },
@@ -585,7 +585,7 @@
     "description": "设置页"
   },
   "opt_icon_not_used_tail": {
-    "message": "。改好之前按钮还是显示上面的预设。",
+    "message": "。修正前，网页按钮使用默认翻译图标。",
     "description": "设置页"
   },
   "opt_icon_used": {

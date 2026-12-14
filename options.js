@@ -26,7 +26,7 @@ import {
 /* 两个样式表都由 lib/panel-core.js 提供（普通脚本、挂在 window.RTPanelCore 上，
    options.html 里它在 options.js 之前加载）。以前是 import 两个 module，现在一处。
    原因见 lib/panel-core.js 头注：content script 不能 import，样式表必须能两边共用。 */
-const { BRAND_MARK_SVG, TRANSLATE_SVG, TRIGGER_CSS, PANEL_CSS, formatBytes } = window.RTPanelCore;
+const { BRAND_MARK_SVG, TRIGGER_CSS, PANEL_CSS, formatBytes, resolveTriggerAppearance } = window.RTPanelCore;
 
 /* 文案查表。lib/i18n.js 是普通脚本、在 options.html 里排在 options.js 之前；
    万一没加载，回落成中文原文 —— 设置页不能因为少一个文件就显示成 key。 */
@@ -3944,7 +3944,7 @@ function updateTriggerSvgMsg() {
   els.trigSvgMsg.className = 'trig-svg-msg' + (svg ? ' ok' : ' bad');
   els.trigSvgMsg.textContent = svg
       ? T('opt_icon_used', '这段用上了')
-      : T('opt_icon_not_used', '这段没用上 —— ') + reason + T('opt_icon_not_used_tail', '。改好之前按钮还是显示上面的预设。');
+      : T('opt_icon_not_used', '这段没用上 —— ') + reason + T('opt_icon_not_used_tail', '。修正前，网页按钮使用默认翻译图标。');
 }
 
 /* 预览活在自己的 shadow root 里，注入的是和真实按钮**同一份** TRIGGER_CSS ——
@@ -3959,35 +3959,29 @@ function ensurePreviewRoot(preview) {
   return root;
 }
 
-/* 一张卡画哪个图标：Logo 没有 svg 字段，它的图标就是品牌标；自定义画的是
-   用户自己那段（没填就空着，别拿示例图标顶着 —— 那会让人以为自定义长这样）。
-   ⚠️ 用户那段只能进「自定义」这一张卡：它写进 state 后对所有卡片都可见，谁先读到谁就画错。 */
-function previewIcon(style, customSvg) {
-  if (style.id === 'custom') return customSvg;
-  return style.svg || BRAND_MARK_SVG;
-}
-
 function renderPreview() {
   if (!state) return;
   const light = document.documentElement.dataset.theme === 'light';
   const size = clampTriggerSize(state.settings.triggerSize);
   // 非法的那段会被 parseTriggerSvg 拦成空串，于是自定义卡片空着、页面按钮回落到预设
   const customSvg = parseTriggerSvg(state.settings.triggerSvg).svg;
-  const followsPalette = state.settings.triggerSvgFollowPalette === true;
   for (const preview of document.querySelectorAll('.choice-trigger')) {
     preview.style.setProperty('--choice-trigger-size', size + 'px');
     const preset = preview.dataset.previewStyle;
-    const style = getTriggerStyle(preset || state.settings.triggerStyle);
-    const usesDefault = !preset && style.id === 'custom' && !customSvg;
+    const { id, markup, defaultIcon, followsPalette } = resolveTriggerAppearance(
+      preset || state.settings.triggerStyle, customSvg, state.settings.triggerSvgFollowPalette
+    );
+    // 自定义样式卡留空，划词行为预览展示网页实际使用的回退图标。
+    const empty = Boolean(preset && defaultIcon);
     const root = ensurePreviewRoot(preview);
     const el = root.querySelector('.rt-trigger');
-    el.className = 'rt-trigger s-' + style.id + (light ? ' light' : '');
-    el.classList.toggle('default-icon', usesDefault);
-    el.classList.toggle('follows-palette', style.id === 'custom' && (usesDefault || Boolean(customSvg)) && followsPalette);
+    el.className = 'rt-trigger s-' + id + (light ? ' light' : '');
+    el.classList.toggle('default-icon', defaultIcon && !empty);
+    el.classList.toggle('follows-palette', followsPalette && !empty);
     el.style.setProperty('--rt-tr-size', size + 'px');
-    el.style.setProperty('--rt-tr-radius', style.round ? (size * 0.29).toFixed(2) + 'px' : '50%');
+    el.style.setProperty('--rt-tr-radius', id === 'badge' ? (size * 0.29).toFixed(2) + 'px' : '50%');
     el.style.setProperty('--rt-tr-font', (size * 0.47).toFixed(2) + 'px');
-    const icon = preset ? previewIcon(style, customSvg) : customSvg || (usesDefault ? TRANSLATE_SVG : previewIcon(style, ''));
+    const icon = empty ? '' : markup;
     const holder = root.querySelector('.rt-ico');
     if (holder.__markup !== icon) {
       holder.innerHTML = icon;

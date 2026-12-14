@@ -4,6 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { contentParts, readContentSrc } from './content-src.mjs';
+import '../lib/ui-icons.generated.js';
 
 // store.js 依赖 chrome.storage，先给个最小 mock
 globalThis.chrome = {
@@ -837,7 +838,7 @@ const {
    这不算「在 Node 里跑浏览器代码」：本文件从不调用它的 DOM 函数，只读字符串。 */
 globalThis.window = globalThis.window || {};
 await import('../lib/panel-core.js');
-const { BRAND_MARK_SVG, TRANSLATE_SVG, TRIGGER_CSS, PANEL_CSS } = globalThis.window.RTPanelCore;
+const { BRAND_MARK_SVG, resolveTriggerAppearance, TRIGGER_CSS, PANEL_CSS } = globalThis.window.RTPanelCore;
 
 section('11. 翻译按钮：样式预设与尺寸');
 {
@@ -849,7 +850,7 @@ section('11. 翻译按钮：样式预设与尺寸');
 
   const badge = getTriggerStyle('badge');
   check('Logo 使用圆角背景和双箭头 SVG',
-    badge.round && badge.name === 'Logo' && BRAND_MARK_SVG.includes('path') &&
+    badge.name === 'Logo' && resolveTriggerAppearance('badge').markup === BRAND_MARK_SVG &&
       /\.s-badge\)[^{]*\{[^}]*border-radius: 28\.5714%/.test(TRIGGER_CSS));
 
   const themedRule = TRIGGER_CSS.match(/:where\(\.s-badge, \.s-globe\)\s*\{([^}]+)\}/)?.[1] || '';
@@ -859,15 +860,17 @@ section('11. 翻译按钮：样式预设与尺寸');
     themedRule.includes('background: var(--rt-tr-bg);') &&
     themedRule.includes('color: var(--rt-tr-fg);'), themedRule);
 
-  const globe = getTriggerStyle('globe');
-  check('地球 = 正圆 + Iconify SVG', globe.round === false && /^<svg /.test(globe.svg || ''));
-  check('地球使用生成清单里的 Iconify 路径', globe.svg.includes(globalThis.RT_UI_ICONS.globe.body));
+  const svg = '<svg><circle r="4"/></svg>';
+  const globe = resolveTriggerAppearance('globe', svg, true);
+  check('地球保留自己的 Iconify 路径', globe.markup.includes(globalThis.RT_UI_ICONS.globe.body) && !globe.followsPalette);
+  eq('Logo 保留自己的图案', resolveTriggerAppearance('badge', svg, true).markup, BRAND_MARK_SVG);
 
-  const custom = getTriggerStyle('custom');
-  check('自定义 = 无底座', custom.round === false && custom.bare === true);
-  // 未填写 SVG 时，自定义预览卡保持空白。
-  check('自定义不带占位图标（卡片留空，等用户自己填）', !custom.svg, String(custom.svg));
-  check('只有「自定义」不给底座', TRIGGER_STYLES.filter((s) => s.bare).length === 1);
+  const custom = resolveTriggerAppearance('custom', svg, true);
+  check('自定义样式应用保存的 SVG 和配色设置', custom.markup === svg && !custom.defaultIcon && custom.followsPalette);
+  const fallback = resolveTriggerAppearance('custom', '', false);
+  check('自定义未填写时回退到 Iconify Translate 图标',
+    fallback.defaultIcon && !fallback.followsPalette && fallback.markup.includes(globalThis.RT_UI_ICONS.translate.body));
+  eq('未知样式使用 Logo 图案', resolveTriggerAppearance('__proto__', svg, true).markup, BRAND_MARK_SVG);
 
   // 1.1.0 把「笔尖」换成了「自定义」。老存档里的 nib 认不出来 → 回退到第一个预设
   eq('删掉的「笔尖」认不出来，回退到默认', getTriggerStyle('nib').id, 'badge');
@@ -935,30 +938,20 @@ section('12. 自定义 SVG：该放行的放行，该拦的拦住');
   check('后面几条是「命中即拒绝」', SVG_GUARDS.slice(2).every((g) => !g.negate));
 }
 
-section('13. 按钮样式：content.js 里的副本必须和 lib 一致');
+section('13. 共享按钮外观和 SVG 校验');
 {
-  // content script 不能 import，所以 content.js 里手抄了一份 CSS、两个预设 SVG
-  // 和那一组安全检查正则。抄漏一个字就会「设置页预览和实际按钮长得不一样」，
-  // 或者「设置页说合格、页面上却不显示」，这里逐字比对兜住。
+  // 网页与设置页共享按钮外观，分别校验 SVG。
   const src = readContentSrc();
   const squash = (s) => s.replace(/\s+/g, '');
 
-  check('网页划词按钮使用共享的品牌 SVG', /badge:\s*\{[^}]*html:\s*window\.RTPanelCore\.BRAND_MARK_SVG/.test(src));
+  check('网页划词按钮与设置页共用外观解析',
+    src.includes('window.RTPanelCore.resolveTriggerAppearance(') &&
+      readFileSync(new URL('../options.js', import.meta.url), 'utf8').includes('resolveTriggerAppearance('));
   check('content.js 不再手抄按钮样式表（整份走 RTPanelCore.PANEL_CSS）',
     /window\.RTPanelCore\.PANEL_CSS/.test(src) &&
       !squash(src).includes(squash(TRIGGER_CSS).slice(0, 200)),
       !squash(src).includes(squash(TRIGGER_CSS).slice(0, 200)));
-  for (const s of TRIGGER_STYLES) {
-    if (!s.svg) continue;
-    check(`预设「${s.name}」使用共享 Iconify 地球 SVG`,
-      src.includes('window.RTPanelCore.GLOBE_SVG') && globalThis.RT_UI_ICONS.globe.body.length > 0);
-  }
-
-  check('预设名都对得上（badge/globe/custom）',
-    ['badge', 'globe', 'custom'].every((id) => squash(src).includes(id + ':{')));
-  check('网页自定义按钮回退至 Iconify Translate 图标',
-    /custom:\s*\{[^}]*html:\s*window\.RTPanelCore\.TRANSLATE_SVG/.test(src) &&
-      TRANSLATE_SVG.includes(globalThis.RT_UI_ICONS.translate.body));
+  check('按钮外观覆盖全部设置项', TRIGGER_STYLES.every(({ id }) => resolveTriggerAppearance(id).id === id));
   check('content.js 里也没留下笔尖', !src.includes('s-nib') && !src.includes('M8.3 3.1h7.4'));
 
   const guardBlock = src.slice(src.indexOf('const SVG_GUARDS = ['), src.indexOf('];', src.indexOf('const SVG_GUARDS = [')));

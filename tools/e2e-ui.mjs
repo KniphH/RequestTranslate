@@ -1682,13 +1682,16 @@ try {
 
   check('页面上的按钮也换成了地球', /s-globe/.test(mBtn.triggerCls) && mBtn.triggerHasSvg, mBtn.triggerCls);
   near('页面上的按钮变成了 60px', mBtn.trigger.w, 60, 1.5, 'px');
-  check('页面上用的是自己填的图标', mBtn.triggerPathD === 'M4 12h16', mBtn.triggerPathD);
+  const globePath = await opt.locator('[data-preview-style=globe] .rt-ico path').first().getAttribute('d');
+  const actionPath = await opt.locator('#s-trigger .choice-trigger .rt-ico path').first().getAttribute('d');
+  check('已保存 SVG 时，网页按钮与划词行为预览仍显示地球图案',
+    mBtn.triggerPathD === globePath && actionPath === globePath && globePath !== 'M4 12h16', mBtn.triggerPathD);
   console.log(
     `     ${mBtn.triggerCls}｜${fmt(mBtn.trigger.w)}px｜图标 path=${mBtn.triggerPathD}`
   );
 
   /* 「自定义」预设：不给底座，整块就是自己那段 SVG。
-     两个分支都要走 —— 填了图标 / 没填图标（没填时这张卡空着；顶着示例图标的是页面按钮）。 */
+     两个分支都要走 —— 填了图标 / 没填图标（没填时样式卡空着，网页显示回退图标）。 */
   await opt.locator('#trig-previews .setting-choice:has(input[value=custom])').click();
   await opt.waitForTimeout(1300);
 
@@ -1716,7 +1719,7 @@ try {
     `${customOn.bg}｜${customOn.border}｜${customOn.shadow}`
   );
   check('图标还是自己填的那个', customOn.pathD === 'M4 12h16', customOn.pathD);
-  check('填了图标就没有「还没填」的提醒', !customOn.note.includes('示例图标'), customOn.note);
+  check('选回自定义后恢复使用已保存的 SVG', customOn.note.includes('用上了'), customOn.note);
 
   await setTriggerSvg('');
   const customEmpty = await opt.evaluate(() => {
