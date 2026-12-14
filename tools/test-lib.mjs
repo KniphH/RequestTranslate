@@ -5585,7 +5585,7 @@ section('语言包下发 / 入口去重（2026-11-15 实测反馈）');
     /<mdui-top-app-bar[\s\S]*class="popup-top-actions"[\s\S]*id="btn-ocr-clipboard"[\s\S]*id="btn-shot-translate"[\s\S]*id="link-options"[^>]*data-ui-icon="settings"[\s\S]*<\/mdui-top-app-bar>/.test(popupHtml2) &&
     !/class="selects"[\s\S]*id="link-options"/.test(popupHtml2));
   check('设置说明由 Info 按钮展示',
-    /data-setting-help="opt_lang_map_hint"[^>\n]*>.*opt_lang_map_label/.test(optHtml2) &&
+    /data-setting-help="opt_target_language_help"[^>\n]*>.*popup_lang_title/.test(optHtml2) &&
     !optHtml2.includes('class="setting-note"'));
   const zhHelp = JSON.parse(readFileSync(new URL('../_locales/zh_CN/messages.json', import.meta.url), 'utf8'));
   const enHelp = JSON.parse(readFileSync(new URL('../i18n/en.json', import.meta.url), 'utf8')).strings;
@@ -5594,8 +5594,9 @@ section('语言包下发 / 入口去重（2026-11-15 实测反馈）');
     helpKeys.length > 0 && helpKeys.every(key => zhHelp[key]?.message && enHelp[key]));
   check('popup 只保留一个「打开完整设置」入口',
     !/id="btn-open"/.test(popupHtml2) && (popupHtml2.match(/id="link-options"/g) || []).length === 1);
-  check('语言代码表说明仍可访问（新设置页归入 search/help 目录）',
-    /data-setting-help="opt_lang_map_hint"/.test(optHtml2) && /id="lang-map"/.test(optHtml2));
+  check('语言代码表说明位于实际对话框内、列表之前',
+    /id="lang-map-dialog"[^>]*aria-describedby="lang-map-description"[\s\S]*?slot="description"[^>]*data-i18n="opt_lang_map_hint"[\s\S]*?id="lang-map"/.test(optHtml2) &&
+    !optHtml2.includes('data-setting-help="opt_lang_map_hint"'));
 
   /* engine 的 warning 改成了 { code, text, shape }；设置页四处渲染必须走 warnText，
      否则模板里直接插对象会显示 [object Object]（2026-11-15 实测）。 */

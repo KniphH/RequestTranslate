@@ -334,7 +334,7 @@
               </mdui-card>
 
               <mdui-card variant="filled" class="setting card-inline setting-link-card" id="lang-map-entry">
-                <div class="card-label" data-setting-help="opt_lang_map_hint"><button type="button" id="btn-lang-map-open" class="setting-entry-btn" aria-haspopup="dialog"><span data-i18n="opt_lang_map_label">语言代码表</span></button></div>
+                <div class="card-label"><button type="button" id="btn-lang-map-open" class="setting-entry-btn" aria-haspopup="dialog"><span data-i18n="opt_lang_map_label">语言代码表</span></button></div>
                 <div class="card-control"><span class="setting-chevron" data-ui-icon="right" aria-hidden="true"></span></div>
               </mdui-card>
             </div>
@@ -619,8 +619,9 @@
   <mdui-button slot="action" variant="filled" id="backup-ok" class="danger"><span slot="icon" data-ui-icon="download"></span><span id="backup-ok-label" data-i18n="opt_export_plain_action">导出未加密备份</span></mdui-button>
 </mdui-dialog>
 
-<mdui-dialog id="lang-map-dialog" close-on-esc close-on-overlay-click aria-labelledby="lang-map-dialog-title">
+<mdui-dialog id="lang-map-dialog" close-on-esc close-on-overlay-click aria-labelledby="lang-map-dialog-title" aria-describedby="lang-map-description">
   <span slot="headline" id="lang-map-dialog-title" data-i18n="opt_lang_map_label">语言代码表</span>
+  <p slot="description" id="lang-map-description" class="hint" data-i18n="opt_lang_map_hint">显示名称填入 {{target}}，接口代码填入 {{targetCode}}。内置代码采用 DeepL 的语言代码。</p>
   <div class="lang-map-dialog-body">
     <div class="lang-map-head" aria-hidden="true">
       <span data-i18n="opt_lang_map_col_code">语言代码</span>

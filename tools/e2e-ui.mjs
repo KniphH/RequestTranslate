@@ -1257,22 +1257,24 @@ try {
   await opt.locator('#settings-search input').fill('DeepL');
   await opt.locator('#settings-results .settings-entry').filter({hasText: '语言代码表'}).click();
   const languageMap = opt.locator('.setting:has(#btn-lang-map-open)');
-  const info = languageMap.locator('.setting-info');
   const beforeHelp = await languageMap.boundingBox();
-  await info.locator('button').focus();
+  const mapEntry = languageMap.locator('#btn-lang-map-open');
+  await mapEntry.focus();
   await opt.keyboard.press('Enter');
-  const helpDialog = opt.locator('#confirm-action[open]');
-  await helpDialog.waitFor({state: 'visible'});
-  check('设置搜索命中说明，键盘打开同名 Info 对话框',
-    await helpDialog.locator('#confirm-title').innerText() === '语言代码表' &&
-    (await helpDialog.locator('#confirm-description').innerText()).includes('{{targetCode}}'));
-  check('说明对话框只有关闭操作，卡片尺寸保持不变',
-    await helpDialog.locator('mdui-button:not([hidden])').count() === 1 &&
+  const mapDialog = opt.locator('#lang-map-dialog');
+  await mapDialog.waitFor({state: 'visible'});
+  check('设置搜索命中说明，键盘打开包含说明的语言代码表',
+    await mapDialog.locator('#lang-map-dialog-title').innerText() === '语言代码表' &&
+    (await mapDialog.locator('#lang-map-description').innerText()).includes('{{targetCode}}'));
+  check('语言代码表只有一个入口，卡片尺寸保持稳定',
+    await languageMap.locator('.setting-info').count() === 0 &&
+    await opt.locator('#confirm-action[open]').count() === 0 &&
     (await languageMap.boundingBox()).height === beforeHelp.height);
   await opt.keyboard.press('Escape');
-  await opt.locator('#confirm-action').waitFor({state: 'hidden'});
-  check('Esc 关闭说明后焦点回到 Info',
-    await info.evaluate(button => button === document.activeElement));
+  await mapDialog.waitFor({state: 'hidden'});
+  await opt.waitForFunction(() => document.activeElement?.id === 'btn-lang-map-open');
+  check('Esc 关闭语言代码表后焦点回到设置入口',
+    await mapEntry.evaluate(button => button === document.activeElement));
   await opt.locator('#settings-search input').fill('深色');
   await opt.locator('#settings-results [data-category="appearance"]').click();
   await opt.waitForFunction(() => {

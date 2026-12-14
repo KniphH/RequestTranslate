@@ -147,7 +147,6 @@ try {
     const cRect = maxField.shadowRoot.querySelector('[part="container"]').getBoundingClientRect();
     const iRect = maxField.shadowRoot.querySelector('input').getBoundingClientRect();
     const entry = document.getElementById('lang-map-entry');
-    const info = entry.querySelector('.setting-info');
     return {
       cardCount: cards.length,
       heights: cards.map(c => Math.round(c.getBoundingClientRect().height)),
@@ -155,7 +154,7 @@ try {
       leftPad: Math.round(iRect.left - cRect.left),
       rightPad: Math.round(cRect.right - iRect.right),
       widthMax: Math.round(maxField.getBoundingClientRect().width),
-      infoZ: getComputedStyle(info).zIndex
+      hasInfoButton: Boolean(entry.querySelector('.setting-info'))
     };
   });
   assert.equal(transGeom.cardCount, 3, 'Translation settings must retain 3 inline cards');
@@ -164,14 +163,8 @@ try {
   assert.equal(Math.max(...transGeom.heights) - Math.min(...transGeom.heights) <= 2, true, `All 3 translation cards must match height: ${JSON.stringify(transGeom.heights)}`);
   await shot(page, 'settings-translation-1280');
 
-  // Info button must NOT open language dialog
-  await page.locator('#lang-map-entry .setting-info').click();
-  await page.locator('#confirm-action[open]').waitFor({ state: 'visible' });
-  assert.equal(await page.evaluate(() => document.getElementById('lang-map-dialog').open), false, 'Clicking Info must not open #lang-map-dialog');
-  await page.keyboard.press('Escape');
-  await page.locator('#confirm-action').waitFor({ state: 'hidden' });
-
-  // Clicking anywhere on entry card (including chevron coordinates) opens #lang-map-dialog; Info button remains sibling
+  assert.equal(transGeom.hasInfoButton, false, 'The language map has one entry point');
+  // Clicking the card edge opens the language map directly.
   const chevBox = await page.locator('#lang-map-entry .setting-chevron').boundingBox();
   await page.mouse.click(chevBox.x + chevBox.width / 2, chevBox.y + chevBox.height / 2);
   await waitDialogSettled(page, '#lang-map-dialog');
@@ -183,11 +176,18 @@ try {
     const reset = document.getElementById('btn-lang-reset');
     const done = document.getElementById('btn-lang-done');
     const btn = document.getElementById('btn-lang-map-open');
+    const title = document.getElementById('lang-map-dialog-title').getBoundingClientRect();
+    const description = document.getElementById('lang-map-description');
+    const desc = description.getBoundingClientRect();
+    const columns = dlg.querySelector('.lang-map-head').getBoundingClientRect();
+    map.scrollTop = map.scrollHeight;
     return {
       panelW: Math.round(panel.getBoundingClientRect().width),
       panelH: Math.round(panel.getBoundingClientRect().height),
       vh: window.innerHeight,
       mapScrollable: map.scrollHeight > map.clientHeight,
+      fixedDescription: desc.top >= title.bottom && desc.bottom <= columns.top &&
+        description.getBoundingClientRect().top === desc.top && map.scrollTop > 0,
       addBottomInsidePanel: add.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom,
       resetLeftOfDone: reset.getBoundingClientRect().right < done.getBoundingClientRect().left,
       noNestedInteractive: !btn.querySelector('.setting-info, button, mdui-button-icon')
@@ -197,6 +197,8 @@ try {
   assert.ok(langDlgState.panelW >= 540 && langDlgState.panelW <= 640, `Desktop lang dialog width should be 560-640px, got ${langDlgState.panelW}`);
   assert.ok(langDlgState.panelH >= 300 && langDlgState.panelH <= langDlgState.vh, `Desktop lang dialog height collapsed/overflowed: ${langDlgState.panelH}`);
   assert.equal(langDlgState.resetLeftOfDone, true);
+  assert.equal(langDlgState.fixedDescription, true);
+  assert.equal(langDlgState.addBottomInsidePanel, true);
   await shot(page, 'lang-dialog-desktop');
 
   // Edit name, reorder, add row, validate duplicate (stacks above dialog), reset, Done -> focus restores

@@ -121,6 +121,9 @@ try {
       const lr = list.getBoundingClientRect();
       const tr = toolbar.getBoundingClientRect();
       const items = [...list.querySelectorAll('.history-item')];
+      list.scrollTop = list.scrollHeight;
+      const lastBottom = items.at(-1).getBoundingClientRect().bottom;
+      list.scrollTop = 0;
       const fullyVisible = items.filter((el) => {
         const r = el.getBoundingClientRect();
         return r.top >= lr.top - 1 && r.bottom <= lr.bottom + 1;
@@ -130,6 +133,8 @@ try {
         cardH: Math.round(cr.height),
         cardBottom: Math.round(cr.bottom),
         listH: Math.round(lr.height),
+        listToCardBottom: cr.bottom - lr.bottom,
+        lastRecordInset: lr.bottom - lastBottom,
         toolbarTop: Math.round(tr.top),
         detailScrollOverflow: Math.round(detail.scrollHeight - detail.clientHeight),
         fullyVisible
@@ -143,6 +148,10 @@ try {
   assert.ok(m800.listH > 380 && m800.cardBottom >= m800.vh - 48, `1280x800 should fill remaining space: ${JSON.stringify(m800)}`);
   assert.ok(m960.listH > m800.listH + 100, `list height must grow with viewport: ${m800.listH} -> ${m960.listH}`);
   assert.ok(m680.detailScrollOverflow <= 1 && m800.detailScrollOverflow <= 1 && m960.detailScrollOverflow <= 1, 'must avoid double scrollbars on desktop');
+  for (const metrics of [m680, m800, m960]) {
+    assert.ok(Math.abs(metrics.listToCardBottom) <= 1 && metrics.lastRecordInset >= 15,
+      'scrollport should reach the card edge and leave room below the last record: ' + JSON.stringify(metrics));
+  }
 
   // Search toolbar & clear button stay fixed while list scrolls
   await page.locator('#history-list').evaluate((el) => { el.scrollTop = 400; });
@@ -242,9 +251,10 @@ try {
   assert.notEqual(otherDetailDisplay, 'flex', 'non-history settings pages must keep natural block flow');
 
   await page.locator('#settings-categories [data-category="history"]').click();
-  const initialTheme = await page.evaluate(() => document.documentElement.dataset.theme);
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('#theme-toggle').click();
-  await page.waitForFunction((prev) => document.documentElement.dataset.theme !== prev, initialTheme);
+  await page.waitForFunction(() => document.getElementById('theme-toggle').dataset.themeMode === 'light' &&
+    document.documentElement.dataset.theme === 'light');
   await page.evaluate(async (p) => {
     const res = await fetch(`http://127.0.0.1:${p}/en.json`);
     const enPack = await res.json();
