@@ -4169,12 +4169,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
 /* ---- 语音映射必须覆盖 TARGET_LANG_CODES 的每一种语言 --------------------------
    权威表在 lib/template.js（27 种）。content.js 不能 import，只能自己维护一份 ——
    这里用**真代码**（抠出 speechTagsFor 跑）比对：加语言时漏改会当场红。 */
-/* ---- 朗读的语音挑选（2026-10-17 kniph 报「第二次朗读变粤语」）----
-   这两个函数在 content.js 的 IIFE 里，测不到实例；但它们**纯逻辑**，
-   这里按同样的算法复刻一份跑断言 —— 钉住两条不变量：
-     ① 普通话绝不落到 zh-HK / zh-TW / yue；
-     ② 「第一次列表为空、第二次才有」这个时序不能改变结果。
-   改动那两个函数时，这里要一起改（否则断言会失去意义，注释里写清楚）。 */
+/* 直接验证朗读语言映射和语音匹配，覆盖语音列表迟到及中文方言选择。 */
 {
   // 抠 content.js 的真实现执行；不再维护第二份算法。
   const cRealSrc = readContentSrc();
@@ -4189,8 +4184,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     return '';
   };
   const speechTagsFor = new Function(cutFn('speechTagsFor') + '\nreturn speechTagsFor;')();
-  const SPEECH_DIALECT_TAGS = ['zh-hk', 'zh-tw', 'zh-hant', 'yue', 'hk', 'tw'];
-  const pickVoice = new Function('SPEECH_DIALECT_TAGS', cutFn('pickVoice') + '\nreturn pickVoice;')(SPEECH_DIALECT_TAGS);
+  const pickVoice = new Function(cutFn('pickVoice') + '\nreturn pickVoice;')();
   const V = (lang, name, local) => ({ lang, name: name || lang, localService: !!local });
 
   check('简体中文 → 候选标签是普通话（没有笼统的 zh）',
@@ -4203,12 +4197,12 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
   check('粤语排第一时，普通话仍挑到 zh-CN（不会读成粤语）',
     picked1 && picked1.lang === 'zh-CN', picked1 ? picked1.lang : 'null');
 
-  /* 只有粤语可用时：宁可不挑（交给 u.lang = zh-CN，浏览器自己兜） */
+  /* 只有粤语或台湾语音时，普通话目标不可选中它们。 */
   const onlyCantonese = [V('zh-HK', '粤语'), V('zh-TW', '台灣'), V('yue-HK', 'Cantonese')];
   check('列表里只有粤语/台湾时，不挑它们（返回 null）',
     pickVoice(onlyCantonese, speechTagsFor('简体中文')) === null);
 
-  /* 「第一次空、第二次才有」的时序：两次调用结果必须一致 */
+  /* 首次列表为空，后续拿到语音后仍按目标语言匹配。 */
   check('首次 getVoices() 返回空 → null（与第二次的结论不冲突）',
     pickVoice([], speechTagsFor('简体中文')) === null);
   // 第二次拿到完整列表 → 仍然挑普通话，不该因为「这次有得挑」就挑到粤语
@@ -4260,18 +4254,16 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     /* 「繁體中文」曾被简体的正则吃掉（两条规则都命中、繁体排在后面）——
        这条钉住顺序：繁体必须排在简体前面判。 */
     check('繁體中文 → zh-TW（繁体规则必须先于简体判定）',
-      JSON.stringify(realFn('繁體中文')) === JSON.stringify(['zh-TW', 'zh-HK']),
+      JSON.stringify(realFn('繁體中文')) === JSON.stringify(['zh-TW', 'zh-Hant']),
       JSON.stringify(realFn('繁體中文')));
     check('简体中文 → 只给 zh-CN / zh-Hans（不含笼统的 zh / 粤语）',
       JSON.stringify(realFn('简体中文')) === JSON.stringify(['zh-CN', 'zh-Hans']),
       JSON.stringify(realFn('简体中文')));
   }
 
-  /* 源码侧：确认 content.js 里确实用了「排除方言」这套，别被改回去 */
-  const speechSrc = readContentSrc();
-  check('content.js 里保留了方言排除表（防改回 startsWith 的老写法）',
-    /SPEECH_DIALECT_TAGS/.test(speechSrc) && /zh-hk/.test(speechSrc) &&
-      !/startsWith\(want\)/.test(speechSrc));
+  check('粤语语音匹配区分普通话及繁体中文语音',
+    pickVoice([V('zh-TW'), V('zh-CN'), V('yue-HK')], speechTagsFor('zh-HK'))?.lang === 'yue-HK' &&
+    pickVoice([V('zh-HK'), V('yue-HK')], speechTagsFor('繁體中文')) === null);
 }
 
 /* ---- 翻译记录（v9：state.history + settings.historyMax）----
@@ -5656,8 +5648,9 @@ section('变异测试补盲（2026-11-16，注入 bug 实测的 9 个漏网）')
   check('$N$ 参数取下标是 n-1（不是 n）', /params\[Number\(n\) - 1\]/.test(msgSrc3));
   check('t() 优先取下载包（不是先问 chrome.i18n）',
     /typeof pack\.strings\[key\] === "string"/.test(iSrc3));
-  check('朗读失败会明说「没装语音包」（不再静默）',
-    /panel_tts_no_voice/.test(contentSrc2) && /!synth\.speaking && !synth\.pending/.test(contentSrc2));
+  check('朗读未收到开始事件或服务报错时都有相应提示',
+    /utterance\.onstart/.test(contentSrc2) && /panel_tts_start_failed/.test(contentSrc2) &&
+    /panel_tts_service_unavailable/.test(contentSrc2) && !/panel_tts_no_voice/.test(contentSrc2));
   check('火狐的细滚动条（@supports -moz-appearance + scrollbar-width: thin）',
     /@supports \(-moz-appearance: none\) \{[\s\S]{0,220}scrollbar-width: thin/.test(pcSrc2));
   check('火狐包注入 webRequest / webRequestBlocking 权限', /webRequestBlocking/.test(packPy2));

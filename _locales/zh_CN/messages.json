@@ -1804,7 +1804,7 @@
     }
   },
   "panel_tts_unsupported": {
-    "message": "这个浏览器不支持朗读",
+    "message": "此浏览器不支持朗读",
     "description": "面板状态行"
   },
   "panel_unpin_title": {
@@ -2087,9 +2087,38 @@
   "warn_aborted_partial": {
     "message": "已手动中断，以下是已收到的部分"
   },
-  "panel_tts_no_voice": {
-    "message": "没装这个语言的语音包",
-    "description": "朗读失败（音量包缺失）。**只写一句**：底栏是单行省略，长了会被截断；详细指引放「…」诊断里"
+  "panel_tts_no_match": {
+    "message": "语音列表中没有匹配当前语言的语音"
+  },
+  "panel_tts_language_unavailable": {
+    "message": "当前语言的语音不可用"
+  },
+  "panel_tts_voice_unavailable": {
+    "message": "所选语音不可用"
+  },
+  "panel_tts_service_unavailable": {
+    "message": "语音合成服务不可用"
+  },
+  "panel_tts_synthesis_failed": {
+    "message": "语音合成失败"
+  },
+  "panel_tts_network": {
+    "message": "在线语音服务网络异常"
+  },
+  "panel_tts_audio_unavailable": {
+    "message": "音频输出不可用"
+  },
+  "panel_tts_not_allowed": {
+    "message": "浏览器阻止了朗读"
+  },
+  "panel_tts_text_too_long": {
+    "message": "朗读文本过长"
+  },
+  "panel_tts_failed": {
+    "message": "朗读失败"
+  },
+  "panel_tts_start_failed": {
+    "message": "语音服务未能正常启动"
   },
   "popup_config": {
     "message": "翻译配置"
