@@ -25,6 +25,7 @@
     "opt_chip_imageb64": "Raw base64, no data: prefix.",
     "opt_chip_imagepart": "The image segment (with leading comma); empty when there is no image.",
     "opt_chip_imageurl": "Base64, URL-encoded again.",
+    "opt_chip_model": "model from the Variables tab",
     "opt_chip_target": "Target language from settings, passed through as-is (for chat models)",
     "opt_chip_targetcode": "Mapped to the API code; built-ins follow DeepL language codes (ZH-HANS / JA). To switch services, add a #@lang table keyed by language code",
     "opt_chip_text": "The selected text to translate",

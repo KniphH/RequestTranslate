@@ -8,6 +8,7 @@ import {
   loadState,
   saveState,
   buildVars,
+  varsToObject,
   exportState,
   importState,
   moveItem,
@@ -1278,6 +1279,7 @@ function menuItemsHtml(list) {
    点一下插到**这一段自己**的模板里），只是两栏能用的占位符不一样。
    以前配置栏那排是 pane 级的（插进「光标所在的框」，得先点一下框）、OCR 那排在块里 ——
    两套位置，kniph 2026-10-14 要求统一到块里面。 */
+const MODEL_CHIP = { ins: '{{model}}', t: '“变量”页中的 model', k: 'opt_chip_model' };
 const CHIPS = [
   { ins: '{{text}}', t: '选中/待翻译的文本', k: 'opt_chip_text' },
   { ins: '{{target}}', t: '设置里的目标语言，原样搬过来（给聊天模型看）', k: 'opt_chip_target' },
@@ -1287,6 +1289,7 @@ const CHIPS = [
       t: T('opt_chip_target_code_desc', `接口要的语言代码，内置是 DeepL 的；换服务写 #@lang。`),
   },
   { ins: '{{image}}', t: '截图翻译直传模式下的图片（data URL）；普通翻译时是空串', k: 'opt_chip_image' },
+  MODEL_CHIP,
   { ins: '{{apiKey}}', t: '「变量」页签里的 apiKey', k: 'opt_chip_apikey' },
   {
     ins: '{{imagePart}}',
@@ -1301,15 +1304,23 @@ const OCR_CHIPS = [
   { ins: '{{image}}', t: '截图的 data URL（OpenAI 兼容接口用这个）', k: 'opt_chip_image' },
   { ins: '{{imageBase64}}', t: '裸 base64（不带 data: 前缀），给要纯 base64 的接口', k: 'opt_chip_imageb64' },
   { ins: '{{imageUrlEncoded}}', t: 'base64 再过一遍 URL 编码（百度这类表单接口要这种）', k: 'opt_chip_imageurl' },
+  MODEL_CHIP,
   { ins: '{{apiKey}}', t: '「变量」页签里的 apiKey，和翻译配置共用', k: 'opt_chip_apikey' }
 ];
 
 /** 占位符标签使用和插入文本相同的模板语法。 */
 function chipsHtml(list) {
   return `<div class="chips">` + list.map((c) =>
-    `<mdui-tooltip class="options-tooltip" content="${escapeHtml(c.k ? T(c.k, c.t) : c.t)}">` +
+    `<mdui-tooltip class="options-tooltip" content="${escapeHtml(c.k ? T(c.k, c.t) : c.t)}"${c === MODEL_CHIP ? ' hidden' : ''}>` +
     `<mdui-chip variant="assist" class="chip" data-ins="${c.ins}">${escapeHtml(c.ins)}</mdui-chip></mdui-tooltip>`
   ).join('') + '</div>';
+}
+
+function syncModelChips(root = document) {
+  const available = Boolean(String(varsToObject(state.vars).model ?? '').trim());
+  for (const chip of root.querySelectorAll('.chip[data-ins="{{model}}"]')) {
+    chip.parentElement.hidden = !available;
+  }
 }
 
 /** 内置适配器的显示名（`ADAPTERS` 里查不到就退回它的 id） */
@@ -1528,6 +1539,7 @@ function renderBlocksInto(host, owner, opts) {
   const all = allRequests(owner);
   const tplSel = opts.ocr ? '.rb-request' : '.rb-request, .rb-image-request';
   host.innerHTML = all.map((it, i) => blockHtml(it, i, all.length - 1, {...opts, basicHelpId: `${host.id}-basic-help-${i}`})).join('');
+  syncModelChips(host);
   /* 折叠 / 勾选这两个状态是**这里贴上去的**，不写进模板 —— 模板里 `class="req-block${…}"`
      一旦插值，`check-dom` 那套「从 class="…" 字面量里收类名」就认不出 `req-block` 了。 */
   host.querySelectorAll('.req-block').forEach((node) => {
@@ -2263,6 +2275,7 @@ function moveVariable(id, to) {
   state.vars = next;
   editingVarIdx = state.vars.indexOf(selected);
   renderVariableList();
+  syncModelChips();
   persist();
   updatePreview();
   return true;
@@ -2293,6 +2306,7 @@ function bindVars() {
     updateVarHeading(row);
     renderVarValue(row);
     renderVariableList();
+    syncModelChips();
     scheduleSave();
     updatePreview();
   });
@@ -2301,6 +2315,7 @@ function bindVars() {
     if (!row || event.target.readonly || event.target.readOnly) return;
     row.value = event.target.value;
     renderVariableList();
+    syncModelChips();
     scheduleSave();
     updatePreview();
   });
@@ -2317,6 +2332,7 @@ function bindVars() {
     state.vars.splice(editingVarIdx, 1);
     editingVarIdx = Math.min(editingVarIdx, state.vars.length - 1);
     renderVars();
+    syncModelChips();
     persist();
     updatePreview();
   });
@@ -4976,7 +4992,10 @@ function renderStateChanges(before) {
     renderOcrList();
     renderOcrEditor();
   }
-  if (varsChanged && readyTabs.has('vars')) renderVars();
+  if (varsChanged) {
+    if (readyTabs.has('vars')) renderVars();
+    syncModelChips();
+  }
   if (settingsChanged && readyTabs.has('settings')) {
     fillTargetLangOptions();
     renderSettings();

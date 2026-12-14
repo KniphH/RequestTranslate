@@ -25,6 +25,7 @@
     "opt_chip_imageb64": "素の base64。data: プレフィックスなし。",
     "opt_chip_imagepart": "画像部分（先頭のカンマを含む）。画像がない場合は空です。",
     "opt_chip_imageurl": "base64 をさらに URL エンコードしたもの。",
+    "opt_chip_model": "「変数」タブの model",
     "opt_chip_target": "設定の目標言語をそのまま渡します（チャットモデル向け）",
     "opt_chip_targetcode": "API コードにマッピングします。ビルトインは DeepL の言語コード（ZH-HANS / JA）に従います。サービス変更時はリクエスト本文に #@lang 表を言語コードをキーにして書いてください",
     "opt_chip_text": "選択／翻訳対象のテキスト",
