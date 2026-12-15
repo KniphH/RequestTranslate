@@ -9,11 +9,10 @@ import { requestFields } from './lib/request-fields.js';
 import { enrichEnPack } from './lib/i18n-msg.js';
 
 import { fillUiIcons } from './lib/ui-icons.js';
-import { setSelectItems, keepSingleValue, syncTooltips, showSnackbar, setCollapseOpen, bindCollapseA11y, bindAdaptiveSelectMenus } from './lib/mdui-helpers.js';
+import { setSelectItems, keepSingleValue, syncTooltips, bindClippedTextTooltip, showSnackbar, setCollapseOpen, bindCollapseA11y, bindAdaptiveSelectMenus } from './lib/mdui-helpers.js';
 
 fillUiIcons();
 bindCollapseA11y();
-bindAdaptiveSelectMenus(document);
 // Keep Escape inside an open <mdui-select> from dismissing the native toolbar popup window.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -26,6 +25,14 @@ const $ = (s) => document.querySelector(s);
 
 const sel = $('#sel');
 const langSel = $('#lang');
+const configTip = sel.parentElement;
+bindClippedTextTooltip(configTip, () => {
+  if (sel.shadowRoot?.querySelector('mdui-dropdown')?.open) return '';
+  const field = sel.shadowRoot?.querySelector('[part="text-field"]');
+  const input = field?.shadowRoot?.querySelector('[part="input"]');
+  return input && input.scrollWidth > input.clientWidth ? input.value : '';
+});
+sel.addEventListener('open', () => { configTip.open = false; });
 
 /** popup 没有 content/options 那套 T()，这里保持「下载包 → chrome.i18n → fallback」。 */
 let packStrings = null;
@@ -65,9 +72,10 @@ function applyPopupI18n(root) {
   for (const el of scope.querySelectorAll('[data-i18n]')) {
     el.textContent = uiText(el.dataset.i18n);
   }
-  for (const el of scope.querySelectorAll('[data-i18n-title]')) {
-    el.title = uiText(el.dataset.i18nTitle);
-    if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', el.title);
+  for (const el of scope.querySelectorAll('[data-ui-label]')) {
+    const label = uiText(el.dataset.uiLabel);
+    el.setAttribute('aria-label', label);
+    if (el.parentElement?.matches('mdui-tooltip')) el.parentElement.content = label;
   }
   for (const el of scope.querySelectorAll('[data-i18n-ph]')) {
     el.placeholder = uiText(el.dataset.i18nPh);
@@ -78,6 +86,11 @@ function applyPopupI18n(root) {
     if ('label' in el) el.label = label;
   }
   syncTooltips(scope);
+  if (scope.contains(txt)) {
+    txt.updateComplete.then(() => txt.shadowRoot.querySelector('textarea')?.setAttribute('aria-label', sourceLabel.textContent));
+  }
+  if (scope.contains(goBtn)) syncTranslateLabel();
+  if (scope.contains(requestDetailsBtn)) syncRequestDetailsControl();
 }
 
 function langNameOf(code) {
@@ -86,17 +99,58 @@ function langNameOf(code) {
 }
 
 const txt = $('#txt');
+const sourceLabel = $('#popup-source-label');
 const out = $('#out');
 const outText = $('#out-text');
 const statusEl = $('#status');
 const goBtn = $('#btn-go');
 const goLabel = $('#go-label');
 const clearBtn = $('#btn-clear');
+const clearTip = clearBtn.parentElement;
 const copyBtn = $('#btn-copy');
+const requestDetailsBtn = $('#btn-request-details');
+const requestDetailsTip = requestDetailsBtn.parentElement;
+const requestDetails = $('#success-diagnostic');
 const resultPanels = ['loading', 'translation', 'failure', 'empty-input'];
+
+const popupFrame = $('.popup-frame');
+bindAdaptiveSelectMenus(document, {
+  scrollArea: $('.popup'),
+  layoutElements: [popupFrame, $('#compose-card')]
+});
+let popupViewportLimit = 0;
+let popupViewportTimer = 0;
+
+function syncPopupViewport() {
+  const height = window.innerHeight;
+  if (popupViewportLimit && height > popupViewportLimit + 1) {
+    popupViewportLimit = 0;
+    popupFrame.style.removeProperty('--popup-viewport-limit');
+  }
+
+  if (!height || popupFrame.offsetHeight <= height + 1) {
+    clearTimeout(popupViewportTimer);
+    popupViewportTimer = 0;
+    return;
+  }
+  if (popupViewportTimer) return;
+
+  // The toolbar resizes after layout. Use the viewport only when the host leaves the frame clipped.
+  popupViewportTimer = setTimeout(() => {
+    popupViewportTimer = 0;
+    const available = window.innerHeight;
+    if (!available || popupFrame.offsetHeight <= available + 1) return;
+    popupViewportLimit = available;
+    popupFrame.style.setProperty('--popup-viewport-limit', popupViewportLimit + 'px');
+  }, 120);
+}
+
+new ResizeObserver(syncPopupViewport).observe(popupFrame);
+window.addEventListener('resize', syncPopupViewport);
 
 function showResult(panel) {
   for (const key of resultPanels) $(`#${key}`).hidden = key !== panel;
+  syncClearSourceControl();
 }
 
 let retryAction = run;
@@ -138,10 +192,34 @@ function appendTechText(el, val) {
   if (last < s.length) el.append(s.slice(last));
 }
 
+function syncRequestDetailsControl() {
+  // The MDUI host opens the tooltip, while the inner button receives keyboard focus.
+  Promise.resolve(requestDetailsBtn.updateComplete).then(() => {
+    const control = requestDetailsBtn.focusElement;
+    if (!control) return;
+    control.setAttribute('aria-label', requestDetailsBtn.getAttribute('aria-label'));
+    control.setAttribute('aria-expanded', String(!requestDetails.hidden));
+    if ('ariaControlsElements' in control) control.ariaControlsElements = [requestDetails];
+  });
+}
+
+function setRequestDetailsOpen(open) {
+  requestDetails.hidden = !open;
+  requestDetailsBtn.setAttribute('aria-expanded', String(open));
+  requestDetailsBtn.variant = open ? 'tonal' : 'standard';
+  syncRequestDetailsControl();
+}
+
+function setRequestDetailsAvailable(available) {
+  requestDetailsTip.hidden = !available;
+  if (!available) {
+    requestDetailsTip.open = false;
+    setRequestDetailsOpen(false);
+  }
+}
+
 function showRequestDetails(result, vars) {
   lastDiagRender = result ? { result, vars } : null;
-  const details = $('#success-diagnostic');
-  const wasOpen = details.value === 'open';
   const secs = (v) => (typeof v === 'number' ? (v / 1000).toFixed(2) + ' s' : '—');
   const rows = [];
   if (result.status) rows.push(['HTTP', String(result.status)]);
@@ -159,7 +237,7 @@ function showRequestDetails(result, vars) {
       'warn'
     ]);
   } else {
-    rows.push([uiText('diag_think', null, '模型思考'), uiText('diag_think_off', null, '无（直接作答）')]);
+    rows.push([uiText('diag_think', null, '模型思考'), uiText('diag_think_off', null, '无 (直接作答)')]);
   }
   if (result.missingVars && result.missingVars.length) {
     rows.push([uiText('diag_missing', null, '缺失变量'), result.missingVars.join('、'), 'err']);
@@ -181,13 +259,20 @@ function showRequestDetails(result, vars) {
     return [term, data];
   });
   $('#request-details').replaceChildren(...fields);
-  setCollapseOpen(details, wasOpen);
-  details.hidden = !fields.length;
+  setRequestDetailsAvailable(fields.length > 0);
+}
+
+function syncTranslateLabel() {
+  const label = uiText(goBtn.loading ? 'popup_translating' : 'popup_translate');
+  goLabel.textContent = label;
+  goBtn.setAttribute('aria-label', label);
 }
 
 function setBusy(busy) {
   goBtn.disabled = busy;
-  goLabel.textContent = uiText(busy ? 'popup_translating' : 'popup_translate');
+  goBtn.loading = busy;
+  syncTranslateLabel();
+  syncClearSourceControl();
 }
 
 let state = null;
@@ -198,6 +283,11 @@ let statusTimer = 0;
 let runSeq = 0;
 
 let statusKey = '';
+function syncClearSourceControl() {
+  clearTip.hidden = !(txt.value || outText.textContent || controller || !$('#failure').hidden);
+  if (clearTip.hidden) clearTip.open = false;
+}
+
 function setStatus(key, isErr = false) {
   statusKey = key;
   clearTimeout(statusTimer);
@@ -205,13 +295,8 @@ function setStatus(key, isErr = false) {
   statusEl.classList.toggle('error-text', isErr);
 }
 
-function updateClearButton() {
-  clearBtn.disabled = !txt.value && !out.textContent && !controller;
-}
-
 function setOut(text) {
   outText.textContent = text;
-  updateClearButton();
 }
 
 /* ---- 流式渲染节流（同 content.js） ---- */
@@ -226,6 +311,23 @@ function cancelStreamRender() {
     outTimer = 0;
   }
   pendingOut = null;
+}
+
+function resetResult() {
+  cancelStreamRender();
+  setStatus('');
+  setOut('');
+  copyBtn.disabled = true;
+  setRequestDetailsAvailable(false);
+  lastDiagRender = null;
+  $('#request-details').replaceChildren();
+  refreshFailure = null;
+  retryAction = run;
+  $('#error-message').textContent = '';
+  $('#diagnostic-text').textContent = '';
+  const diagnostic = $('#diagnostic');
+  diagnostic.hidden = true;
+  setCollapseOpen(diagnostic, false);
 }
 
 function applyOut() {
@@ -251,15 +353,10 @@ function queueOut(text) {
 }
 
 function applyTheme() {
-  const t = (state && state.settings && state.settings.theme) || 'auto';
-  let dark = true;
-  if (t === 'light') dark = false;
-  else if (t === 'auto') {
-    const q = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
-    dark = q ? !q.matches : true;
-  }
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  window.RTM3Theme?.apply?.(document.documentElement, state?.settings?.themeColor, dark ? 'dark' : 'light');
+  const settings = state?.settings;
+  const mode = window.RTM3Theme.resolveMode(settings?.theme);
+  document.documentElement.dataset.theme = mode;
+  window.RTM3Theme.apply(document.documentElement, settings?.themeColor, mode);
 }
 
 async function init() {
@@ -286,11 +383,12 @@ async function init() {
     }
   } catch { /* 某些页面取不到选区，忽略 */ }
 
-  updateClearButton();
+  syncClearSourceControl();
   if (txt.value.trim()) txt.focus();
 }
 
 function renderSelectors() {
+  configTip.open = false;
   setSelectItems(
     sel,
     state.configs.map(c => ({ value: c.id, text: c.name })),
@@ -333,7 +431,6 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     packStrings = p && p.strings ? p.strings : null;
     document.documentElement.lang = packStrings && p.lang ? p.lang : 'zh-CN';
     applyPopupI18n();
-    goLabel.textContent = uiText(controller ? 'popup_translating' : 'popup_translate');
     if (state) renderSelectors();
     if (lastDiagRender && !$('#translation').hidden) showRequestDetails(lastDiagRender.result, lastDiagRender.vars);
     if (!$('#failure').hidden) refreshFailure?.();
@@ -345,7 +442,9 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   renderSelectors();
   applyTheme();
 });
-matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (state?.settings?.theme === 'auto') applyTheme();
+});
 
 goBtn.addEventListener('click', run);
 txt.addEventListener('keydown', (e) => {
@@ -367,20 +466,20 @@ copyBtn.addEventListener('click', async () => {
   }
 });
 
+requestDetailsBtn.addEventListener('click', () => setRequestDetailsOpen(requestDetails.hidden));
+
 txt.addEventListener('input', () => {
-  updateClearButton();
   if (!$('#empty-input').hidden) showResult();
+  else syncClearSourceControl();
 });
 
 clearBtn.addEventListener('click', () => {
   ++runSeq;
   controller?.abort();
   controller = null;
-  cancelStreamRender();
   txt.value = '';
+  resetResult();
   setBusy(false);
-  setOut('');
-  setStatus('');
   showResult();
   txt.focus();
 });
@@ -443,7 +542,7 @@ async function triggerPageShortcut(type, button) {
           default: return error || fallbackError();
         }
       },
-      () => diagParts.join(' · '),
+      () => diagParts.join(' | '),
       () => triggerPageShortcut(type, button)
     );
   } catch (error) {
@@ -455,7 +554,7 @@ async function triggerPageShortcut(type, button) {
     const detail = String((error && error.message) || error || '').trim();
     showFailure(
       fallbackError,
-      () => detail || `type=${type} · tabId=${tab && typeof tab.id === 'number' ? tab.id : 'none'}`,
+      () => detail || `type=${type} | tabId=${tab && typeof tab.id === 'number' ? tab.id : 'none'}`,
       () => triggerPageShortcut(type, button)
     );
   } finally {
@@ -487,15 +586,8 @@ async function run() {
   const myRun = ++runSeq;
   controller?.abort();
   controller = new AbortController();
-  cancelStreamRender();
+  resetResult();
   setBusy(true);
-  setStatus('');
-  setOut('');
-  copyBtn.disabled = true;
-  $('#success-diagnostic').hidden = true;
-  setCollapseOpen($('#success-diagnostic'), false);
-  lastDiagRender = null;
-  $('#request-details').replaceChildren();
   showResult('loading');
   const vars = buildVars({ ...state, settings: { ...state.settings, targetLang: langSel.value } }, text, { url: 'popup', title: document.title });
   const key = requestFields(cfg.request)?.fields.find(field => field.secret)?.value;
@@ -517,11 +609,11 @@ async function run() {
     cancelStreamRender();
     if (!result.text || result.status >= 400) {
       const diagnostic = () => result.errorCode ? uiText(result.errorCode, result.errorParams, result.error)
-        : result.error || [result.status && 'HTTP ' + result.status, result.statusText].filter(Boolean).join(' · ');
+        : result.error || [result.status && 'HTTP ' + result.status, result.statusText].filter(Boolean).join(' - ');
       const details = () => maskRequest({ body: diagnostic() || '' }, diagnosticVars).body.slice(0, 1200);
       const reason = () => result.status === 401 || result.status === 403
         ? uiText('popup_auth_failed')
-        : result.status >= 400 ? 'HTTP ' + result.status + (result.statusText ? ' · ' + result.statusText : '')
+        : result.status >= 400 ? 'HTTP ' + result.status + (result.statusText ? ' - ' + result.statusText : '')
           : uiText('popup_check_config');
       showFailure(() => maskRequest({ body: reason() }, diagnosticVars).body, details);
       return;
@@ -539,7 +631,6 @@ async function run() {
     if (myRun === runSeq) {
       controller = null;
       setBusy(false);
-      updateClearButton();
     }
   }
 }

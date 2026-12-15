@@ -97,15 +97,19 @@ try {
     query.value = '深色';
     query.dispatchEvent(new Event('input', {bubbles:true}));
     document.querySelector('#settings-results .settings-entry').click();
-    return document.querySelector('#s-theme').closest('.search-hit') !== null;
+    return document.activeElement.id === 'theme-toggle';
   })()`), true);
-  assert.equal(await evaluate(`document.querySelector('#s-theme').tagName`), 'MDUI-SEGMENTED-BUTTON-GROUP');
-  await screenshot('firefox-settings-segments.png');
-  await evaluate(`document.querySelector('#s-theme mdui-segmented-button[value="dark"]').focus()`);
+  assert.equal(await evaluate(`document.querySelector('#theme-toggle').tagName`), 'MDUI-BUTTON-ICON');
+  await screenshot('firefox-theme-toolbar.png');
+  await evaluate(`(() => {
+    const button = document.getElementById('theme-toggle');
+    for (let i = 0; i < 3 && button.dataset.themeMode !== 'light'; i++) button.click();
+    button.focus();
+  })()`);
   await send('input.performActions', {context, actions: [{type: 'key', id: 'keyboard', actions: [
     {type: 'keyDown', value: '\uE007'}, {type: 'keyUp', value: '\uE007'}
   ]}]});
-  assert.equal(await evaluate(`document.querySelector('#s-theme').value`), 'dark');
+  assert.equal(await evaluate(`document.querySelector('#theme-toggle').dataset.themeMode`), 'dark');
 
   await viewport(390, 844);
   await navigate('options.html');

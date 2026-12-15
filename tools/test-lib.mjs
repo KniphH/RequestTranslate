@@ -4,6 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { contentParts, readContentSrc } from './content-src.mjs';
+import '../lib/ui-icons.generated.js';
 
 // store.js 依赖 chrome.storage，先给个最小 mock
 globalThis.chrome = {
@@ -837,7 +838,7 @@ const {
    这不算「在 Node 里跑浏览器代码」：本文件从不调用它的 DOM 函数，只读字符串。 */
 globalThis.window = globalThis.window || {};
 await import('../lib/panel-core.js');
-const { BRAND_MARK_SVG, TRIGGER_CSS, PANEL_CSS } = globalThis.window.RTPanelCore;
+const { BRAND_MARK_SVG, resolveTriggerAppearance, TRIGGER_CSS, PANEL_CSS } = globalThis.window.RTPanelCore;
 
 section('11. 翻译按钮：样式预设与尺寸');
 {
@@ -849,19 +850,27 @@ section('11. 翻译按钮：样式预设与尺寸');
 
   const badge = getTriggerStyle('badge');
   check('Logo 使用圆角背景和双箭头 SVG',
-    badge.round && badge.name === 'Logo' && BRAND_MARK_SVG.includes('path') &&
-      /\.s-badge\)[^{]*\{[^}]*background: #6541c6/.test(TRIGGER_CSS));
+    badge.name === 'Logo' && resolveTriggerAppearance('badge').markup === BRAND_MARK_SVG &&
+      /\.s-badge\)[^{]*\{[^}]*border-radius: 28\.5714%/.test(TRIGGER_CSS));
 
-  const globe = getTriggerStyle('globe');
-  check('地球 = 正圆 + Iconify SVG', globe.round === false && /^<svg /.test(globe.svg || ''));
-  check('地球使用生成清单里的 Iconify 路径', globe.svg.includes(globalThis.RT_UI_ICONS.globe.body));
+  const themedRule = TRIGGER_CSS.match(/:where\(\.s-badge, \.s-globe\)\s*\{([^}]+)\}/)?.[1] || '';
+  check('Logo 和地球共用 M3 主色及对应前景色',
+    themedRule.includes('--rt-tr-bg: var(--m3-primary, #65558f);') &&
+    themedRule.includes('--rt-tr-fg: var(--m3-on-primary, #fff);') &&
+    themedRule.includes('background: var(--rt-tr-bg);') &&
+    themedRule.includes('color: var(--rt-tr-fg);'), themedRule);
 
-  const custom = getTriggerStyle('custom');
-  check('自定义 = 无底座', custom.round === false && custom.bare === true);
-  // 设置页那张卡上画的是「你实际会用的图标」，没填就该空着 —— 塞个示例图标进去
-  // 会让人以为这个预设就长三条线加箭头的样子（kniph 提的）
-  check('自定义不带占位图标（卡片留空，等用户自己填）', !custom.svg, String(custom.svg));
-  check('只有「自定义」不给底座', TRIGGER_STYLES.filter((s) => s.bare).length === 1);
+  const svg = '<svg><circle r="4"/></svg>';
+  const globe = resolveTriggerAppearance('globe', svg, true);
+  check('地球保留自己的 Iconify 路径', globe.markup.includes(globalThis.RT_UI_ICONS.globe.body) && !globe.followsPalette);
+  eq('Logo 保留自己的图案', resolveTriggerAppearance('badge', svg, true).markup, BRAND_MARK_SVG);
+
+  const custom = resolveTriggerAppearance('custom', svg, true);
+  check('自定义样式应用保存的 SVG 和配色设置', custom.markup === svg && !custom.defaultIcon && custom.followsPalette);
+  const fallback = resolveTriggerAppearance('custom', '', false);
+  check('自定义未填写时回退到 Iconify Translate 图标',
+    fallback.defaultIcon && !fallback.followsPalette && fallback.markup.includes(globalThis.RT_UI_ICONS.translate.body));
+  eq('未知样式使用 Logo 图案', resolveTriggerAppearance('__proto__', svg, true).markup, BRAND_MARK_SVG);
 
   // 1.1.0 把「笔尖」换成了「自定义」。老存档里的 nib 认不出来 → 回退到第一个预设
   eq('删掉的「笔尖」认不出来，回退到默认', getTriggerStyle('nib').id, 'badge');
@@ -929,30 +938,20 @@ section('12. 自定义 SVG：该放行的放行，该拦的拦住');
   check('后面几条是「命中即拒绝」', SVG_GUARDS.slice(2).every((g) => !g.negate));
 }
 
-section('13. 按钮样式：content.js 里的副本必须和 lib 一致');
+section('13. 共享按钮外观和 SVG 校验');
 {
-  // content script 不能 import，所以 content.js 里手抄了一份 CSS、两个预设 SVG
-  // 和那一组安全检查正则。抄漏一个字就会「设置页预览和实际按钮长得不一样」，
-  // 或者「设置页说合格、页面上却不显示」，这里逐字比对兜住。
+  // 网页与设置页共享按钮外观，分别校验 SVG。
   const src = readContentSrc();
   const squash = (s) => s.replace(/\s+/g, '');
 
-  check('网页划词按钮使用共享的品牌 SVG', /badge:\s*\{[^}]*html:\s*window\.RTPanelCore\.BRAND_MARK_SVG/.test(src));
+  check('网页划词按钮与设置页共用外观解析',
+    src.includes('window.RTPanelCore.resolveTriggerAppearance(') &&
+      readFileSync(new URL('../options.js', import.meta.url), 'utf8').includes('resolveTriggerAppearance('));
   check('content.js 不再手抄按钮样式表（整份走 RTPanelCore.PANEL_CSS）',
     /window\.RTPanelCore\.PANEL_CSS/.test(src) &&
       !squash(src).includes(squash(TRIGGER_CSS).slice(0, 200)),
       !squash(src).includes(squash(TRIGGER_CSS).slice(0, 200)));
-  for (const s of TRIGGER_STYLES) {
-    if (!s.svg) continue;
-    check(`预设「${s.name}」使用共享 Iconify 地球 SVG`,
-      src.includes('window.RTPanelCore.GLOBE_SVG') && globalThis.RT_UI_ICONS.globe.body.length > 0);
-  }
-
-  check('预设名都对得上（badge/globe/custom）',
-    ['badge', 'globe', 'custom'].every((id) => squash(src).includes(id + ':{')));
-  // 「自定义」的占位图标也得抄过去 —— 设置页卡片可以不画，页面按钮不能空。
-  check('页面按钮的占位图标（示例图标）在 content.js 里',
-    squash(src).includes(squash(TRIGGER_SVG_SAMPLE)));
+  check('按钮外观覆盖全部设置项', TRIGGER_STYLES.every(({ id }) => resolveTriggerAppearance(id).id === id));
   check('content.js 里也没留下笔尖', !src.includes('s-nib') && !src.includes('M8.3 3.1h7.4'));
 
   const guardBlock = src.slice(src.indexOf('const SVG_GUARDS = ['), src.indexOf('];', src.indexOf('const SVG_GUARDS = [')));
@@ -1892,7 +1891,7 @@ section('15d. 谁去翻译这一条：文字用顶栏那条，图片可另指一
     ['整条都是 null', null]
   ];
   for (const [label, c] of capSamples) {
-    eq('同形 · ' + label, imageCapable(c), canTranslateImage(c));
+    eq('同形 | ' + label, imageCapable(c), canTranslateImage(c));
   }
   check('后台随 ready 发 img 标志，面板照着它过滤 —— 别退回「页面自己猜一份」',
     /img: canTranslateImage\(c\)/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')));
@@ -1997,7 +1996,7 @@ section('15e. 后备请求：一个配置里挂几条请求，主请求挂了往
     '外层那个 break 或者它的注释没了');
   check('状态行只在后备那几条上带名字（主请求还是老样子「请求中…（model）」）',
     bgSrc.includes("const label = item.main ? '' : (item.name || '');") &&
-    bgSrc.includes("const bits = [label, model].filter(Boolean).join(' · ');"));
+    bgSrc.includes("const bits = [label, model].filter(Boolean).join(' | ');"));
   check('setState 不会写错：试每一轮都不写存档', !/chrome\.storage\.local\.set\(\{ state \}\)/.test(bgSrc.split('if (msg.type === \'translate\')')[1] || ''));
 }
 
@@ -2107,8 +2106,9 @@ section('15f. 设置页的「图片配置」那条线也认后备');
   check('块头标题区 cursor: pointer + 文字不可选（拖选文字会顺手把块折了）',
     /\.rb-head \{[^}]*user-select: none;/.test(css) && /\.rb-head-toggle \{[^}]*cursor: pointer;/.test(css));
   check('折叠图标使用统一 SVG，沿用请求启闭行为',
-    opt.includes('uiIcon("chevron")') && /\.rb-mini, \.rb-fold \{[^}]*width: (?:28|32)px/.test(css) &&
-    opt.includes('mdui-button-icon variant="standard" class="rb-fold"'));
+    opt.includes("requestActionHtml('rb-fold', 'chevron'") &&
+    /\.rb-mini, \.rb-fold \{[^}]*width: (?:28|32)px/.test(css) &&
+    /function requestActionHtml\([^\n]+\)[\s\S]*?<mdui-button-icon variant="standard" class="\$\{className\}"[^>]*>\$\{uiIcon\(icon\)\}/.test(opt));
   check('往框里插标签前先把模板那层 MDUI Collapse 摊开（收起时 selectionStart 恒为 0）',
     /textarea\.closest\('mdui-collapse\.tpl-collapse'\)[\s\S]{0,80}setCollapseOpen\(fold, true\)/.test(opt));
 
@@ -2139,10 +2139,9 @@ section('15f. 设置页的「图片配置」那条线也认后备');
       /export function normalizeOcrItem\(f\)/.test(ocr));
   check('占位符排列容许换行',
     /\.chips\{[^}]*flex-wrap:wrap/.test(css));
-  check('直传模式的隐藏清单里有它（用后代选择器 —— 头部那组在 #ocr-head 里，是孙代，> 会落空）',
-    /#ocr-editor\.is-imgcfg #ocr-blocks[,{]/.test(css) &&
-      // 别再改回 > 直接子代：.editor-head / #o-hint / #o-note 都在 #ocr-head（孙代）里
-      !/#ocr-editor\.is-imgcfg > (\.editor-head|#o-hint|#o-note)/.test(css));
+  check('直传模式隐藏包含外置 OCR 请求块的整个卡片',
+    /<mdui-card[^>]*id="ocr-request-card"[^>]*>\s*<h2[^>]*>[^<]*<\/h2>\s*<div id="ocr-blocks">/.test(optHtml) &&
+      opt.includes("$('#ocr-request-card').hidden = off"));
   check('OCR 的测试结果也走同一个外壳（resultBlockHtml）',
     /els\.ocrTestResult\.innerHTML = resultBlockHtml\(\{/.test(opt));
 
@@ -2216,7 +2215,7 @@ section('15f. 设置页的「图片配置」那条线也认后备');
     !optHtml.includes('id="imgcfg-foot"') &&
     !optHtml.includes('id="btn-dismiss-image-hint"') &&
     !optHtml.includes('id="btn-restore-hints"') &&
-    optHtml.includes('id="ocr-test-divider"') &&
+    /<mdui-card[^>]*id="ocr-direct-tools"[^>]*>/.test(optHtml) &&
     optHtml.includes('id="cfg-list-foot"'));
 
   /* 字段顺序：**两段模板挨着、两个「响应」字段挨着收尾**。
@@ -3085,7 +3084,7 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
     !multiReq.url.includes('gemini-3.7-flash') && !multiReq.url.includes('gemini-3.6-flash'),
     JSON.stringify(multiReq.url));
   check('同一次还顺手把 GEMINI_API_KEY 打码了（key 走变量跟随）',
-    multiReq.url.includes('key=AQ.Ab8…（已隐藏）'), JSON.stringify(multiReq.url));
+    multiReq.url.includes('key=AQ.Ab8… (已隐藏)'), JSON.stringify(multiReq.url));
 
   /* OCR 模板路径与翻译路径共用同一个 JSON 修复器。 */
   {
@@ -3224,23 +3223,23 @@ section('26. 打码跟着变量走：名字里含 key 的才是密钥');
   const req = previewRequest(tpl, V, '').request;
 
   check('地址里的 key 打码了（kniph 报的那处）',
-    req.url.includes('key=AQ.Ab8…（已隐藏）') && !req.url.includes(KEY),
+    req.url.includes('key=AQ.Ab8… (已隐藏)') && !req.url.includes(KEY),
     req.url);
   check('Authorization 头打码了（老行为保留）',
-    req.headers.Authorization === 'Bearer AQ.Ab8…（已隐藏）',
+    req.headers.Authorization === 'Bearer AQ.Ab8… (已隐藏)',
     req.headers.Authorization);
   check('不是 Authorization 的头里出现同一把 key 也打码',
     previewRequest("curl https://x/y -H 'X-Auth: {{apiKey}}'", V, '').request.headers['X-Auth']
-      === 'AQ.Ab8…（已隐藏）');
+      === 'AQ.Ab8… (已隐藏)');
   check('请求体里的 key 也打码',
-    !req.body.includes(KEY) && req.body.includes('AQ.Ab8…（已隐藏）'),
+    !req.body.includes(KEY) && req.body.includes('AQ.Ab8… (已隐藏)'),
     req.body);
   check('打码只影响展示：渲染出来的正文里还是真的（发出去的那份没被动）',
     previewRequest(tpl, V, '').rendered.includes(KEY));
 
   /* 幂等：变量那一步打过的，Authorization 那一步不许再打一遍（会叠成两层后缀） */
-  check('不会叠成两层「…（已隐藏）」',
-    (req.headers.Authorization.match(/（已隐藏）/g) || []).length === 1,
+  check('遮蔽标记只出现一次',
+    (req.headers.Authorization.match(/\(已隐藏\)/g) || []).length === 1,
     req.headers.Authorization);
 
   /* 不越界打码 */
@@ -3251,10 +3250,10 @@ section('26. 打码跟着变量走：名字里含 key 的才是密钥');
   /* 没走变量、写死在 Authorization 头里的 key 仍然要兜住 */
   check('写死的 Authorization 也打码（兜底那条还在）',
     previewRequest("curl https://x/y -H 'Authorization: Bearer sk-hardcoded-key'", {}, '').request
-      .headers.Authorization === 'Bearer sk-har…（已隐藏）');
-  check('空 key 时打的是「Bearer （还没填）」—— 中间那个空格别丢',
+      .headers.Authorization === 'Bearer sk-har… (已隐藏)');
+  check('空 key 显示为「Bearer (还没填)」',
     previewRequest("curl https://x/y -H 'Authorization: Bearer {{apiKey}}'", {}, '').request
-      .headers.Authorization === 'Bearer （还没填）');
+      .headers.Authorization === 'Bearer (还没填)');
 
   /* 太短的「密钥」不做值替换：否则预览里所有同名片段都被涂掉 */
   const tiny = previewRequest("curl https://x/y?k={{apiKey}}&v=1", { apiKey: 'ab' }, '').request;
@@ -3278,6 +3277,7 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
      切过来之后一直缩着，得手点一下才恢复（kniph 报的「不动这个框就扁成一条缝」）。
      这里把三条防回归的点钉住（真机几何由 e2e 第 3 节那段量）。 */
   const opt = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+  const optHtml = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
 
   const css = readFileSync(new URL('../options.css', import.meta.url), 'utf8');
   check('变量值使用可调整大小的独立编辑区',
@@ -3285,7 +3285,7 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
   check('变量编辑不会在渲染时测量隐藏输入的高度',
     !opt.includes('growTextarea(') && css.includes('min-height:132px'));
   check('变量列表与编辑器共享一个响应式面板',
-    opt.includes("openOptionsDetail($('#vars-editor').closest('.tabpanel'))") && css.includes('.tabpanel.show-detail > .list'));
+    opt.includes("openOptionsDetail($('#vars-editor').closest('.tabpanel'), listScroll)") && css.includes('.tabpanel.show-detail > .list'));
 
   check('多行值编辑器保持最低可编辑高度',
     /\.variable-value::part\(input\)\{[^}]*min-height:132px/.test(css));
@@ -3297,13 +3297,12 @@ section('27. 值输入框按内容撑高：藏着的标签量不到高度，别�
   check('摘要不显示密钥或长度，隐藏态值也只暴露固定圆点',
     opt.includes("if (isSecretVar(variable.name)) return '••••••'") && opt.includes("field.value = masked ? '••••••' : variable.value"));
   check('多行变量摘要提供首行及实际行数',
-    opt.includes("lines[0] + ' · ' + T('opt_ui_value_lines'"));
+    opt.includes("lines[0] + ' | ' + T('opt_ui_value_lines'"));
   check('变量编辑器提供独立名称和值字段',
     opt.includes("$('#var-name')") && opt.includes("$('#var-value')"));
   check('变量宽屏具有单侧列表和独立编辑区',
-    css.includes('.variable-layout > .list') &&
-      (css.includes('grid-template-rows: repeat(2, minmax(0, 1fr))') ||
-        css.includes('grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr)')));
+    /\.variable-layout > \.list\s*\{[^}]*grid-template-rows: fit-content\([^)]+\) auto minmax\(0, 1fr\)/.test(css) &&
+      optHtml.includes('class="editor" id="vars-editor"'));
   check('变量沿用指针排序及桌面顺序按钮',
     opt.includes('bindSortDrag(els.varsBody, moveVariable)') && opt.includes('onMove: moveVariable') && css.includes('touch-action:none'));
   check('变量摘要不渲染多行编辑器',
@@ -4170,12 +4169,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
 /* ---- 语音映射必须覆盖 TARGET_LANG_CODES 的每一种语言 --------------------------
    权威表在 lib/template.js（27 种）。content.js 不能 import，只能自己维护一份 ——
    这里用**真代码**（抠出 speechTagsFor 跑）比对：加语言时漏改会当场红。 */
-/* ---- 朗读的语音挑选（2026-10-17 kniph 报「第二次朗读变粤语」）----
-   这两个函数在 content.js 的 IIFE 里，测不到实例；但它们**纯逻辑**，
-   这里按同样的算法复刻一份跑断言 —— 钉住两条不变量：
-     ① 普通话绝不落到 zh-HK / zh-TW / yue；
-     ② 「第一次列表为空、第二次才有」这个时序不能改变结果。
-   改动那两个函数时，这里要一起改（否则断言会失去意义，注释里写清楚）。 */
+/* 直接验证朗读语言映射和语音匹配，覆盖语音列表迟到及中文方言选择。 */
 {
   // 抠 content.js 的真实现执行；不再维护第二份算法。
   const cRealSrc = readContentSrc();
@@ -4190,8 +4184,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     return '';
   };
   const speechTagsFor = new Function(cutFn('speechTagsFor') + '\nreturn speechTagsFor;')();
-  const SPEECH_DIALECT_TAGS = ['zh-hk', 'zh-tw', 'zh-hant', 'yue', 'hk', 'tw'];
-  const pickVoice = new Function('SPEECH_DIALECT_TAGS', cutFn('pickVoice') + '\nreturn pickVoice;')(SPEECH_DIALECT_TAGS);
+  const pickVoice = new Function(cutFn('pickVoice') + '\nreturn pickVoice;')();
   const V = (lang, name, local) => ({ lang, name: name || lang, localService: !!local });
 
   check('简体中文 → 候选标签是普通话（没有笼统的 zh）',
@@ -4204,12 +4197,12 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
   check('粤语排第一时，普通话仍挑到 zh-CN（不会读成粤语）',
     picked1 && picked1.lang === 'zh-CN', picked1 ? picked1.lang : 'null');
 
-  /* 只有粤语可用时：宁可不挑（交给 u.lang = zh-CN，浏览器自己兜） */
+  /* 只有粤语或台湾语音时，普通话目标不可选中它们。 */
   const onlyCantonese = [V('zh-HK', '粤语'), V('zh-TW', '台灣'), V('yue-HK', 'Cantonese')];
   check('列表里只有粤语/台湾时，不挑它们（返回 null）',
     pickVoice(onlyCantonese, speechTagsFor('简体中文')) === null);
 
-  /* 「第一次空、第二次才有」的时序：两次调用结果必须一致 */
+  /* 首次列表为空，后续拿到语音后仍按目标语言匹配。 */
   check('首次 getVoices() 返回空 → null（与第二次的结论不冲突）',
     pickVoice([], speechTagsFor('简体中文')) === null);
   // 第二次拿到完整列表 → 仍然挑普通话，不该因为「这次有得挑」就挑到粤语
@@ -4261,18 +4254,16 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     /* 「繁體中文」曾被简体的正则吃掉（两条规则都命中、繁体排在后面）——
        这条钉住顺序：繁体必须排在简体前面判。 */
     check('繁體中文 → zh-TW（繁体规则必须先于简体判定）',
-      JSON.stringify(realFn('繁體中文')) === JSON.stringify(['zh-TW', 'zh-HK']),
+      JSON.stringify(realFn('繁體中文')) === JSON.stringify(['zh-TW', 'zh-Hant']),
       JSON.stringify(realFn('繁體中文')));
     check('简体中文 → 只给 zh-CN / zh-Hans（不含笼统的 zh / 粤语）',
       JSON.stringify(realFn('简体中文')) === JSON.stringify(['zh-CN', 'zh-Hans']),
       JSON.stringify(realFn('简体中文')));
   }
 
-  /* 源码侧：确认 content.js 里确实用了「排除方言」这套，别被改回去 */
-  const speechSrc = readContentSrc();
-  check('content.js 里保留了方言排除表（防改回 startsWith 的老写法）',
-    /SPEECH_DIALECT_TAGS/.test(speechSrc) && /zh-hk/.test(speechSrc) &&
-      !/startsWith\(want\)/.test(speechSrc));
+  check('粤语语音匹配区分普通话及繁体中文语音',
+    pickVoice([V('zh-TW'), V('zh-CN'), V('yue-HK')], speechTagsFor('zh-HK'))?.lang === 'yue-HK' &&
+    pickVoice([V('zh-HK'), V('yue-HK')], speechTagsFor('繁體中文')) === null);
 }
 
 /* ---- 翻译记录（v9：state.history + settings.historyMax）----
@@ -4448,8 +4439,8 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
     !/flashButton\(/.test(optSrc) &&
     /String\(h\.dst \|\| ''\)/.test(optSrc) &&
     /String\(h\.src \|\| ''\)/.test(optSrc));
-  check('翻译记录：弹性占高规则仅作用于 history 子页，不影响其余设置页',
-    /\.settings-detail:has\(> \.set-group\[data-category="history"\]:not\(\[hidden\]\)\)/.test(optCss) &&
+  check('翻译记录：仅当前记录页使用弹性占高，退出的记录页不接管新分类滚动',
+    /\.settings-detail:has\(> \.set-group\[data-category="history"\]:not\(\[hidden\],\s*\.is-detail-leaving\)\)\s*\{[^}]*display:\s*flex;[^}]*overflow-y:\s*hidden;/.test(optCss) &&
     !/max-height:\s*320px/.test(optCss));
 
   check('导入：不再用 confirm 做整体替换',
@@ -5386,10 +5377,10 @@ section('批次 A 闭环：用户可见修复的行为断言');
   lang = 'en';
   api.refreshStatusText();
   check('切语言后状态行静态文案重算', msgBox.textContent === 'English status');
-  api.setStatus('HTTP 200 · 1.3s · data.translations[0]', '');
+  api.setStatus('HTTP 200 | 1.3s | data.translations[0]', '');
   lang = 'zh';
   api.refreshStatusText();
-  check('动态拼接的状态行不被重算覆盖', msgBox.textContent === 'HTTP 200 · 1.3s · data.translations[0]');
+  check('动态拼接的状态行不被重算覆盖', msgBox.textContent === 'HTTP 200 | 1.3s | data.translations[0]');
 
   /* A5：panel-core 的 T() 与 content/options 同口径（三参 + 兜底替换） */
   const pcT = new Function('window', cut(pcSrc, 'T') + '\nreturn T;')({ RTI18n: null });
@@ -5586,7 +5577,7 @@ section('语言包下发 / 入口去重（2026-11-15 实测反馈）');
     /<mdui-top-app-bar[\s\S]*class="popup-top-actions"[\s\S]*id="btn-ocr-clipboard"[\s\S]*id="btn-shot-translate"[\s\S]*id="link-options"[^>]*data-ui-icon="settings"[\s\S]*<\/mdui-top-app-bar>/.test(popupHtml2) &&
     !/class="selects"[\s\S]*id="link-options"/.test(popupHtml2));
   check('设置说明由 Info 按钮展示',
-    /data-setting-help="opt_lang_map_hint"[^>\n]*>.*opt_lang_map_label/.test(optHtml2) &&
+    /data-setting-help="opt_target_language_help"[^>\n]*>.*popup_lang_title/.test(optHtml2) &&
     !optHtml2.includes('class="setting-note"'));
   const zhHelp = JSON.parse(readFileSync(new URL('../_locales/zh_CN/messages.json', import.meta.url), 'utf8'));
   const enHelp = JSON.parse(readFileSync(new URL('../i18n/en.json', import.meta.url), 'utf8')).strings;
@@ -5595,8 +5586,9 @@ section('语言包下发 / 入口去重（2026-11-15 实测反馈）');
     helpKeys.length > 0 && helpKeys.every(key => zhHelp[key]?.message && enHelp[key]));
   check('popup 只保留一个「打开完整设置」入口',
     !/id="btn-open"/.test(popupHtml2) && (popupHtml2.match(/id="link-options"/g) || []).length === 1);
-  check('语言代码表说明仍可访问（新设置页归入 search/help 目录）',
-    /data-setting-help="opt_lang_map_hint"/.test(optHtml2) && /id="lang-map"/.test(optHtml2));
+  check('语言代码表说明位于实际对话框内、列表之前',
+    /id="lang-map-dialog"[^>]*aria-describedby="lang-map-description"[\s\S]*?slot="description"[^>]*data-i18n="opt_lang_map_hint"[\s\S]*?id="lang-map"/.test(optHtml2) &&
+    !optHtml2.includes('data-setting-help="opt_lang_map_hint"'));
 
   /* engine 的 warning 改成了 { code, text, shape }；设置页四处渲染必须走 warnText，
      否则模板里直接插对象会显示 [object Object]（2026-11-15 实测）。 */
@@ -5656,8 +5648,9 @@ section('变异测试补盲（2026-11-16，注入 bug 实测的 9 个漏网）')
   check('$N$ 参数取下标是 n-1（不是 n）', /params\[Number\(n\) - 1\]/.test(msgSrc3));
   check('t() 优先取下载包（不是先问 chrome.i18n）',
     /typeof pack\.strings\[key\] === "string"/.test(iSrc3));
-  check('朗读失败会明说「没装语音包」（不再静默）',
-    /panel_tts_no_voice/.test(contentSrc2) && /!synth\.speaking && !synth\.pending/.test(contentSrc2));
+  check('朗读未收到开始事件或服务报错时都有相应提示',
+    /utterance\.onstart/.test(contentSrc2) && /panel_tts_start_failed/.test(contentSrc2) &&
+    /panel_tts_service_unavailable/.test(contentSrc2) && !/panel_tts_no_voice/.test(contentSrc2));
   check('火狐的细滚动条（@supports -moz-appearance + scrollbar-width: thin）',
     /@supports \(-moz-appearance: none\) \{[\s\S]{0,220}scrollbar-width: thin/.test(pcSrc2));
   check('火狐包注入 webRequest / webRequestBlocking 权限', /webRequestBlocking/.test(packPy2));
@@ -5708,8 +5701,9 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
   check('导入选择框不再显示请求原文，只露域名', /requestHostOf\(c\.request/.test(optD) && !/const host = String\(\(c\.request/.test(optD));
   check('Firefox 头改写只处理扩展后台请求（tabId < 0）', /details\.tabId >= 0\) return \{\}/.test(bgD));
   check('收起态眼睛按钮有读屏名',
-    /eye\.setAttribute\('aria-label', masked \? T\('opt_show'/.test(optD) &&
-      /eye\.title = eye\.getAttribute\('aria-label'\)/.test(optD));
+    optD.includes('updateSecretButton(eye, !secret || masked)') &&
+      /const label = masked \? T\('opt_show'.*T\('opt_hide'.*;\s*setUiLabel\(button, label\);/.test(optD) &&
+      /function setUiLabel\(element, label\) \{[^}]*element\.setAttribute\('aria-label', label\)[^}]*element\.parentElement\.content = label;/.test(optD));
   check('RTL 选区会设置面板 dir，并反转贴边方向', /getComputedStyle\(node\)\.direction/.test(ctD) && /panelDirection === 'rtl'/.test(ctD) && /panel\.dir = panelDirection/.test(ctD));
   check('配置下拉回滚时显式重绘并同步 value', /renderConfigOptions\(\);\s*cfgSelect\.value = cfgMode === 'image'/.test(ctD));
   check('多槽对比时换目标语言：所有槽一起重翻（configId 传空，不再只发当前那一条）',

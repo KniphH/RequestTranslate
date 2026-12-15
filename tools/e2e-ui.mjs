@@ -1195,12 +1195,10 @@ try {
   /* 「新选配置放哪边」只在显示条数 > 1 时有意义（kniph 2026-10-17）——
      跟着「面板显示条数」联动显隐。 */
   /* **不 reload**：reload 会把后面几节的页面状态全打乱（上一版就这么挂的）。
-     直接改「面板显示条数」下拉并派发 input，联动逻辑自己会跑。 */
+     点击「面板显示条数」预览选项，联动逻辑自己会跑。 */
   const slotRowVisibility = async (n) => {
     await opt.evaluate((v) => {
-      const el = document.getElementById('s-slots');
-      el.value = String(v);
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('#s-slots input[value="' + v + '"]').click();
     }, n);
     await opt.waitForTimeout(250);
     return opt.evaluate(() => {
@@ -1259,26 +1257,36 @@ try {
   await opt.locator('#settings-search input').fill('DeepL');
   await opt.locator('#settings-results .settings-entry').filter({hasText: '语言代码表'}).click();
   const languageMap = opt.locator('.setting:has(#btn-lang-map-open)');
-  const info = languageMap.locator('.setting-info');
   const beforeHelp = await languageMap.boundingBox();
-  await info.locator('button').focus();
+  const mapEntry = languageMap.locator('#btn-lang-map-open');
+  await mapEntry.focus();
   await opt.keyboard.press('Enter');
-  const helpDialog = opt.locator('#confirm-action[open]');
-  await helpDialog.waitFor({state: 'visible'});
-  check('设置搜索命中说明，键盘打开同名 Info 对话框',
-    await helpDialog.locator('#confirm-title').innerText() === '语言代码表' &&
-    (await helpDialog.locator('#confirm-description').innerText()).includes('{{targetCode}}'));
-  check('说明对话框只有关闭操作，卡片尺寸保持不变',
-    await helpDialog.locator('mdui-button:not([hidden])').count() === 1 &&
+  const mapDialog = opt.locator('#lang-map-dialog');
+  await mapDialog.waitFor({state: 'visible'});
+  check('设置搜索命中说明，键盘打开包含说明的语言代码表',
+    await mapDialog.locator('#lang-map-dialog-title').innerText() === '语言代码表' &&
+    (await mapDialog.locator('#lang-map-description').innerText()).includes('{{targetCode}}'));
+  check('语言代码表只有一个入口，卡片尺寸保持稳定',
+    await languageMap.locator('.setting-info').count() === 0 &&
+    await opt.locator('#confirm-action[open]').count() === 0 &&
     (await languageMap.boundingBox()).height === beforeHelp.height);
   await opt.keyboard.press('Escape');
-  await opt.locator('#confirm-action').waitFor({state: 'hidden'});
-  check('Esc 关闭说明后焦点回到 Info',
-    await info.evaluate(button => button === document.activeElement));
+  await mapDialog.waitFor({state: 'hidden'});
+  await opt.waitForFunction(() => document.activeElement?.id === 'btn-lang-map-open');
+  check('Esc 关闭语言代码表后焦点回到设置入口',
+    await mapEntry.evaluate(button => button === document.activeElement));
   await opt.locator('#settings-search input').fill('深色');
-  await opt.locator('#settings-results .settings-entry').first().click();
-  check('设置搜索跳转到面板并定位主题设置',
-    await opt.locator('.set-group[data-category="panel"] .search-hit mdui-segmented-button[value=dark]').isVisible());
+  await opt.locator('#settings-results [data-category="appearance"]').click();
+  await opt.waitForFunction(() => {
+    const id = matchMedia('(768px <= width < 1200px)').matches ? 'top-more-toggle' : 'theme-toggle';
+    return document.activeElement?.id === id;
+  });
+  check('设置搜索定位全局主题入口并保留当前分类',
+    await opt.locator('.set-group[data-category="translation"]:not([hidden])').isVisible());
+  await opt.locator('#settings-search input').fill('面板宽度');
+  await opt.locator('#settings-results [data-category="panel"]').filter({ hasText: '面板宽度' }).first().click();
+  check('设置搜索跳转到面板并定位宽度控件',
+    await opt.locator('.set-group[data-category="panel"] .search-hit #s-width').isVisible());
   await opt.locator('#settings-search-clear').click();
 
   /* 面板效果预览 = **真的结果面板**（kniph 2026-10-17：不要模拟，要真的）。
@@ -1556,34 +1564,33 @@ try {
   await opt.waitForTimeout(200);
 
   await opt.locator('#settings-categories [data-category="trigger"]').click();
-  const styles = await opt.locator('#trig-styles mdui-segmented-button').evaluateAll(options => options.map(option => option.value));
+  const styles = await opt.locator('#trig-previews input').evaluateAll(options => options.map(option => option.value));
   check('样式选择器提供方块、地球、自定义三个预设', styles.join() === 'badge,globe,custom');
-  check('默认选中 Logo', await opt.locator('#trig-styles').evaluate(el => el.value) === 'badge' &&
-    (await opt.locator('#trig-styles mdui-segmented-button[value=badge]').innerText()).trim() === 'Logo');
+  check('默认选中 Logo', await opt.locator('#trig-previews input:checked').inputValue() === 'badge' &&
+    (await opt.locator('#trig-previews label:has(input[value=badge]) .choice-label-text').innerText()).trim() === 'Logo');
   const previewGeometry = await opt.evaluate(() => {
-    const segs = [...document.querySelectorAll('#trig-styles mdui-segmented-button')];
-    const cards = [...document.querySelectorAll('#trig-previews .trig-preview-card')];
-    return cards.map((card, i) => {
-      const name = segs[i].getBoundingClientRect();
-      const preview = card.getBoundingClientRect();
-      const icon = card.querySelector('.trig-preview').shadowRoot.querySelector('.rt-trigger').getBoundingClientRect();
+    const cards = [...document.querySelectorAll('#trig-previews .setting-choice')];
+    return cards.map(card => {
+      const name = card.querySelector('.choice-caption').getBoundingClientRect();
+      const preview = card.querySelector('.choice-scene').getBoundingClientRect();
+      const icon = card.querySelector('.choice-trigger').shadowRoot.querySelector('.rt-trigger').getBoundingClientRect();
       return {nameX: name.x, nameWidth: name.width, x: preview.x, width: preview.width, iconWidth: icon.width};
     });
   });
-  check('三个预览与分段选择项等宽对齐，按钮按实际尺寸显示',
+  check('三个预览与同一张卡的名称区域等宽对齐，按钮按实际尺寸显示',
     previewGeometry.length === 3 && previewGeometry.every(row =>
       Math.abs(row.x - row.nameX) <= 2 && Math.abs(row.width - row.nameWidth) <= 2 &&
       Math.abs(row.width - previewGeometry[0].width) <= 2 && row.iconWidth === 28));
-  await opt.locator('#trig-previews .trig-preview-card[data-card-style=globe]').click();
+  await opt.locator('#trig-previews .setting-choice:has(input[value=globe])').click();
   await opt.waitForTimeout(1300);
 
   const afterGlobe = await opt.evaluate(async () => {
-    const root = document.querySelector('.trig-preview[data-preview-style=globe]').shadowRoot;
+    const root = document.querySelector('.choice-trigger[data-preview-style=globe]').shadowRoot;
     const el = root && root.querySelector('.rt-trigger');
     const { state } = await chrome.storage.local.get('state');
     return {
       style: state.settings.triggerStyle,
-      on: [document.getElementById('trig-styles').value],
+      on: [document.querySelector('#trig-previews input:checked').value],
       cls: el ? el.className : '',
       svg: !!(el && el.querySelector('svg'))
     };
@@ -1677,18 +1684,21 @@ try {
 
   check('页面上的按钮也换成了地球', /s-globe/.test(mBtn.triggerCls) && mBtn.triggerHasSvg, mBtn.triggerCls);
   near('页面上的按钮变成了 60px', mBtn.trigger.w, 60, 1.5, 'px');
-  check('页面上用的是自己填的图标', mBtn.triggerPathD === 'M4 12h16', mBtn.triggerPathD);
+  const globePath = await opt.locator('[data-preview-style=globe] .rt-ico path').first().getAttribute('d');
+  const actionPath = await opt.locator('#s-trigger .choice-trigger .rt-ico path').first().getAttribute('d');
+  check('已保存 SVG 时，网页按钮与划词行为预览仍显示地球图案',
+    mBtn.triggerPathD === globePath && actionPath === globePath && globePath !== 'M4 12h16', mBtn.triggerPathD);
   console.log(
     `     ${mBtn.triggerCls}｜${fmt(mBtn.trigger.w)}px｜图标 path=${mBtn.triggerPathD}`
   );
 
   /* 「自定义」预设：不给底座，整块就是自己那段 SVG。
-     两个分支都要走 —— 填了图标 / 没填图标（没填时这张卡空着；顶着示例图标的是页面按钮）。 */
-  await opt.locator('#trig-styles mdui-segmented-button[value=custom]').click();
+     两个分支都要走 —— 填了图标 / 没填图标（没填时样式卡空着，网页显示回退图标）。 */
+  await opt.locator('#trig-previews .setting-choice:has(input[value=custom])').click();
   await opt.waitForTimeout(1300);
 
   const customOn = await opt.evaluate(async () => {
-    const root = document.querySelector('.trig-preview[data-preview-style=custom]').shadowRoot;
+    const root = document.querySelector('.choice-trigger[data-preview-style=custom]').shadowRoot;
     const el = root && root.querySelector('.rt-trigger');
     const p = root.querySelector('.rt-trigger .rt-ico svg path');
     const cs = el ? getComputedStyle(el) : null;
@@ -1711,7 +1721,7 @@ try {
     `${customOn.bg}｜${customOn.border}｜${customOn.shadow}`
   );
   check('图标还是自己填的那个', customOn.pathD === 'M4 12h16', customOn.pathD);
-  check('填了图标就没有「还没填」的提醒', !customOn.note.includes('示例图标'), customOn.note);
+  check('选回自定义后恢复使用已保存的 SVG', customOn.note.includes('用上了'), customOn.note);
 
   await setTriggerSvg('');
   const customEmpty = await opt.evaluate(() => {
@@ -1728,12 +1738,12 @@ try {
       note: msg.textContent.trim()
     };
   });
-  check('清空图标后「自定义」卡片空着（页面上顶着示例图标的是那个按钮，不是这张卡）', customEmpty.svg === false);
+  check('清空 SVG 后「自定义」样式卡仍为空', customEmpty.svg === false);
   check('同一时刻 Logo 那张卡照旧是品牌标', customEmpty.badgePathD.startsWith('M4.4 6.5h7'), customEmpty.badgePathD);
   check(
     '而且会直说「还没填图标」（不做静默回退）',
     customEmpty.noteHidden === false && /warn/.test(customEmpty.noteCls) &&
-      customEmpty.note.includes('示例图标'),
+      customEmpty.note.includes('默认翻译图标'),
     `${customEmpty.noteCls}｜${customEmpty.note}`
   );
   check('样式没变，只是卡片里没图标了', /s-custom/.test(customEmpty.cls), customEmpty.cls);
@@ -2637,7 +2647,7 @@ try {
   );
   check(
     '还没填 Key 时预览直说「还没填」（不用等他点了测试才知道）',
-    ocrShape.preview.includes('Bearer （还没填）'),
+    ocrShape.preview.includes('Bearer (还没填)'),
     ocrShape.preview.split('\n').slice(-4).join(' ｜ ')
   );
   /* 编辑器是一列 flex：预览块曾经被当成**可压缩项**，被压成几十像素高、
@@ -2781,7 +2791,7 @@ try {
   check('认出来了就不折（要看的识别结果直接可见，和配置栏同一套 resultBlockHtml）',
     !ocrTestOut.folded, String(ocrTestOut.folded));
   check('标了 HTTP 200，也带上了这张图的来源和大小',
-    /HTTP 200/.test(ocrTestOut.text) && /本地图片 probe\.png · \d/.test(ocrTestOut.text),
+    /HTTP 200/.test(ocrTestOut.text) && /本地图片 probe\.png \| \d/.test(ocrTestOut.text),
     ocrTestOut.text.slice(0, 140));
   check('把实际请求和原始响应都摊出来了',
     ocrTestOut.html.includes('实际请求') && ocrTestOut.html.includes('原始响应'),
@@ -2861,14 +2871,14 @@ try {
     cfgTestOut.text.includes('第 1 条拿到译文') && cfgTestOut.text.includes('后面 1 条没跑'),
     cfgTestOut.text.slice(0, 90));
   check('配置栏「实际请求」里的 key 也是打码的（曾经是明文摆着）',
-    /Authorization: Bearer sk-cfg…（已隐藏）/.test(cfgTestOut.text) &&
+    /Authorization: Bearer sk-cfg… \(已隐藏\)/.test(cfgTestOut.text) &&
       !cfgTestOut.text.includes('sk-cfg-1234567890'),
     (cfgTestOut.text.match(/Authorization: Bearer [^\n]*/) || [''])[0].slice(0, 60));
   /* 地址里的 key：老实现只认 Authorization 头，`?key=…` 一直明文摆着（kniph 报的） */
   check('地址查询串里的 key 也打码了（打码跟着变量走）',
-    /\?key=sk-cfg…（已隐藏）/.test(cfgTestOut.text),
+    /\?key=sk-cfg… \(已隐藏\)/.test(cfgTestOut.text),
     (cfgTestOut.text.match(/HTTP[^\n]*|\/text[^\n]*/) || [''])[0].slice(0, 80));
-  check('打码没叠成两层后缀', !cfgTestOut.text.includes('（已隐藏）…（已隐藏）'));
+  check('打码没叠成两层后缀', !cfgTestOut.text.includes('(已隐藏)… (已隐藏)'));
 
   /* 收尾：删掉临时配置、把选中的配置还回去、把临时填上的 key 清掉、切回 OCR 页签 —— 别污染后面的小节 */
   await opt.evaluate(async (prevId) => {
@@ -3118,37 +3128,35 @@ try {
 
   /* 勾上之后左栏还得整栏换成「图片配置」—— 那份列表是配置栏数据的**过滤视图**：
      只列填过「图片请求模板」的配置（= 能看图的那些），选中项存在 state.ocr.imageConfigId。 */
-  const imgCfgMode = await opt.evaluate(() => ({
-    ocrListHidden: document.querySelector('#ocr-list').hidden,
-    imgListHidden: document.querySelector('#imgcfg-list').hidden,
-    title: document.querySelector('#ocr-list-title').textContent,
-    newHidden: document.querySelector('#btn-ocr-new').hidden,
-    dividerVisible: document.querySelector('#ocr-test-divider').offsetParent !== null,
-    // 标题只有一个宿主（#o-name）：直传模式下它转只读、显示图片配置名
-    directTitle: document.querySelector('#o-name').value,
-    titleReadOnly: document.querySelector('#o-name').readOnly,
-    titleHostCount: document.querySelectorAll('#ocr-editor-title input, #ocr-editor-title span').length,
-    // 直传模式没有「这一条供应商」可复制/删除：按钮藏起来但必须留占位盒，
-    // 收掉它整行会从 40px 塌回 38.2px，标题相对「配置」栏整体上移 0.9px
-    actionsHidden: getComputedStyle(document.querySelector('#ocr-editor .actions')).visibility === 'hidden',
-    actionsHeight: document.querySelector('#ocr-editor .actions').getBoundingClientRect().height,
-    barHeight: document.querySelector('#ocr-editor .editor-title').getBoundingClientRect().height,
-    editorImgCfg: document.querySelector('#ocr-editor').classList.contains('is-imgcfg'),
-    // 请求模板整块（现在是个 details）也得跟着收 —— 隐藏清单是按 #editor 的直接子元素逐个点的，
-    // 漏一个就是「模式变了但旧东西还在」
-    blocksHidden: document.querySelector('#ocr-blocks').offsetParent === null,
-    addFbHidden: document.querySelector('#btn-ocr-add-fallback').offsetParent === null,
-    checked: document.querySelector('#o-disabled').checked
-  }));
+  const imgCfgMode = await opt.evaluate(() => {
+    const directCard = document.querySelector('#ocr-direct-tools');
+    const testCard = document.querySelector('#o-test-field').closest('mdui-card');
+    return {
+      ocrListHidden: document.querySelector('#ocr-list').hidden,
+      imgListHidden: document.querySelector('#imgcfg-list').hidden,
+      title: document.querySelector('#ocr-list-title').textContent,
+      newHidden: document.querySelector('#btn-ocr-new').hidden,
+      cardsGrouped: !directCard.hidden && directCard.nextElementSibling === testCard &&
+        directCard.parentElement.classList.contains('setting-card-group'),
+      directTitle: document.querySelector('#o-name').value,
+      titleReadOnly: document.querySelector('#o-name').readOnly,
+      titleHostCount: document.querySelectorAll('#ocr-editor-title input, #ocr-editor-title span').length,
+      actionsHidden: getComputedStyle(document.querySelector('#ocr-editor .actions')).display === 'none',
+      actionsHeight: document.querySelector('#ocr-editor .actions').getBoundingClientRect().height,
+      barHeight: document.querySelector('#ocr-editor .editor-title').getBoundingClientRect().height,
+      editorImgCfg: document.querySelector('#ocr-editor').classList.contains('is-imgcfg'),
+      blocksHidden: document.querySelector('#ocr-blocks').offsetParent === null,
+      addFbHidden: document.querySelector('#btn-ocr-add-fallback').offsetParent === null,
+      checked: document.querySelector('#o-disabled').checked
+    };
+  });
   check('勾了之后左栏换成「图片配置」',
     imgCfgMode.ocrListHidden && !imgCfgMode.imgListHidden, JSON.stringify(imgCfgMode));
   check('左栏标题跟着换', imgCfgMode.title === '图片配置', imgCfgMode.title);
   check('「新建供应商」收起来（图片配置的增删改只在「配置」栏）',
     imgCfgMode.newHidden === true, String(imgCfgMode.newHidden));
-  /* 请求模板那块现在是一整组**请求块**（#ocr-blocks）—— 直传模式下连同「＋ 加一条后备
-     请求」一起收掉：隐藏清单是按 #editor 的直接子元素逐个点的，漏一个就是「旧东西还在」。 */
-  check('图片直传详情标题明确，显示直传区与测试区分割线，并隐藏外置 OCR 请求字段',
-    imgCfgMode.editorImgCfg && imgCfgMode.dividerVisible && imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
+  check('图片直传说明与测试采用连续卡片，并隐藏外置 OCR 请求字段',
+    imgCfgMode.editorImgCfg && imgCfgMode.cardsGrouped && imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
     JSON.stringify(imgCfgMode));
   /* 标题文字只能有一个宿主：换模式若换成另一个元素，字体度量（letter-spacing / 基线行盒）必然细差，
      肉眼就是「同一个头部换个模式名字就错位」。 */
@@ -3156,9 +3164,8 @@ try {
     imgCfgMode.titleReadOnly === true && imgCfgMode.titleHostCount === 1,
     JSON.stringify({ readOnly: imgCfgMode.titleReadOnly, hosts: imgCfgMode.titleHostCount }));
   check('直传模式收起「复制 / 删除」（这条供应商不存在）', imgCfgMode.actionsHidden === true, String(imgCfgMode.actionsHidden));
-  /* 按钮位必须留着：收掉整行塌回标题自身高度，标题就和「配置」栏差 0.9px（踩过）。 */
-  check('收起按钮但留住占位盒，行高与「配置」栏一致',
-    imgCfgMode.actionsHeight === imgCfgMode.barHeight && imgCfgMode.barHeight > 39,
+  check('收起管理按钮后，标题工具栏仍保留标准行高',
+    imgCfgMode.actionsHeight === 0 && imgCfgMode.barHeight >= 40,
     JSON.stringify({ acts: imgCfgMode.actionsHeight, bar: imgCfgMode.barHeight }));
 
   const imgCfgConsistent = await opt.evaluate(async () => {
@@ -3284,23 +3291,18 @@ try {
      这里钉两件事：点第二条之后**两条都亮**，而且写进了独立的 imageSlotConfigs
      （不和文字的 slotConfigs 共用 —— 两屏池子不同，共用会互相顶掉）。 */
   {
-    // 先把「面板显示条数」调成 2，否则上限是 1、第二条会被顶掉
-    // **不改完就 reload** —— 页面重载会把刚写的 panelSlots 覆盖回它内存里的旧值。
-    // 先在页内改存档，再靠 input 事件 / 直接调设置函数让页面自己吃进去。
-    const slotsNow = await opt.evaluate(async () => {
+    await opt.locator('#tab-settings').click();
+    await opt.locator('#settings-categories [data-category="panel"]').click();
+    const chooseSlots = n => opt.evaluate(value => {
+      document.querySelector('#s-slots input[value="' + value + '"]').click();
+    }, n);
+    await chooseSlots(2);
+    await opt.waitForFunction(async () => {
       const { state } = await chrome.storage.local.get('state');
-      state.settings.panelSlots = 2;
-      state.settings.imageSlotConfigs = [];
-      await chrome.storage.local.set({ state });
-      return state.settings.panelSlots;
+      return state.settings.panelSlots === 2;
     });
-    check('（脚手架）面板显示条数已改成 2，否则第二条会被上限顶掉', slotsNow === 2, String(slotsNow));
-    // 让页面里的 state 也更新（改 #s-slots 再派发 change，和用户手动改一样）
-    await opt.evaluate(() => {
-      const el = document.querySelector('#s-slots');
-      if (el) { el.value = '2'; el.dispatchEvent(new Event('change', { bubbles: true })); }
-    });
-    await opt.waitForTimeout(400);
+    check('（脚手架）面板显示条数已改成 2，否则第二条会被上限顶掉',
+      await opt.locator('#s-slots input[value="2"]').isChecked());
     await opt.evaluate(async () => {
       document.querySelector('.tab[data-tab="ocr"]')?.click();
       await new Promise((r) => setTimeout(r, 200));
@@ -3348,18 +3350,16 @@ try {
     const l3 = await lit();
     check('右键点已亮的那条 → 把它从对比集合里取消', l3.length === 1, JSON.stringify(l3));
 
-    /* 收尾：**连 panelSlots 一起还原成 1**。
-       只清 imageSlotConfigs 不够 —— 我把它改成 2 了，后面几节假定是单条，
-       留着 2 会让它们多开一个槽（第一次写这条用例时就污染了 3 条断言）。 */
-    await opt.evaluate(async () => {
-      const { state } = await chrome.storage.local.get('state');
-      state.settings.imageSlotConfigs = [];
-      state.settings.panelSlots = 1;
-      await chrome.storage.local.set({ state });
-      const el = document.querySelector('#s-slots');
-      if (el) { el.value = '1'; el.dispatchEvent(new Event('change', { bubbles: true })); }
+    // 通过同一组控件清空图片结果并恢复单条模式，供后续用例使用。
+    await opt.evaluate(() => {
+      const remaining = document.querySelector('#imgcfg-list .cfg-item.in-compare');
+      remaining.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     });
-    await opt.waitForTimeout(300);
+    await chooseSlots(1);
+    await opt.waitForFunction(async () => {
+      const { state } = await chrome.storage.local.get('state');
+      return state.settings.panelSlots === 1 && state.settings.imageSlotConfigs.length === 0;
+    });
   }
 
   const imgBefore = await imgOrder();
@@ -3502,14 +3502,14 @@ try {
     const head = document.querySelector('#req-blocks .req-block:first-child .rb-head');
     const badge = head && head.querySelector('.rb-badge');
     if (!badge) return { badge: false };
-    return { badge: true, icon: Boolean(badge.querySelector('svg')), label: badge.getAttribute('aria-label'), width: Math.round(badge.getBoundingClientRect().width), title: badge.title };
+    return { badge: true, icon: Boolean(badge.querySelector('svg')), label: badge.getAttribute('aria-label'), width: Math.round(badge.getBoundingClientRect().width), tooltip: badge.closest('mdui-tooltip')?.content };
   }, imgTestCfgId);
   check('填了图片模板的那条，块头显示有可访问名称的图片图标',
     imgBadge.badge && imgBadge.icon && imgBadge.label === '图片请求模板', JSON.stringify(imgBadge));
   check('标记是固定宽度的（不把块头那句摘要挤歪）',
     imgBadge.badge && imgBadge.width <= 26, `宽 ${imgBadge.width}px`);
   check('鼠标停上去说清它是干什么的',
-    imgBadge.badge && /图片请求模板/.test(imgBadge.title), imgBadge.title || '(没有 title)');
+    imgBadge.badge && /图片请求模板/.test(imgBadge.tooltip), imgBadge.tooltip || '(没有提示)');
   await opt.evaluate(async () => {
     document.querySelector('.tab[data-tab="ocr"]')?.click();
     await new Promise((r) => setTimeout(r, 300));
@@ -4388,7 +4388,9 @@ try {
         }
         throw new Error('图片配置（e2e-img / e2e-img2 + imageConfigId）没写进去');
       }, { textUrl: `http://127.0.0.1:${port}/text`, cfgs: imgCfgs });
-      await cpage.waitForTimeout(500);
+      // Start with a fresh page after the failed OCR and retry scenario.
+      await cpage.reload();
+      await cpage.locator('#request-translate-host').waitFor({ state: 'attached' });
 
       lastTextRequest = '';
       // A previous retry test replaced the clipboard with a disposable image.
@@ -4406,7 +4408,8 @@ try {
           { timeout: 30000 }
         )
         .catch(() => {});
-      check('图片那次改道去了 imageConfigId 指的那条', sawImgCfgReq, lastTextRequest.slice(0, 90));
+      check('图片那次改道去了 imageConfigId 指的那条', sawImgCfgReq,
+        lastTextRequest.slice(0, 90) || (await cpage.locator('.rt-msg').textContent())?.trim());
 
       /* ---- ②.6 面板顶栏那个下拉：图片这一屏要收束成「图片配置」那一份，而且拨得动 ---- */
       /* 之前这儿是坏的：下拉照列全部配置（里面一堆纯文字接口），拨一下也不生效 ——
@@ -6953,7 +6956,13 @@ try {
     await localeOptions.locator('.cfg-item').first().waitFor();
     check('打开 Options 只用已安装的语言包，不联网', languagePackRequests.length === 0);
     const namesBefore = await sw.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.targetNames);
-    await localeOptions.locator('#ui-lang-toggle').click();
+    const more = localeOptions.locator('#top-more-toggle');
+    if (await more.isVisible()) {
+      await more.click();
+      await localeOptions.locator('#top-more-tools [data-top-dropdown="ui-lang-dropdown"]').click();
+    } else {
+      await localeOptions.locator('#ui-lang-toggle').click();
+    }
     await language.locator('mdui-menu-item[value="en"]').waitFor({state: 'visible', timeout: 5000});
     await language.locator('mdui-menu-item[value="en"]').click();
     await localeOptions.waitForFunction(() =>
@@ -6977,7 +6986,7 @@ try {
     await localeOptions.locator('#tab-settings').click();
     check('设置搜索和分类概要使用更新后的语言包',
       await localeOptions.locator('#settings-search').getAttribute('placeholder') === 'Search settings' &&
-      await localeOptions.locator('[data-category="selection"] [slot="description"]').textContent() === 'Trigger, shortcuts');
+      await localeOptions.locator('[data-category="selection"] [slot="description"]').textContent() === 'Selection behavior, shortcuts, context menu');
     await localeOptions.locator('#settings-categories [data-category="history"]').click();
     check('翻译记录的重翻按钮与清空按钮也使用语言包',
       (await localeOptions.locator('.history-item [data-act="redo"]').first().getAttribute('aria-label') || '').startsWith('Re-translate with') &&
@@ -6985,9 +6994,9 @@ try {
       (await localeOptions.locator('#btn-clear-history').getAttribute('aria-label')) === 'Clear history');
 
     await localePopup.goto(`chrome-extension://${extId}/popup.html`);
-    await localePopup.waitForFunction(() => document.querySelector('#source-heading')?.textContent?.trim() === 'Source text');
+    await localePopup.waitForFunction(() => document.querySelector('#popup-source-label')?.textContent === 'Source text');
     check('Popup 读取同一缓存，原文和翻译配置标签同步切换',
-      await localePopup.locator('#source-heading').textContent() === 'Source text' &&
+      await localePopup.locator('#popup-source-label').textContent() === 'Source text' &&
       await localePopup.locator('#sel').getAttribute('label') === 'Translation config' &&
       await localePopup.locator('html').getAttribute('lang') === 'en');
   } finally {

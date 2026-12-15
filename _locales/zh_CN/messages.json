@@ -1,6 +1,6 @@
 {
   "extName": {
-    "message": "RequestTranslate · 请求式划词翻译"
+    "message": "RequestTranslate"
   },
   "extDesc": {
     "message": "划词翻译，但配置是你自己的 HTTP 请求。直接写 curl 或原始请求报文，可保存多个命名配置。"
@@ -10,7 +10,7 @@
     "description": "内置适配器的显示名/说明"
   },
   "adapter_bing_label": {
-    "message": "Bing 翻译 · 免费，不需要 API Key",
+    "message": "Bing 翻译 - 免费，不需要 API Key",
     "description": "内置适配器的显示名/说明"
   },
   "adapter_unknown": {
@@ -39,7 +39,7 @@
     "description": "后台"
   },
   "bg_recognizing": {
-    "message": "正在识别截图（$1$）…",
+    "message": "正在识别截图 ($1$)…",
     "description": "后台",
     "placeholders": {
       "1": {
@@ -92,7 +92,7 @@
     "description": "面板诊断行：标签与提示"
   },
   "diag_model_hint": {
-    "message": "这条请求里写的模型名（读的是请求体 / 地址，不是猜的）",
+    "message": "这条请求里写的模型名 (读的是请求体 / 地址，不是猜的)",
     "description": "面板诊断行：标签与提示"
   },
   "diag_path": {
@@ -104,7 +104,7 @@
     "description": "面板诊断行：标签与提示"
   },
   "diag_think_off": {
-    "message": "无（直接作答）",
+    "message": "无 (直接作答)",
     "description": "面板诊断行：标签与提示"
   },
   "diag_think_on": {
@@ -281,7 +281,7 @@
     }
   },
   "opt_block_off": {
-    "message": "（已勾掉，不参与轮换）",
+    "message": " (已勾掉，不参与轮换)",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_cfg_004": {
@@ -319,7 +319,7 @@
     "description": "占位符/响应格式标签的说明"
   },
   "opt_chip_image_extra_desc": {
-    "message": "图片那一段（含前导逗号），写在 content 数组最后；没图时是空串。用它就能让一段模板同时翻文字和翻图",
+    "message": "图片那一段 (含前导逗号)，写在 content 数组最后；没图时是空串。用它就能让一段模板同时翻文字和翻图",
     "description": "设置页"
   },
   "opt_chip_imageb64": {
@@ -327,15 +327,18 @@
     "description": "占位符/响应格式标签的说明"
   },
   "opt_chip_imagepart": {
-    "message": "图片那一段（含前导逗号），没图时为空。",
+    "message": "图片那一段 (含前导逗号)，没图时为空。",
     "description": "占位符/响应格式标签的说明"
   },
   "opt_chip_imageurl": {
     "message": "base64 再过一遍 URL 编码。",
     "description": "占位符/响应格式标签的说明"
   },
+  "opt_chip_model": {
+    "message": "“变量”页中的 model"
+  },
   "opt_chip_target": {
-    "message": "设置里的目标语言，原样搬过来（给聊天模型看）",
+    "message": "设置里的目标语言，原样搬过来 (给聊天模型看)",
     "description": "占位符/响应格式标签的说明"
   },
   "opt_chip_target_code_desc": {
@@ -343,7 +346,7 @@
     "description": "设置页"
   },
   "opt_chip_targetcode": {
-    "message": "映射成接口要的代码，内置是 DeepL 的 language code（ZH-HANS / JA）。换服务就在请求文本里写 #@lang 表，键写语言代码",
+    "message": "映射成接口要的代码，内置是 DeepL 的 language code (ZH-HANS / JA)。换服务就在请求文本里写 #@lang 表，键写语言代码",
     "description": "占位符 {{targetCode}} 的说明"
   },
   "opt_chip_text": {
@@ -359,7 +362,7 @@
     "description": "占位符/响应格式标签的说明"
   },
   "opt_compare": {
-    "message": "对比 $1$ 条",
+    "message": "面板显示 | $1$ 条结果",
     "description": "底栏保存状态：正在对比几条",
     "placeholders": {
       "1": {
@@ -368,7 +371,7 @@
     }
   },
   "opt_compare_cleared": {
-    "message": "对比已清空",
+    "message": "已清空结果列表",
     "description": "设置页：列表/变量/拖动"
   },
   "opt_confirm_clear_history": {
@@ -414,7 +417,7 @@
     "description": "设置页"
   },
   "opt_custom_icon_empty": {
-    "message": "填写 SVG 前，网页上的翻译按钮使用示例图标。",
+    "message": "填写 SVG 前，网页上的翻译按钮使用默认翻译图标。",
     "description": "设置页"
   },
   "opt_del_confirm_a": {
@@ -467,7 +470,7 @@
     }
   },
   "opt_exported_encrypted_n": {
-    "message": "已导出（加密） · $1$ 条配置",
+    "message": "已导出 (加密) | $1$ 条配置",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -485,11 +488,11 @@
     }
   },
   "opt_exported_shared_clean": {
-    "message": "已导出分享版（没有发现要清的密钥值）",
+    "message": "已导出分享版 (没有发现要清的密钥值)",
     "description": "设置页"
   },
   "opt_exported_shared_cleared": {
-    "message": "已导出分享版（清掉了 $1$ 个密钥值）",
+    "message": "已导出分享版 (清掉了 $1$ 个密钥值)",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -514,7 +517,7 @@
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_fold": {
-    "message": "折叠 / 展开（点这一行也行）",
+    "message": "折叠 / 展开 (点这一行也行)",
     "description": "设置页 JS 动态文案"
   },
   "opt_hide": {
@@ -556,7 +559,7 @@
     "description": "设置页：各项说明"
   },
   "opt_hint_trigsvg": {
-    "message": "粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选预设时替换图标，选“自定义”时绘制整个按钮。<code>currentColor</code> 跟随主题。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。",
+    "message": "粘贴完整的 <code>&lt;svg&gt;…&lt;/svg&gt;</code>。选“自定义”时使用这段 SVG 绘制按钮。切换到其他样式会保留已保存的 SVG。SVG 须使用本地形状，脚本、事件属性和外部链接会被拒绝。",
     "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
     "html": true
   },
@@ -585,7 +588,7 @@
     "description": "设置页"
   },
   "opt_icon_not_used_tail": {
-    "message": "。改好之前按钮还是显示上面的预设。",
+    "message": "。修正前，网页按钮使用默认翻译图标。",
     "description": "设置页"
   },
   "opt_icon_used": {
@@ -593,7 +596,7 @@
     "description": "设置页"
   },
   "opt_img_badge": {
-    "message": "这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）",
+    "message": "这条填了「图片请求模板」，截图翻译时会走它 (图片直传模式)",
     "description": "设置页 JS 动态文案"
   },
   "opt_img_configs": {
@@ -609,11 +612,11 @@
     "description": "图片请求模板输入框占位"
   },
   "opt_imgtpl_sep": {
-    "message": "══════ 图片请求模板（截图直传那一次用它）══════",
+    "message": "══════ 图片请求模板 (截图直传那一次用它)══════",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_import_done_n": {
-    "message": "导入完成（$1$ 条配置）",
+    "message": "导入完成 ($1$ 条配置)",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -774,11 +777,11 @@
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_model_rotate_c": {
-    "message": " 个候选，上面摊的是第一个（",
+    "message": " 个候选，上面摊的是第一个 (",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_model_rotate_d": {
-    "message": "）；",
+    "message": ")；",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_model_rotate2": {
@@ -806,7 +809,7 @@
     "description": "设置页"
   },
   "opt_no_config": {
-    "message": "（没有配置）",
+    "message": "(没有配置)",
     "description": "设置页"
   },
   "opt_no_image": {
@@ -814,11 +817,11 @@
     "description": "设置页"
   },
   "opt_no_request": {
-    "message": "（还没写请求模板）",
+    "message": "(还没写请求模板)",
     "description": "设置页：测试面板/诊断/配置操作"
   },
   "opt_no_rotate": {
-    "message": "不勾就不参与轮换（测试也不跑它）",
+    "message": "不勾就不参与轮换 (测试也不跑它)",
     "description": "设置页 JS 动态文案"
   },
   "opt_no_text_recognized": {
@@ -882,7 +885,7 @@
     "description": "设置页"
   },
   "opt_redo_with_hint": {
-    "message": "用「$1$」重翻这条（当时用的是「$2$」）",
+    "message": "用「$1$」重翻这条 (当时用的是「$2$」)",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -1046,19 +1049,19 @@
     "description": "设置页：set 区域"
   },
   "opt_set_058": {
-    "message": "2 条对比",
+    "message": "2 条结果",
     "description": "设置页：set 区域"
   },
   "opt_set_059": {
-    "message": "3 条对比",
+    "message": "3 条结果",
     "description": "设置页：set 区域"
   },
   "opt_set_060": {
-    "message": "4 条对比",
+    "message": "4 条结果",
     "description": "设置页：set 区域"
   },
   "opt_set_061": {
-    "message": "在“配置”列表中点击添加，右键移除。结果按配置列表顺序显示。名额已满时，加入新配置会移除对比首项。名单为空时使用当前配置。",
+    "message": "在配置列表左键点击可添加结果，右键点击可移除。结果按配置列表顺序显示。列表已满时，新选配置替换第一项。列表为空时使用当前配置。",
     "description": "设置页：set 区域",
     "html": true
   },
@@ -1103,7 +1106,7 @@
     "description": "设置页：set 区域"
   },
   "opt_set_076": {
-    "message": "自定义图标（SVG）",
+    "message": "自定义图标 (SVG)",
     "description": "设置页：set 区域"
   },
   "opt_set_080": {
@@ -1167,7 +1170,7 @@
     "description": "设置页：set 区域"
   },
   "opt_set_095": {
-    "message": "自定义面板样式（CSS）",
+    "message": "自定义面板样式 (CSS)",
     "description": "设置页：set 区域"
   },
   "opt_set_096": {
@@ -1303,7 +1306,7 @@
     }
   },
   "opt_style_auto": {
-    "message": "（自动识别）",
+    "message": " (自动识别)",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_style_prefix": {
@@ -1363,7 +1366,7 @@
     "description": "设置页：测试面板/诊断/配置操作"
   },
   "opt_t_undef": {
-    "message": "未定义的变量（按空串替换）：",
+    "message": "未定义的变量 (按空串替换)：",
     "description": "设置页：测试/轮换/配置操作"
   },
   "opt_t_url": {
@@ -1403,7 +1406,7 @@
     "description": "设置页"
   },
   "opt_truncated_suffix": {
-    "message": "\n\n…（已截断，共 $1$ 字）",
+    "message": "\n\n… (已截断，共 $1$ 字)",
     "description": "设置页",
     "placeholders": {
       "1": {
@@ -1425,7 +1428,7 @@
     "description": "界面语言切换"
   },
   "opt_ui_lang_builtin": {
-    "message": "中文（内置）",
+    "message": "中文 (内置)",
     "description": "界面语言切换"
   },
   "opt_ui_lang_checking": {
@@ -1473,7 +1476,7 @@
     "description": "界面语言切换"
   },
   "opt_unknown_adapter": {
-    "message": "（未知适配器）",
+    "message": "(未知适配器)",
     "description": "设置页：测试面板/诊断/配置操作"
   },
   "opt_unnamed": {
@@ -1493,7 +1496,7 @@
     "description": "设置页：测试面板/诊断/配置操作"
   },
   "opt_up": {
-    "message": "上移（越靠前越先试）",
+    "message": "上移 (越靠前越先试)",
     "description": "设置页 JS 动态文案"
   },
   "opt_var_005": {
@@ -1544,7 +1547,7 @@
     "description": "顶栏关闭按钮的 title"
   },
   "panel_compare_note": {
-    "message": "（对比中：共 $1$ 条）",
+    "message": " ($1$ 条结果)",
     "description": "多配置对比时接在 title 后面",
     "placeholders": {
       "1": {
@@ -1573,7 +1576,7 @@
     "description": "面板"
   },
   "panel_direct_note": {
-    "message": "（这张截图直接发给了模型，没有先做外置 OCR）",
+    "message": "(这张截图直接发给了模型，没有先做外置 OCR)",
     "description": "面板"
   },
   "panel_error": {
@@ -1644,7 +1647,7 @@
     "description": "顶栏「…」按钮的 title"
   },
   "panel_no_config": {
-    "message": "（没有配置）",
+    "message": "(没有配置)",
     "description": "配置下拉在一条配置都没有时的占位项"
   },
   "panel_no_content": {
@@ -1720,11 +1723,11 @@
     "description": "面板"
   },
   "panel_shot_tip": {
-    "message": "拖动框选要翻译的区域（可滚动页面）· Esc 或右键取消",
+    "message": "拖动框选要翻译的区域 (可滚动页面) | Esc 或右键取消",
     "description": "面板"
   },
   "panel_size_suffix": {
-    "message": " · 图 $1$",
+    "message": " | 图 $1$",
     "description": "面板",
     "placeholders": {
       "1": {
@@ -1733,7 +1736,7 @@
     }
   },
   "panel_slot_remove": {
-    "message": "不再显示这一条（只影响这次，不改设置里的默认组合）",
+    "message": "不再显示这一条 (只影响这次，不改设置里的默认组合)",
     "description": "对比槽位上的 × 的 title"
   },
   "panel_speak": {
@@ -1745,11 +1748,11 @@
     "description": "朗读按钮的 title（未播放时）"
   },
   "panel_src_hidden": {
-    "message": "显示原文（当前隐藏中）",
+    "message": "显示原文 (当前隐藏中)",
     "description": "原文按钮 title：当前隐藏"
   },
   "panel_src_showing": {
-    "message": "隐藏原文（当前显示中）",
+    "message": "隐藏原文 (当前显示中)",
     "description": "原文按钮 title：正在显示"
   },
   "panel_src_toggle": {
@@ -1804,7 +1807,7 @@
     }
   },
   "panel_tts_unsupported": {
-    "message": "这个浏览器不支持朗读",
+    "message": "此浏览器不支持朗读",
     "description": "面板状态行"
   },
   "panel_unpin_title": {
@@ -1879,12 +1882,16 @@
     "message": "正在翻译…",
     "description": "小圆点提示：翻译中"
   },
+  "trigger_hint_badge": {
+    "message": "主题色圆角底上的双箭头",
+    "description": "触发按钮预设的说明"
+  },
   "trigger_hint_custom": {
     "message": "没有底座，粘进来的 SVG 就是按钮本身",
     "description": "触发按钮预设的说明"
   },
   "trigger_hint_globe": {
-    "message": "正圆底 + 线描地球（带经纬线）",
+    "message": "正圆底 + 线描地球 (带经纬线)",
     "description": "触发按钮预设的说明"
   },
   "trigger_style_custom": {
@@ -1912,7 +1919,7 @@
     "description": "内置变量的说明（变量页签那张表）"
   },
   "varhint_imagepart": {
-    "message": "图片那一段（含前导逗号），没图时为空。",
+    "message": "图片那一段 (含前导逗号)，没图时为空。",
     "description": "内置变量的说明（变量页签那张表）"
   },
   "varhint_imageurl": {
@@ -1924,7 +1931,7 @@
     "description": "内置变量的说明（变量页签那张表）"
   },
   "varhint_target": {
-    "message": "设置里的目标语言，原样搬过来（给聊天模型看）",
+    "message": "设置里的目标语言，原样搬过来 (给聊天模型看)",
     "description": "内置变量的说明（变量页签那张表）"
   },
   "varhint_targetcode": {
@@ -1984,13 +1991,13 @@
     }
   },
   "bing_parse_failed": {
-    "message": "没能从 bing.com/translator 页面里解析出鉴权参数（Bing 可能改版了）"
+    "message": "没能从 bing.com/translator 页面里解析出鉴权参数 (Bing 可能改版了)"
   },
   "bing_token_expired": {
     "message": "Bing 的 token 过期了，已自动重新获取并重试"
   },
   "bing_empty": {
-    "message": "Bing 返回了空响应。通常是 token 失效或被限流，重试一次一般就好；如果每次都空，八成是请求走了代理 —— 节点把这个接口掐了，换节点也一样。在代理客户端里给 bing.com 加一条直连规则（DOMAIN-SUFFIX,bing.com,DIRECT）即可。"
+    "message": "Bing 返回了空响应。通常是 token 失效或被限流，重试一次一般就好；如果每次都空，八成是请求走了代理 —— 节点把这个接口掐了，换节点也一样。在代理客户端里给 bing.com 加一条直连规则 (DOMAIN-SUFFIX,bing.com,DIRECT) 即可。"
   },
   "bing_not_json": {
     "message": "Bing 返回的不是 JSON：$1$",
@@ -2051,13 +2058,13 @@
     "message": "-F / --form / -T 这类上传文件的参数要读本地文件，扩展不支持，这一段已忽略"
   },
   "parse_urlencode": {
-    "message": "--data-urlencode 的值没有做 URL 编码（curl 会编，扩展按原样发）—— 需要编码请自己在模板里写好"
+    "message": "--data-urlencode 的值没有做 URL 编码 (curl 会编，扩展按原样发)—— 需要编码请自己在模板里写好"
   },
   "err_cancelled": {
     "message": "已取消"
   },
   "err_send_failed": {
-    "message": "请求发送失败：$1$（检查 URL、是否被代理拦了、或者目标站点是否允许扩展访问）",
+    "message": "请求发送失败：$1$ (检查 URL、是否被代理拦了、或者目标站点是否允许扩展访问)",
     "placeholders": {
       "1": {
         "content": "$1"
@@ -2083,9 +2090,38 @@
   "warn_aborted_partial": {
     "message": "已手动中断，以下是已收到的部分"
   },
-  "panel_tts_no_voice": {
-    "message": "没装这个语言的语音包",
-    "description": "朗读失败（音量包缺失）。**只写一句**：底栏是单行省略，长了会被截断；详细指引放「…」诊断里"
+  "panel_tts_no_match": {
+    "message": "语音列表中没有匹配当前语言的语音"
+  },
+  "panel_tts_language_unavailable": {
+    "message": "当前语言的语音不可用"
+  },
+  "panel_tts_voice_unavailable": {
+    "message": "所选语音不可用"
+  },
+  "panel_tts_service_unavailable": {
+    "message": "语音合成服务不可用"
+  },
+  "panel_tts_synthesis_failed": {
+    "message": "语音合成失败"
+  },
+  "panel_tts_network": {
+    "message": "在线语音服务网络异常"
+  },
+  "panel_tts_audio_unavailable": {
+    "message": "音频输出不可用"
+  },
+  "panel_tts_not_allowed": {
+    "message": "浏览器阻止了朗读"
+  },
+  "panel_tts_text_too_long": {
+    "message": "朗读文本过长"
+  },
+  "panel_tts_failed": {
+    "message": "朗读失败"
+  },
+  "panel_tts_start_failed": {
+    "message": "语音服务未能正常启动"
   },
   "popup_config": {
     "message": "翻译配置"
@@ -2115,10 +2151,10 @@
     "message": "模块"
   },
   "opt_ui_github": {
-    "message": "在 GitHub 打开项目（新标签页）"
+    "message": "在 GitHub 打开项目 (新标签页)"
   },
   "opt_ui_theme": {
-    "message": "切换深浅主题"
+    "message": "主题"
   },
   "opt_ui_new_config": {
     "message": "新建配置"
@@ -2205,7 +2241,7 @@
     "message": "未找到匹配的设置。"
   },
   "opt_ui_summary_selection": {
-    "message": "触发方式、快捷键"
+    "message": "触发方式、快捷键、右键菜单"
   },
   "opt_ui_summary_translation": {
     "message": "目标语言、字数限制"
@@ -2214,7 +2250,7 @@
     "message": "按钮样式、消失时间"
   },
   "opt_ui_summary_panel": {
-    "message": "面板尺寸、主题、原文"
+    "message": "结果条数、面板尺寸、原文"
   },
   "opt_ui_summary_backup": {
     "message": "导入、导出、恢复"
@@ -2232,7 +2268,7 @@
     "message": "热键 键盘 快捷键"
   },
   "opt_ui_alias_theme": {
-    "message": "深色 暗色 浅色 亮色 外观"
+    "message": "跟随系统 深色 暗色 浅色 亮色 外观"
   },
   "opt_ui_alias_language": {
     "message": "译文语言 翻译语言"
@@ -2267,7 +2303,7 @@
     "message": "图片请求模板"
   },
   "opt_ui_slot_help": {
-    "message": "显示两条或更多结果时可用。名额已满时，放在最上面会移除最下面那条，放在最下面会移除最上面那条。"
+    "message": "面板显示两条及以上结果时可设置。如果列表已满，添加到一端会移除另一端的配置。"
   },
   "opt_ui_import_file": {
     "message": "选择要导入的备份"
@@ -2290,6 +2326,31 @@
   "opt_svg_help": {
     "message": "SVG 用法"
   },
+  "opt_code_json": {
+    "message": "第 $1$ 行，第 $2$ 列：JSON 格式无效。",
+    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" } }
+  },
+  "opt_code_json_invalid": {
+    "message": "JSON 格式无效。"
+  },
+  "opt_code_mismatch": {
+    "message": "第 $1$ 行，第 $2$ 列：应为 $3$，实际为 $4$。",
+    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } }
+  },
+  "opt_code_unclosed": {
+    "message": "第 $1$ 行，第 $2$ 列：此处开始的结构缺少 $3$。",
+    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } }
+  },
+  "opt_code_unexpected": {
+    "message": "第 $1$ 行，第 $2$ 列：多余的 $3$。",
+    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } }
+  },
+  "opt_trigsvg_follow_palette": {
+    "message": "跟随调色板"
+  },
+  "opt_trigsvg_follow_palette_hint": {
+    "message": "仅影响使用 currentColor 的部分"
+  },
   "opt_css_help": {
     "message": "CSS 选择器参考"
   },
@@ -2304,6 +2365,9 @@
   },
   "opt_request_basic": {
     "message": "基础配置"
+  },
+  "opt_request_basic_unavailable": {
+    "message": "当前请求模板无法映射为基础表单，请在高级配置中编辑。"
   },
   "opt_request_advanced": {
     "message": "高级配置"
@@ -2398,16 +2462,16 @@
     "message": "查看请求预览"
   },
   "opt_preview_masked": {
-    "message": "凭据已遮蔽。"
+    "message": "凭据已隐藏。"
   },
   "opt_ui_bing_adapter": {
     "message": "Bing 翻译"
   },
   "opt_preview_masked_image": {
-    "message": "预览使用示例图，凭据已遮蔽。"
+    "message": "预览使用示例图，凭据已隐藏。"
   },
   "opt_source_image_template": {
-    "message": "$1$ · 图片模板。",
+    "message": "$1$ - 图片模板。",
     "placeholders": {
       "1": {
         "content": "$1"
@@ -2436,6 +2500,9 @@
   },
   "opt_import_merge_info": {
     "message": "合并只导入所选配置。同名配置会覆盖，其他所选配置会追加。"
+  },
+  "opt_ui_more_actions": {
+    "message": "更多操作"
   },
   "opt_ui_palette": {
     "message": "配色"
@@ -2542,12 +2609,15 @@
     "description": "备份配置 Dialog：未加密导出明文密钥风险提示"
   },
   "opt_compare_badge": {
-    "message": "参与面板对比",
-    "description": "配置列表项：参与面板对比图标 Tooltip"
+    "message": "在面板中显示结果",
+    "description": "配置列表项：显示结果的配置图标 Tooltip"
+  },
+  "opt_compare_remove_hint": {
+    "message": "右键此条目可移出"
   },
   "opt_compare_footer": {
-    "message": "参与面板对比 · $1$ 条",
-    "description": "配置列表底部状态栏：参与面板对比数量",
+    "message": "面板显示 | $1$ 条结果",
+    "description": "配置列表底部状态栏：显示结果的配置数量",
     "placeholders": {
       "1": {
         "content": "$1"
@@ -2557,5 +2627,46 @@
   "opt_compare_adjust": {
     "message": "调整",
     "description": "配置列表底部状态栏：跳转至面板设置的按钮"
+  },
+  "opt_selection_help_button": {
+    "message": "显示翻译按钮：选中文字后在选区旁显示按钮，点击后开始翻译。"
+  },
+  "opt_selection_help_auto": {
+    "message": "直接翻译：完成划词后立即翻译，显示结果面板。"
+  },
+  "opt_selection_help_menu": {
+    "message": "只用右键菜单：划词时不自动操作。请先启用下方对应的右键菜单项。已绑定的快捷键仍可使用。"
+  },
+  "opt_shortcuts_and_menu": {
+    "message": "快捷键与右键菜单"
+  },
+  "opt_shortcut_action": {
+    "message": "操作"
+  },
+  "opt_context_action_label": {
+    "message": "右键菜单 | $1$",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "opt_theme_auto": {
+    "message": "主题：跟随系统"
+  },
+  "opt_theme_light": {
+    "message": "主题：浅色"
+  },
+  "opt_theme_dark": {
+    "message": "主题：深色"
+  },
+  "opt_theme_search_hint": {
+    "message": "顶栏主题按钮"
+  },
+  "opt_preview_selection": {
+    "message": "选中的文字"
+  },
+  "opt_preview_logo": {
+    "message": "Logo"
   }
 }

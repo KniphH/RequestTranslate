@@ -45,21 +45,24 @@ try {
   // ------------------------------------------------------------------
   // 1. Desktop Detail Filled Cards across Config, OCR (2 modes), Variables
   // ------------------------------------------------------------------
-  const checkDetailCard = async (editorSel, expectBg) => {
-    return page.evaluate(({ sel, wantBg }) => {
+  const checkDetailCard = async editorSel => {
+    return page.evaluate(sel => {
       const ed = document.querySelector(sel);
       const title = ed?.querySelector('.editor-title');
-      const card = ed?.querySelector('mdui-card.detail-card');
-      if (!ed || !title || !card) return { ok: false, reason: 'missing' };
-      const titleRect = title.getBoundingClientRect();
+      const card = ed?.querySelector('mdui-card.detail-card:not([hidden])');
+      const titleCard = title?.closest('.editor-title-card');
+      if (!ed || !titleCard || !card) return { ok: false, reason: 'missing' };
+      const titleRect = titleCard.getBoundingClientRect();
       const cardRect = card.getBoundingClientRect();
       const cs = getComputedStyle(card);
       const rootBg = getComputedStyle(document.body).backgroundColor;
       const transparent = cs.backgroundColor === 'rgba(0, 0, 0, 0)' || cs.backgroundColor === rootBg;
       return {
         ok: true,
-        titleOutside: title.closest('mdui-card.detail-card') === null && titleRect.bottom <= cardRect.top + 1,
-        hasFilledBg: wantBg ? !transparent : transparent,
+        alignedTitleCard: titleCard.parentElement === ed && titleRect.bottom < cardRect.top &&
+          Math.abs(titleRect.left - cardRect.left) < 1 && Math.abs(titleRect.right - cardRect.right) < 1 &&
+          titleCard.variant === 'filled' && getComputedStyle(titleCard).backgroundColor === cs.backgroundColor,
+        hasFilledBg: !transparent,
         bg: cs.backgroundColor,
         rootBg,
         radius: cs.borderRadius,
@@ -68,14 +71,14 @@ try {
         overflow: ed.scrollWidth <= ed.clientWidth + 1,
         leftAlignDelta: Math.abs(Math.round(titleRect.left - cardRect.left))
       };
-    }, { sel: editorSel, wantBg: expectBg });
+    }, editorSel);
   };
 
   // Config tab (Desktop 1280)
   await page.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
   await page.waitForTimeout(100);
-  const cfgCard = await checkDetailCard('#editor', true);
-  assert.equal(cfgCard.titleOutside, true, 'Config title must stay outside .detail-card');
+  const cfgCard = await checkDetailCard('#editor');
+  assert.equal(cfgCard.alignedTitleCard, true, 'Config title must have its own filled card aligned with the body');
   assert.equal(cfgCard.hasFilledBg, true, `Config detail card needs Surface Container bg: ${JSON.stringify(cfgCard)}`);
   assert.equal(cfgCard.border, '0px', 'Config detail card must have no border');
   assert.equal(cfgCard.shadow, 'none', 'Config detail card must have no shadow');
@@ -99,18 +102,18 @@ try {
   // OCR tab: External OCR mode + Direct image mode
   await page.locator('#desktop-tabs [data-tab="ocr"]').click();
   await page.waitForSelector('#ocr-list .cfg-item');
-  const ocrExtCard = await checkDetailCard('#ocr-editor', true);
-  assert.equal(ocrExtCard.titleOutside, true);
+  const ocrExtCard = await checkDetailCard('#ocr-editor');
+  assert.equal(ocrExtCard.alignedTitleCard, true);
   assert.equal(ocrExtCard.hasFilledBg, true, `OCR external detail card needs Surface Container bg: ${JSON.stringify(ocrExtCard)}`);
   await shot(page, 'ocr-external-1280');
 
   // Toggle direct image mode (#o-disabled)
   await page.locator('#o-disabled').click();
   await page.waitForFunction(() => document.getElementById('ocr-editor')?.classList.contains('is-imgcfg'));
-  const ocrDirectCard = await checkDetailCard('#ocr-editor', true);
-  assert.equal(ocrDirectCard.titleOutside, true);
+  const ocrDirectCard = await checkDetailCard('#ocr-editor');
+  assert.equal(ocrDirectCard.alignedTitleCard, true);
   assert.equal(ocrDirectCard.hasFilledBg, true);
-  assert.equal(await page.locator('#ocr-editor .detail-card .ocr-direct-tools').isVisible(), true);
+  assert.equal(await page.locator('#ocr-editor .detail-card#ocr-direct-tools').isVisible(), true);
   await shot(page, 'ocr-direct-1280');
   await page.locator('#o-disabled').click();
   await page.waitForFunction(() => !document.getElementById('ocr-editor')?.classList.contains('is-imgcfg'));
@@ -122,8 +125,8 @@ try {
     await page.locator('#btn-add-var').click();
     await page.waitForSelector('#vars-editor:not([hidden])');
   }
-  const varCard = await checkDetailCard('#vars-editor', true);
-  assert.equal(varCard.titleOutside, true);
+  const varCard = await checkDetailCard('#vars-editor');
+  assert.equal(varCard.alignedTitleCard, true);
   assert.equal(varCard.hasFilledBg, true);
   assert.equal(await page.locator('#vars-editor .detail-card #var-value').isVisible(), true);
   await page.locator('#var-eye').click();
@@ -144,7 +147,6 @@ try {
     const cRect = maxField.shadowRoot.querySelector('[part="container"]').getBoundingClientRect();
     const iRect = maxField.shadowRoot.querySelector('input').getBoundingClientRect();
     const entry = document.getElementById('lang-map-entry');
-    const info = entry.querySelector('.setting-info');
     return {
       cardCount: cards.length,
       heights: cards.map(c => Math.round(c.getBoundingClientRect().height)),
@@ -152,7 +154,7 @@ try {
       leftPad: Math.round(iRect.left - cRect.left),
       rightPad: Math.round(cRect.right - iRect.right),
       widthMax: Math.round(maxField.getBoundingClientRect().width),
-      infoZ: getComputedStyle(info).zIndex
+      hasInfoButton: Boolean(entry.querySelector('.setting-info'))
     };
   });
   assert.equal(transGeom.cardCount, 3, 'Translation settings must retain 3 inline cards');
@@ -161,14 +163,8 @@ try {
   assert.equal(Math.max(...transGeom.heights) - Math.min(...transGeom.heights) <= 2, true, `All 3 translation cards must match height: ${JSON.stringify(transGeom.heights)}`);
   await shot(page, 'settings-translation-1280');
 
-  // Info button must NOT open language dialog
-  await page.locator('#lang-map-entry .setting-info').click();
-  await page.locator('#confirm-action[open]').waitFor({ state: 'visible' });
-  assert.equal(await page.evaluate(() => document.getElementById('lang-map-dialog').open), false, 'Clicking Info must not open #lang-map-dialog');
-  await page.keyboard.press('Escape');
-  await page.locator('#confirm-action').waitFor({ state: 'hidden' });
-
-  // Clicking anywhere on entry card (including chevron coordinates) opens #lang-map-dialog; Info button remains sibling
+  assert.equal(transGeom.hasInfoButton, false, 'The language map has one entry point');
+  // Clicking the card edge opens the language map directly.
   const chevBox = await page.locator('#lang-map-entry .setting-chevron').boundingBox();
   await page.mouse.click(chevBox.x + chevBox.width / 2, chevBox.y + chevBox.height / 2);
   await waitDialogSettled(page, '#lang-map-dialog');
@@ -180,11 +176,18 @@ try {
     const reset = document.getElementById('btn-lang-reset');
     const done = document.getElementById('btn-lang-done');
     const btn = document.getElementById('btn-lang-map-open');
+    const title = document.getElementById('lang-map-dialog-title').getBoundingClientRect();
+    const description = document.getElementById('lang-map-description');
+    const desc = description.getBoundingClientRect();
+    const columns = dlg.querySelector('.lang-map-head').getBoundingClientRect();
+    map.scrollTop = map.scrollHeight;
     return {
       panelW: Math.round(panel.getBoundingClientRect().width),
       panelH: Math.round(panel.getBoundingClientRect().height),
       vh: window.innerHeight,
       mapScrollable: map.scrollHeight > map.clientHeight,
+      fixedDescription: desc.top >= title.bottom && desc.bottom <= columns.top &&
+        description.getBoundingClientRect().top === desc.top && map.scrollTop > 0,
       addBottomInsidePanel: add.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom,
       resetLeftOfDone: reset.getBoundingClientRect().right < done.getBoundingClientRect().left,
       noNestedInteractive: !btn.querySelector('.setting-info, button, mdui-button-icon')
@@ -194,6 +197,8 @@ try {
   assert.ok(langDlgState.panelW >= 540 && langDlgState.panelW <= 640, `Desktop lang dialog width should be 560-640px, got ${langDlgState.panelW}`);
   assert.ok(langDlgState.panelH >= 300 && langDlgState.panelH <= langDlgState.vh, `Desktop lang dialog height collapsed/overflowed: ${langDlgState.panelH}`);
   assert.equal(langDlgState.resetLeftOfDone, true);
+  assert.equal(langDlgState.fixedDescription, true);
+  assert.equal(langDlgState.addBottomInsidePanel, true);
   await shot(page, 'lang-dialog-desktop');
 
   // Edit name, reorder, add row, validate duplicate (stacks above dialog), reset, Done -> focus restores
@@ -470,13 +475,16 @@ try {
   // 3. Responsive Widths (1440 / 1024 / 768 / 640 / 390), Light Theme, EN Locale
   // ------------------------------------------------------------------
   const responsiveReport = {};
+  const mobileBack = page.locator('.tabpanel.is-active [data-list-back]:visible');
   for (const [w, h] of [[1440, 900], [1024, 720], [768, 720], [640, 800], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
     await page.waitForTimeout(120);
-    await page.locator(w <= 640 ? '#mobile-nav [data-tab="settings"]' : '#desktop-tabs [data-tab="settings"]').click();
-    if (w <= 640) {
-      await page.locator('#panel-settings .settings-entry[data-category="panel"]').click().catch(() => {});
+    if (w < 768) {
+      if (await mobileBack.count()) await mobileBack.click();
+      await page.locator('#mobile-nav [data-tab="settings"]').click();
+      await page.locator('#panel-settings .settings-entry[data-category="panel"]').click();
     } else {
+      await page.locator('#desktop-tabs [data-tab="settings"]').click();
       await page.locator('#settings-categories [data-category="panel"]').click();
     }
     await page.waitForTimeout(100);
@@ -490,30 +498,29 @@ try {
         noOverflow: detail.scrollWidth <= detail.clientWidth + 1
       };
     });
-    if (w === 390) {
-      assert.equal(panelCols.singleCol, true, '390px must switch panel size grid to 1-col');
-      await shot(page, 'settings-panel-mobile-390');
-    } else if (w === 768 || w === 1440) {
+    if (w === 390 || w === 768) {
+      assert.equal(panelCols.singleCol, true, `At ${w}px the narrow card must switch panel size grid to 1-col`);
+      if (w === 390) await shot(page, 'settings-panel-mobile-390');
+    } else if (w === 1440) {
       assert.equal(panelCols.twoCols, true, `${w}px should keep 2-col panel size grid`);
     }
     assert.equal(panelCols.noOverflow, true, `Panel settings must not overflow at ${w}px`);
     responsiveReport[w] = panelCols;
   }
 
-  // Mobile 390 Config detail card must have transparent bg & Lang dialog must open cleanly
+  // Mobile 390 Config uses filled body cards and the language dialog opens full screen
   await page.setViewportSize({ width: 390, height: 844 });
+  await mobileBack.click();
   await page.locator('#mobile-nav [data-tab="configs"]').click();
   await page.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
   await page.waitForTimeout(150);
-  const mobileCfgCard = await checkDetailCard('#editor', false);
-  assert.equal(mobileCfgCard.hasFilledBg, true, `Mobile config detail card must be transparent: ${JSON.stringify(mobileCfgCard)}`);
+  const mobileCfgCard = await checkDetailCard('#editor');
+  assert.equal(mobileCfgCard.hasFilledBg, true, `Mobile config detail card needs a filled background: ${JSON.stringify(mobileCfgCard)}`);
   await shot(page, 'config-mobile-390');
 
   // Mobile 390 Language Dialog fullscreen & 2-row add form
+  await mobileBack.click();
   await page.locator('#mobile-nav [data-tab="settings"]').click();
-  await page.waitForTimeout(80);
-  const mobileBack = page.locator('#panel-settings [data-list-back]:visible');
-  if (await mobileBack.count()) await mobileBack.first().click();
   await page.locator('#panel-settings .settings-entry[data-category="translation"]').click();
   await page.locator('#btn-lang-map-open').click();
   await waitDialogSettled(page, '#lang-map-dialog');

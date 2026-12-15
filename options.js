@@ -8,6 +8,7 @@ import {
   loadState,
   saveState,
   buildVars,
+  varsToObject,
   exportState,
   importState,
   moveItem,
@@ -26,7 +27,7 @@ import {
 /* 两个样式表都由 lib/panel-core.js 提供（普通脚本、挂在 window.RTPanelCore 上，
    options.html 里它在 options.js 之前加载）。以前是 import 两个 module，现在一处。
    原因见 lib/panel-core.js 头注：content script 不能 import，样式表必须能两边共用。 */
-const { BRAND_MARK_SVG, TRIGGER_CSS, PANEL_CSS, formatBytes } = window.RTPanelCore;
+const { BRAND_MARK_SVG, TRIGGER_CSS, PANEL_CSS, formatBytes, resolveTriggerAppearance } = window.RTPanelCore;
 
 /* 文案查表。lib/i18n.js 是普通脚本、在 options.html 里排在 options.js 之前；
    万一没加载，回落成中文原文 —— 设置页不能因为少一个文件就显示成 key。 */
@@ -69,9 +70,13 @@ import { uid, allRequests, requestChain, requestTemplateFor, planRequestAttempts
 import { runRequest, previewRequest } from './lib/engine.js';
 import { localizeResult } from './lib/localize.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
-import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
+import { bindCodeEditor, refreshCodeEditor, forgetCodeEditors } from './lib/code-editor.js';
+import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, bindClippedTextTooltip, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
-import { bindOptionsNavigation, bindSettingsDirectory, narrowOptions, openOptionsDetail } from './lib/options-navigation.js';
+import {
+  bindOptionsNavigation, bindSettingsDirectory, closeOptionsDetail, compactOptions,
+  narrowOptions, openOptionsDetail, switchOptionsTab
+} from './lib/options-navigation.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
 import { ADAPTERS } from './lib/adapters.js';
 import { BUILTIN_VAR_HINTS, VAR_HINT_KEYS, TARGET_PRESETS, orderedLangCodes, defaultTargetNames, langDisplayName, isSecretVar, modelCandidates, modelVarFor } from './lib/template.js';
@@ -123,7 +128,6 @@ const els = {
   // 主请求 + 后备请求都渲染在这个容器里（同一套模板，见 renderBlocks）
   blocks: $('#req-blocks'),
   btnAddFallback: $('#btn-add-fallback'),
-  trigStyles: $('#trig-styles'),
   trigSvg: $('#s-trigsvg'),
   trigSvgMsg: $('#s-trigsvg-msg'),
   btnTrigSvgDemo: $('#btn-trigsvg-demo'),
@@ -213,11 +217,59 @@ function prepareScope(root, { force = false } = {}) {
   for (const element of root.querySelectorAll('[data-ui-label]')) {
     if (!force && element.dataset.uiLabelDone) continue;
     const label = T(element.dataset.uiLabel, element.textContent.trim());
-    element.setAttribute('aria-label', label);
-    element.title = label;
+    setUiLabel(element, label);
     element.dataset.uiLabelDone = '1';
   }
+  preparePasswordButtons(root);
   syncTooltips(root);
+}
+
+function tooltipFor(trigger, content) {
+  const tip = document.createElement('mdui-tooltip');
+  tip.className = 'options-tooltip';
+  tip.content = content;
+  tip.append(trigger);
+  return tip;
+}
+
+function setUiLabel(element, label) {
+  if (!element) return;
+  element.setAttribute('aria-label', label);
+  if (element.parentElement?.matches('mdui-tooltip')) element.parentElement.content = label;
+  if (element.matches('mdui-switch')) {
+    element.updateComplete.then(() => element.focusElement?.setAttribute('aria-label', label));
+  }
+}
+
+function updateSecretButton(button, masked) {
+  const icon = masked ? 'eye' : 'eyeOff';
+  if (button.dataset.uiIcon !== icon || !button.firstElementChild) {
+    button.dataset.uiIcon = icon;
+    button.innerHTML = uiIcon(icon);
+  }
+  const label = masked ? T('opt_show', '显示') : T('opt_hide', '隐藏');
+  setUiLabel(button, label);
+  button.setAttribute('aria-pressed', String(!masked));
+}
+
+function preparePasswordButtons(root) {
+  for (const field of root.querySelectorAll('mdui-text-field[toggle-password]')) {
+    let button = field.querySelector('.secret-toggle');
+    if (!button) {
+      button = document.createElement('mdui-button-icon');
+      button.className = 'secret-toggle';
+      button.setAttribute('variant', 'standard');
+      const tip = tooltipFor(button);
+      tip.slot = 'toggle-password-button';
+      field.append(tip);
+      field.addEventListener('click', async event => {
+        if (!button.contains(event.target)) return;
+        await field.updateComplete;
+        updateSecretButton(button, field.shadowRoot?.querySelector('[part="input"]')?.type !== 'text');
+      });
+    }
+    updateSecretButton(button, field.shadowRoot?.querySelector('[part="input"]')?.type !== 'text');
+  }
 }
 
 function ensureLangMapReady() {
@@ -344,7 +396,8 @@ function applyLiveLocale() {
     fillTargetLangOptions();
     renderSettings();
     settingsDir?.refresh();
-    if (document.getElementById('panel-preview')?.shadowRoot) renderPanelPreview();
+  } else {
+    applyTheme();
   }
   restoreCollapseOpen('.help-collapse', savedHelpOpen);
 }
@@ -395,22 +448,20 @@ async function init() {
   document.querySelector('.brand .mark').innerHTML = BRAND_MARK_SVG;
   bindCollapseA11y(document);
   prepareScope(document.querySelector('.top'));
+  prepareScope($('#ui-lang-status'));
   prepareScope(document.getElementById('mobile-nav-shell'));
   prepareScope(document.getElementById('panel-configs'));
   for (const dialog of document.querySelectorAll('mdui-dialog')) prepareScope(dialog);
 
   bindOptionsNavigation(() => syncNavSelection(currentTab));
   bindPalette();
+  bindTopActions();
   bindTabs();
   bindFilePicker(els.ocrTestImg);
   bindFilePicker(els.fileImport);
-  $('#theme-toggle').addEventListener('click', () => {
-    state.settings.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    if (readyTabs.has('settings')) setSingleValue($('#s-theme'), state.settings.theme);
-    applyTheme();
-    persist(false);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (state.settings.theme === 'auto') applyTheme();
   });
-  matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => applyTheme());
   bindConfigList();
   bindEditor();
   bindTitleEdit();
@@ -430,6 +481,7 @@ async function init() {
   applyTheme();
   setSaveStatus(() => T('opt_ui_saved', '已保存'), true);
   if (i18nApi && i18nApi.applyI18n) i18nApi.applyI18n($('#panel-configs'), { onlyMissing: true });
+  bindSettingHelp($('#panel-configs'));
 }
 
 /* ---- Tab & Navigation Bar (共享单一导航状态) ---- */
@@ -456,17 +508,26 @@ function syncNavSelection(tab) {
 
 function activateTab(tab) {
   if (!tab) return;
+  const panels = [...document.querySelectorAll('.tabpanel')];
+  const targetIndex = panels.findIndex(panel => panel.dataset.panel === tab);
+  const targetPanel = panels[targetIndex];
+  if (!targetPanel) return;
+  const changedTab = tab !== currentTab;
+  if (!changedTab && !(narrowOptions.matches && targetPanel.classList.contains('show-detail'))) return;
+  const previousIndex = panels.findIndex(panel => panel.dataset.panel === currentTab);
+  const previous = panels[previousIndex];
   currentTab = tab;
   ensureTabReady(tab);
   syncNavSelection(tab);
-  const targetPanel = document.querySelector('[data-panel="' + tab + '"]');
-  if (targetPanel) targetPanel.classList.remove('show-detail');
-  document.querySelectorAll('.tabpanel').forEach((p) => {
-    const on = p.dataset.panel === tab;
-    p.classList.toggle('is-active', on);
-    p.toggleAttribute('hidden', !on);
-  });
-  if (narrowOptions.matches) window.scrollTo(0, 0);
+  if (changedTab) {
+    if (previous?.contains(document.activeElement)) {
+      const nav = narrowOptions.matches ? els.mobileNav : els.desktopTabs;
+      focusWhenReady(nav.querySelector(`[data-tab="${tab}"]`), { preventScroll: true });
+    }
+    switchOptionsTab(previous, targetPanel, previous ? Math.sign(targetIndex - previousIndex) : 0);
+  } else {
+    closeOptionsDetail(targetPanel);
+  }
   if (tab === 'configs') renderConfigList();
   if (tab === 'ocr' && state.ocr && state.ocr.disabled) {
     renderImageConfigList();
@@ -525,7 +586,7 @@ function bindFilePicker(input) {
     picker.toggleAttribute('data-chosen', !!file);
     picker.querySelector('[data-file-placeholder]').hidden = !!file;
     clear.hidden = name.hidden = !file;
-    name.textContent = fullName.textContent = name.title = file?.name || '';
+    name.textContent = fullName.textContent = file?.name || '';
     closeName();
   });
   name.addEventListener('click', () => {
@@ -578,7 +639,7 @@ function renderConfigCompareFooter(compareCount) {
   foot.hidden = !compareEnabled;
   if (!compareEnabled) return;
   if (els.cfgListFootText) {
-    els.cfgListFootText.textContent = T('opt_compare_footer', '参与面板对比 · $1$ 条', [String(compareCount)]);
+    els.cfgListFootText.textContent = T('opt_compare_footer', '面板显示 | $1$ 条结果', [String(compareCount)]);
   }
 }
 
@@ -603,7 +664,7 @@ function renderConfigList() {
     els.cfgList.appendChild(sortableRow({
       id: cfg.id,
       name: cfg.name,
-      sub: cfg.adapter ? adapterLabel(cfg.adapter) : summarizeUrl(cfg.request, T('opt_empty', '(空)')),
+      sub: cfg.adapter ? adapterLabel(cfg.adapter) : summarizeUrl(cfg.request, T('opt_empty', '空')),
       active: cfg.id === editingId,
       inCompare: compareSet.has(cfg.id),
       index: idx,
@@ -686,8 +747,8 @@ function toggleSlot(kind, id, opts) {
   persist(false);
   if (!isImg) {
     setSaveStatus(() => next.length
-      ? T('opt_compare', '对比 $1$ 条', [String(next.length)])
-      : T('opt_compare_cleared', '对比已清空'));
+      ? T('opt_compare', '面板显示 | $1$ 条结果', [String(next.length)])
+      : T('opt_compare_cleared', '已清空结果列表'));
   }
 }
 
@@ -732,8 +793,8 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   grip.variant = 'standard';
   grip.className = 'cfg-grip';
   grip.innerHTML = uiIcon('grip');
-  grip.title = T('opt_ui_order', '拖动或点按排序');
-  grip.setAttribute('aria-label', grip.title + ' · ' + name);
+  const orderLabel = T('opt_ui_order', '拖动或点按排序');
+  grip.setAttribute('aria-label', orderLabel + ' | ' + name);
   grip.setAttribute('aria-expanded', 'false');
   grip.disabled = total < 2;
   grip.addEventListener('click', event => {
@@ -765,20 +826,22 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   nameEl.className = 'name';
   const nameText = document.createElement('span');
   nameText.className = 'cfg-name-text';
-  nameText.textContent = name || T('opt_unnamed', '(未命名)');
-  nameEl.append(nameText);
+  nameText.textContent = name || T('opt_unnamed', '未命名');
+  const nameTip = tooltipFor(nameText);
+  nameTip.classList.add('cfg-name-tooltip');
+  bindClippedTextTooltip(nameTip, () => nameText.scrollWidth > nameText.clientWidth ? nameText.textContent : '');
+  nameEl.append(nameTip);
   if (inCompare) {
-    const compareLabel = T('opt_compare_badge', '参与面板对比');
-    const tip = document.createElement('mdui-tooltip');
-    tip.className = 'cfg-compare-tip';
-    tip.content = compareLabel;
-    tip.placement = 'top';
+    const compareLabel = T('opt_compare_badge', '在面板中显示结果');
+    const removeHint = T('opt_compare_remove_hint', '右键此条目可移出');
     const badge = document.createElement('span');
     badge.className = 'cfg-compare-badge';
     badge.setAttribute('role', 'img');
     badge.setAttribute('aria-label', compareLabel);
     badge.innerHTML = uiIcon('compare');
-    tip.append(badge);
+    const tip = tooltipFor(badge, `${compareLabel} | ${removeHint}`);
+    tip.classList.add('cfg-compare-tip');
+    tip.placement = 'top';
     nameEl.append(tip);
   }
 
@@ -787,7 +850,6 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   subEl.className = 'sub';
   subEl.textContent = sub;
 
-  btn.title = nameText.textContent;
   btn.setAttribute('aria-pressed', String(active));
   btn.append(order, nameEl, subEl);
   const activate = () => {
@@ -853,7 +915,7 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
     moveButton({ listEl, id, name, index, delta: 1, total, onMove })
   );
 
-  row.append(rowRipple, grip, btn, mv);
+  row.append(rowRipple, tooltipFor(grip, orderLabel), btn, mv);
   return row;
 }
 
@@ -866,8 +928,7 @@ function moveButton({ listEl, id, name, index, delta, total, onMove }) {
   b.innerHTML = uiIcon(delta < 0 ? 'up' : 'down');
   b.disabled = delta < 0 ? index === 0 : index === total - 1;
   const label = delta < 0 ? T('opt_move_up_word', '上移') : T('opt_move_down_word', '下移');
-  b.title = label;
-  b.setAttribute('aria-label', `${label} ${name || T('opt_unnamed', '(未命名)')}`);
+  b.setAttribute('aria-label', `${label} ${name || T('opt_unnamed', '未命名')}`);
 
   b.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -878,7 +939,7 @@ function moveButton({ listEl, id, name, index, delta, total, onMove }) {
     (narrowOptions.matches ? moved?.querySelector('.cfg-grip') : same || alternate) &&
       focusWhenReady(narrowOptions.matches ? moved?.querySelector('.cfg-grip') : same || alternate, {preventScroll: true});
   });
-  return b;
+  return tooltipFor(b, label);
 }
 
 /**
@@ -912,6 +973,7 @@ function bindBlockInputs(container, after) {
     block.querySelector('.basic-error').textContent = block.querySelector('[data-request-field][aria-invalid=true]')?.validationMessage || '';
     if (next === null) return false;
     box.value = next;
+    refreshCodeEditor(box);
     if (field.type === 'password') field.helper = fieldReference(field.value);
     block.querySelector('.rb-sub').textContent = blockSummary(readBlock(block), 'request');
     return true;
@@ -1175,11 +1237,12 @@ function summarizeUrl(text, empty) {
 }
 
 function selectConfig(id) {
+  const listScroll = window.scrollY;
   flushEditor();
   editingId = id;
   state.activeConfigId = id;
   refreshConfigViews();
-  openOptionsDetail(els.editor.closest('.tabpanel'));
+  openOptionsDetail(els.editor.closest('.tabpanel'), listScroll);
 }
 
 /* ---- 编辑器 ---- */
@@ -1216,38 +1279,48 @@ function menuItemsHtml(list) {
    点一下插到**这一段自己**的模板里），只是两栏能用的占位符不一样。
    以前配置栏那排是 pane 级的（插进「光标所在的框」，得先点一下框）、OCR 那排在块里 ——
    两套位置，kniph 2026-10-14 要求统一到块里面。 */
+const MODEL_CHIP = { ins: '{{model}}', t: '“变量”页中的 model', k: 'opt_chip_model' };
 const CHIPS = [
   { ins: '{{text}}', t: '选中/待翻译的文本', k: 'opt_chip_text' },
-  { ins: '{{target}}', t: '设置里的目标语言，原样搬过来（给聊天模型看）', k: 'opt_chip_target' },
+  { ins: '{{target}}', t: '设置里的目标语言，原样搬过来 (给聊天模型看)', k: 'opt_chip_target' },
   {
     ins: '{{targetCode}}',
     k: 'opt_chip_targetcode',
       t: T('opt_chip_target_code_desc', `接口要的语言代码，内置是 DeepL 的；换服务写 #@lang。`),
   },
-  { ins: '{{image}}', t: '截图翻译直传模式下的图片（data URL）；普通翻译时是空串', k: 'opt_chip_image' },
+  { ins: '{{image}}', t: '截图翻译直传模式下的图片 (data URL)；普通翻译时是空串', k: 'opt_chip_image' },
+  MODEL_CHIP,
   { ins: '{{apiKey}}', t: '「变量」页签里的 apiKey', k: 'opt_chip_apikey' },
   {
     ins: '{{imagePart}}',
     k: 'opt_chip_imagepart',
-      t: T('opt_chip_image_extra_desc', `图片那段（含逗号），放 content 最后；没图时是空串。`),
+      t: T('opt_chip_image_extra_desc', `图片那段 (含逗号)，放 content 最后；没图时是空串。`),
   },
   { ins: '{{url}}', t: '页面地址', k: 'opt_chip_url' },
   { ins: '{{title}}', t: '页面标题', k: 'opt_chip_title' },
   { ins: '{{date}}', t: '今天日期', k: 'opt_chip_date' }
 ];
 const OCR_CHIPS = [
-  { ins: '{{image}}', t: '截图的 data URL（OpenAI 兼容接口用这个）', k: 'opt_chip_image' },
-  { ins: '{{imageBase64}}', t: '裸 base64（不带 data: 前缀），给要纯 base64 的接口', k: 'opt_chip_imageb64' },
-  { ins: '{{imageUrlEncoded}}', t: 'base64 再过一遍 URL 编码（百度这类表单接口要这种）', k: 'opt_chip_imageurl' },
+  { ins: '{{image}}', t: '截图的 data URL (OpenAI 兼容接口用这个)', k: 'opt_chip_image' },
+  { ins: '{{imageBase64}}', t: '裸 base64 (不带 data: 前缀)，给要纯 base64 的接口', k: 'opt_chip_imageb64' },
+  { ins: '{{imageUrlEncoded}}', t: 'base64 再过一遍 URL 编码 (百度这类表单接口要这种)', k: 'opt_chip_imageurl' },
+  MODEL_CHIP,
   { ins: '{{apiKey}}', t: '「变量」页签里的 apiKey，和翻译配置共用', k: 'opt_chip_apikey' }
 ];
 
 /** 占位符标签使用和插入文本相同的模板语法。 */
 function chipsHtml(list) {
   return `<div class="chips">` + list.map((c) =>
-    `<mdui-chip variant="assist" class="chip" data-ins="${c.ins}" title="${escapeHtml(c.k ? T(c.k, c.t) : c.t)}">` +
-    `${escapeHtml(c.ins)}</mdui-chip>`
+    `<mdui-tooltip class="options-tooltip" content="${escapeHtml(c.k ? T(c.k, c.t) : c.t)}"${c === MODEL_CHIP ? ' hidden' : ''}>` +
+    `<mdui-chip variant="assist" class="chip" data-ins="${c.ins}">${escapeHtml(c.ins)}</mdui-chip></mdui-tooltip>`
   ).join('') + '</div>';
+}
+
+function syncModelChips(root = document) {
+  const available = Boolean(String(varsToObject(state.vars).model ?? '').trim());
+  for (const chip of root.querySelectorAll('.chip[data-ins="{{model}}"]')) {
+    chip.parentElement.hidden = !available;
+  }
 }
 
 /** 内置适配器的显示名（`ADAPTERS` 里查不到就退回它的 id） */
@@ -1256,7 +1329,7 @@ function adapterLabel(id) {
   const a = ADAPTERS[id];
   // 自带 labelKey 的走查表（英文界面显示英文名），没有就退回中文原文
   if (a && a.labelKey) return T(a.labelKey, a.label);
-  return a ? a.label : String(id || T('opt_unknown_adapter', '（未知适配器）'));
+  return a ? a.label : String(id || T('opt_unknown_adapter', '(未知适配器)'));
 }
 
 /** 适配器的说明文字（跟着界面语言） */
@@ -1269,14 +1342,19 @@ function adapterHint(id) {
 /** 块头右边那句「这条打到哪儿」—— 折叠起来之后全靠它认人 */
 function blockSummary(item, kind) {
   if (kind === 'adapter') return adapterLabel(item.adapter);
-  return summarizeUrl(item.request, T('opt_no_request', '（还没写请求模板）'));
+  return summarizeUrl(item.request, T('opt_no_request', '(还没写请求模板)'));
 }
 
 function templateFieldHtml({boxAttrs, title, value, placeholder, image, open, hidden, chips}) {
   if (hidden) {
     return `<textarea ${boxAttrs} hidden>${escapeHtml(value)}</textarea>`;
   }
-  const box = `<div class="code-box"><div class="code-head"><span>${escapeHtml(title)}</span><span>HTTP / cURL</span></div>
+  const box = `<div class="code-box">
+    <div class="code-outline" aria-hidden="true">
+      <span class="code-label"><span>${escapeHtml(title)}</span></span>
+      <span class="code-rule"></span>
+      <span class="code-label code-format"><span>HTTP / cURL</span></span>
+    </div>
     <textarea ${boxAttrs} aria-label="${escapeHtml(title)}" spellcheck="false" wrap="off" placeholder="${escapeHtml(placeholder)}">${escapeHtml(value)}</textarea></div>
     ${chips ? chipsHtml(chips) : ''}`;
   if (!image) return box;
@@ -1349,12 +1427,17 @@ function paintRequestView(node, requested) {
   modes.hidden = !node.hasAttribute('data-supports-basic');
   const basicBtn = modes.querySelector('[value=basic]');
   if (basicBtn) basicBtn.disabled = !mapping;
+  const help = node.querySelector('.request-mode-help');
+  help.hidden = modes.hidden || Boolean(mapping);
+  if (help.hidden) modes.removeAttribute('aria-describedby');
+  else modes.setAttribute('aria-describedby', help.id);
   setSingleValue(modes, mode);
   const basic = node.querySelector('.rb-basic');
   basic.hidden = mode !== 'basic';
   node.querySelector('.rb-advanced').hidden = mode !== 'advanced';
   if (mode === 'basic') {
     basic.innerHTML = basicFieldsHtml(mapping);
+    preparePasswordButtons(basic);
     for (const field of mapping.fields) {
       const ctrl = basic.querySelector(`[data-request-field="${field.key}"]`);
       if (!ctrl) continue;
@@ -1362,6 +1445,11 @@ function paintRequestView(node, requested) {
       else ctrl.value = field.value;
     }
   }
+}
+
+function requestActionHtml(className, icon, label, attributes = '') {
+  const text = escapeHtml(label);
+  return `<mdui-tooltip class="options-tooltip" content="${text}"><mdui-button-icon variant="standard" class="${className}" aria-label="${text}"${attributes}>${uiIcon(icon)}</mdui-button-icon></mdui-tooltip>`;
 }
 
 function blockHtml(item, idx, lastIdx, opts = {}) {
@@ -1375,20 +1463,20 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
       <mdui-collapse class="rb-collapse" accordion>
         <mdui-collapse-item value="open" class="rb-item" trigger=".rb-head-toggle, .rb-fold">
           <div slot="header" class="rb-head">
-            <span class="rb-on" title="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换（测试也不跑它）'))}">
+            <mdui-tooltip class="options-tooltip rb-on" content="${escapeHtml(T('opt_no_rotate', '不勾就不参与轮换 (测试也不跑它)'))}">
               <mdui-checkbox class="rb-enable" aria-label="${escapeHtml(T('opt_ui_enable_request', '启用请求'))}"${item.enabled ? ' checked' : ''}></mdui-checkbox>
-            </span>
+            </mdui-tooltip>
             <div class="rb-head-toggle">
               <span class="rb-tag">${escapeHtml(isMain ? T('opt_main_req', '主请求') : T('opt_ui_fallback_index', '后备 $1$', [String(idx)]))}</span>
               <small class="rb-sub">${escapeHtml(blockSummary(item, kind))}</small>
-              ${item.imageRequest && item.imageRequest.trim() ? `<span class="rb-badge" role="img" aria-label="${escapeHtml(T('opt_ui_image_template', '图片请求模板'))}" title="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它（图片直传模式）'))}">${uiIcon('image')}</span>` : ''}
+              ${item.imageRequest && item.imageRequest.trim() ? `<mdui-tooltip class="options-tooltip" content="${escapeHtml(T('opt_img_badge', '这条填了「图片请求模板」，截图翻译时会走它 (图片直传模式)'))}"><span class="rb-badge" role="img" aria-label="${escapeHtml(T('opt_ui_image_template', '图片请求模板'))}">${uiIcon('image')}</span></mdui-tooltip>` : ''}
             </div>
             <span class="rb-actions">
             ${isMain ? '' : `
-              <mdui-button-icon variant="standard" class="rb-mini rb-up" title="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}" aria-label="${escapeHtml(T('opt_up', '上移（越靠前越先试）'))}"${idx <= 1 ? ' disabled' : ''}>${uiIcon("up")}</mdui-button-icon>
-              <mdui-button-icon variant="standard" class="rb-mini rb-down" title="${escapeHtml(T('opt_down', '下移'))}" aria-label="${escapeHtml(T('opt_down', '下移'))}"${idx >= lastIdx ? ' disabled' : ''}>${uiIcon("down")}</mdui-button-icon>
-              <mdui-button-icon variant="standard" class="rb-mini rb-del danger" title="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}" aria-label="${escapeHtml(T('opt_del_fallback', '删掉这条后备请求'))}">${uiIcon("trash")}</mdui-button-icon>`}
-              <mdui-button-icon variant="standard" class="rb-fold" aria-expanded="false" title="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}" aria-label="${escapeHtml(T('opt_fold', '折叠 / 展开（点这一行也行）'))}">${uiIcon("chevron")}</mdui-button-icon>
+              ${requestActionHtml('rb-mini rb-up', 'up', T('opt_up', '上移 (越靠前越先试)'), idx <= 1 ? ' disabled' : '')}
+              ${requestActionHtml('rb-mini rb-down', 'down', T('opt_down', '下移'), idx >= lastIdx ? ' disabled' : '')}
+              ${requestActionHtml('rb-mini rb-del danger', 'trash', T('opt_del_fallback', '删掉这条后备请求'))}`}
+              ${requestActionHtml('rb-fold', 'chevron', T('opt_fold', '折叠 / 展开 (点这一行也行)'), ' aria-expanded="false"')}
             </span>
           </div>
           <div class="rb-body">
@@ -1397,10 +1485,11 @@ function blockHtml(item, idx, lastIdx, opts = {}) {
               <label>${escapeHtml(T('opt_label_adapter', '内置适配器'))}</label>
               <p class="rb-adapter-note">${escapeHtml(adapterLabel(item.adapter))}</p>
             </div>` : ''}
-            <mdui-segmented-button-group class="request-modes" selects="single" full-width aria-label="${escapeHtml(T('opt_request_mode', '请求编辑方式'))}" hidden>
+            <mdui-segmented-button-group class="request-modes" selects="single" full-width role="group" aria-label="${escapeHtml(T('opt_request_mode', '请求编辑方式'))}" hidden>
               <mdui-segmented-button value="basic">${escapeHtml(T('opt_request_basic', '基础配置'))}</mdui-segmented-button>
               <mdui-segmented-button value="advanced">${escapeHtml(T('opt_request_advanced', '高级配置'))}</mdui-segmented-button>
             </mdui-segmented-button-group>
+            <p class="hint request-mode-help" id="${opts.basicHelpId}" hidden>${escapeHtml(T('opt_request_basic_unavailable', '当前请求模板无法映射为基础表单，请在高级配置中编辑。'))}</p>
             <div class="rb-basic" hidden></div>
             <div class="rb-advanced">
             ${templateFieldHtml({
@@ -1446,9 +1535,11 @@ function foldOpen(id, main = false) {
     两栏共用这一套 —— 只差标签排和 `ocr: true` 这两个参数（kniph 2026-10-14：
     「这三个部分都要复用同一套逻辑」，别再各写一遍）。 */
 function renderBlocksInto(host, owner, opts) {
+  forgetCodeEditors(host);
   const all = allRequests(owner);
   const tplSel = opts.ocr ? '.rb-request' : '.rb-request, .rb-image-request';
-  host.innerHTML = all.map((it, i) => blockHtml(it, i, all.length - 1, {...opts, ownerId: host.id + '-' + owner.id})).join('');
+  host.innerHTML = all.map((it, i) => blockHtml(it, i, all.length - 1, {...opts, basicHelpId: `${host.id}-basic-help-${i}`})).join('');
+  syncModelChips(host);
   /* 折叠 / 勾选这两个状态是**这里贴上去的**，不写进模板 —— 模板里 `class="req-block${…}"`
      一旦插值，`check-dom` 那套「从 class="…" 字面量里收类名」就认不出 `req-block` 了。 */
   host.querySelectorAll('.req-block').forEach((node) => {
@@ -1532,6 +1623,7 @@ function renderEditor() {
   if (!cfg) {
     els.editor.hidden = true;
     els.emptyHint.hidden = false;
+    closeOptionsDetail(els.editor.closest('.tabpanel'));
     return;
   }
 
@@ -1539,8 +1631,7 @@ function renderEditor() {
   els.emptyHint.hidden = true;
 
   els.name.value = cfg.name || '';
-  els.name.title = cfg.name || T('opt_unnamed', '(未命名)');
-  els.name.placeholder = T('opt_unnamed', '(未命名)');
+  els.name.placeholder = T('opt_unnamed', '未命名');
   els.testResult.hidden = true;
   els.testResult.innerHTML = '';
   renderBlocks(cfg);
@@ -1592,6 +1683,7 @@ function bindConfigList() {
   });
 
   $('#btn-new').addEventListener('click', () => {
+    const listScroll = window.scrollY;
     flushEditor();
     const cfg = {
       id: uid(),
@@ -1609,7 +1701,7 @@ function bindConfigList() {
     editingId = cfg.id;
     state.activeConfigId = cfg.id;
     refreshConfigViews();
-    openOptionsDetail(els.editor.closest('.tabpanel'));
+    openOptionsDetail(els.editor.closest('.tabpanel'), listScroll);
     els.name.focus();
     els.name.select();
   });
@@ -1648,7 +1740,6 @@ function bindTitleEdit() {
 
 function bindEditor() {
   els.name.addEventListener('input', () => {
-    els.name.title = els.name.value || T('opt_unnamed', '(未命名)');
     collectEditor();
     updatePreview();
     scheduleSave();
@@ -1785,6 +1876,7 @@ function insertAtCursor(textarea, text) {
 
 /** 给一个模板输入框装上「Tab 缩进」和「记住焦点」 */
 function bindTemplateBox(el) {
+  bindCodeEditor(el, 'request', T);
   el.addEventListener('focus', () => {
     focusedTemplate = el;
   });
@@ -1818,7 +1910,7 @@ function formatPreview(req, notes = []) {
   if (notes.length) {
     lines.push('');
     lines.push(T('opt_t_note', '—— 备注 ——'));
-    for (const n of notes) lines.push('· ' + n);
+    for (const n of notes) lines.push('- ' + n);
   }
   return lines.join('\n');
 }
@@ -1840,19 +1932,19 @@ function previewBlock(b, vars, ivars) {
   if (!b.request.trim()) return T('opt_t_notpl', '(请求模板为空)');
 
   const info = previewRequest(b.request, vars, b.path);
-  const notes = [T('opt_style_prefix', '写法：') + (info.request.style === 'raw' ? T('opt_style_raw', '原始 HTTP 报文') : 'curl') + T('opt_style_auto', '（自动识别）')];
+  const notes = [T('opt_style_prefix', '写法：') + (info.request.style === 'raw' ? T('opt_style_raw', '原始 HTTP 报文') : 'curl') + T('opt_style_auto', ' (自动识别)')];
   /* 预览一次只摊一个 model（一次请求就是一个 model）—— 填了多行时在这儿交代一句，
      免得看到地址里只有第一个就以为扩展不认后面几行（kniph 报过这个疑惑）。 */
   const mkey = modelVarFor(b.request, vars);
   const models = modelCandidates(b.request, vars);
   if (models.length > 1) {
     notes.push(
-      T('opt_model_rotate_a', 'model 轮换：') + mkey + T('opt_model_rotate_b', ' 填了 ') + models.length + T('opt_model_rotate_c', ' 个候选，上面摊的是第一个（') + models[0] + T('opt_model_rotate_d', '）；') +
+      T('opt_model_rotate_a', 'model 轮换：') + mkey + T('opt_model_rotate_b', ' 填了 ') + models.length + T('opt_model_rotate_c', ' 个候选，上面摊的是第一个 (') + models[0] + T('opt_model_rotate_d', ')；') +
       T('opt_model_rotate2', '「测试」和真翻译都会从它开始逐个试')
     );
   }
   if (info.missing.length) {
-    notes.push(T('opt_t_undef', '未定义的变量（按空串替换）：') + info.missing.map((m) => '{{' + m + '}}').join(' '));
+    notes.push(T('opt_t_undef', '未定义的变量 (按空串替换)：') + info.missing.map((m) => '{{' + m + '}}').join(' '));
   }
   for (const p of info.problems) notes.push(T('opt_t_problem', '问题：') + warnText(p));
   for (const w of info.warnings || []) notes.push(T('opt_t_hintlbl', '提示：') + warnText(w));
@@ -1866,12 +1958,12 @@ function previewBlock(b, vars, ivars) {
     const iinfo = previewRequest(imgTpl, ivars, b.path);
     const inotes = [];
     if (iinfo.missing.length) {
-      inotes.push(T('opt_t_undef', '未定义的变量（按空串替换）：') + iinfo.missing.map((m) => '{{' + m + '}}').join(' '));
+      inotes.push(T('opt_t_undef', '未定义的变量 (按空串替换)：') + iinfo.missing.map((m) => '{{' + m + '}}').join(' '));
     }
     for (const p of iinfo.problems) inotes.push(T('opt_t_problem', '问题：') + warnText(p));
     for (const w of iinfo.warnings || []) inotes.push(T('opt_t_hintlbl', '提示：') + warnText(w));
     for (const n of iinfo.notes) inotes.push(T('opt_t_fix', '修正：') + n);
-    out += '\n\n' + T('opt_imgtpl_sep', '══════ 图片请求模板（截图直传那一次用它）══════') + '\n\n' + formatPreview(iinfo.request, inotes);
+    out += '\n\n' + T('opt_imgtpl_sep', '══════ 图片请求模板 (截图直传那一次用它)══════') + '\n\n' + formatPreview(iinfo.request, inotes);
   }
   return out;
 }
@@ -1911,7 +2003,7 @@ function updatePreview() {
     const parts = [];
     nodes.forEach((node, i) => {
       const b = readBlock(node);
-      parts.push(`━━━━━━ ${blockTitle(i)}${b.enabled ? '' : T('opt_block_off', '（已勾掉，不参与轮换）')} ━━━━━━`);
+      parts.push(`━━━━━━ ${blockTitle(i)}${b.enabled ? '' : T('opt_block_off', ' (已勾掉，不参与轮换)')} ━━━━━━`);
       parts.push(previewBlock(b, vars, ivars));
     });
     els.preview.textContent = parts.join('\n\n');
@@ -2072,7 +2164,7 @@ function resultErrorHtml(result) {
 /**
  * 块头上那行「为什么挂」。
  *
- * 错误正文长这样：`HTTP 400 · {"code":20015,"message":"max_tokens …"}`，后面**还跟着我们自己
+ * 错误正文长这样：`HTTP 400 - {"code":20015,"message":"max_tokens …"}`，后面**还跟着我们自己
  * 加的一句提示**（「模型上下文装不下这个 max_tokens。…」）—— 所以整体 `JSON.parse` 必然失败。
  * 直接按 `"message"` 把那段捞出来最稳，两种包法都认（`{"error":{"message":…}}` 和
  * `{"code":…,"message":…}`）。捞不到才退回「压平空白截断」——那样至少不会把 `{ "error": {` 摆出来当理由。
@@ -2172,7 +2264,7 @@ function varValueSummary(variable) {
   if (isSecretVar(variable.name)) return '••••••';
   const lines = String(variable.value || '').split('\n').filter(line => line.trim());
   if (!lines.length) return '';
-  return lines.length > 1 ? lines[0] + ' · ' + T('opt_ui_value_lines', '共 $1$ 行', [String(lines.length)]) : lines[0];
+  return lines.length > 1 ? lines[0] + ' | ' + T('opt_ui_value_lines', '共 $1$ 行', [String(lines.length)]) : lines[0];
 }
 
 function moveVariable(id, to) {
@@ -2183,6 +2275,7 @@ function moveVariable(id, to) {
   state.vars = next;
   editingVarIdx = state.vars.indexOf(selected);
   renderVariableList();
+  syncModelChips();
   persist();
   updatePreview();
   return true;
@@ -2191,10 +2284,11 @@ function moveVariable(id, to) {
 function bindVars() {
   const editor = $('#vars-editor');
   $('#btn-add-var').addEventListener('click', () => {
+    const listScroll = window.scrollY;
     state.vars.push({name: '', value: ''});
     editingVarIdx = state.vars.length - 1;
     renderVars();
-    openOptionsDetail(editor.closest('.tabpanel'));
+    openOptionsDetail(editor.closest('.tabpanel'), listScroll);
     $('#var-name').focus();
     persist();
   });
@@ -2212,6 +2306,7 @@ function bindVars() {
     updateVarHeading(row);
     renderVarValue(row);
     renderVariableList();
+    syncModelChips();
     scheduleSave();
     updatePreview();
   });
@@ -2220,6 +2315,7 @@ function bindVars() {
     if (!row || event.target.readonly || event.target.readOnly) return;
     row.value = event.target.value;
     renderVariableList();
+    syncModelChips();
     scheduleSave();
     updatePreview();
   });
@@ -2232,11 +2328,11 @@ function bindVars() {
   $('#var-delete').addEventListener('click', async () => {
     const row = state.vars[editingVarIdx];
     if (!row || !await confirmAction(() => T('opt_delete_variable', '删除变量'),
-      () => T('opt_ui_delete_var', '确定删除「$1$」？', [row.name || T('opt_unnamed', '(未命名)')]), () => T('opt_delete_action', '删除'))) return;
+      () => T('opt_ui_delete_var', '确定删除「$1$」？', [row.name || T('opt_unnamed', '未命名')]), () => T('opt_delete_action', '删除'))) return;
     state.vars.splice(editingVarIdx, 1);
     editingVarIdx = Math.min(editingVarIdx, state.vars.length - 1);
-    if (editingVarIdx < 0) editor.closest('.tabpanel').classList.remove('show-detail');
     renderVars();
+    syncModelChips();
     persist();
     updatePreview();
   });
@@ -2244,27 +2340,28 @@ function bindVars() {
   els.builtinBody.addEventListener('click', async event => {
     const button = event.target.closest('[data-copy-variable]');
     if (!button) return;
-    const label = button.getAttribute('aria-label');
+    const tip = button.parentElement;
+    let message;
     try {
       await navigator.clipboard.writeText(button.dataset.copyVariable);
       button.innerHTML = uiIcon('check');
+      message = T('popup_copied', '已复制');
     } catch {
-      button.title = T('popup_copy_failed', '无法访问剪贴板');
-      return;
+      message = T('popup_copy_failed', '无法访问剪贴板');
     }
-    button.title = T('popup_copied', '已复制');
-    showSnackbar(T('popup_copied', '已复制'));
-    setTimeout(() => {
+    tip.content = message;
+    showSnackbar(message);
+    clearTimeout(button.copyFeedbackTimer);
+    button.copyFeedbackTimer = setTimeout(() => {
       button.innerHTML = uiIcon('copy');
-      button.title = label;
+      tip.content = button.getAttribute('aria-label');
     }, 1500);
   });
 }
 
 function updateVarHeading(variable) {
-  const name = variable.name || T('opt_unnamed', '(未命名)');
+  const name = variable.name || T('opt_unnamed', '未命名');
   $('#var-title').textContent = name;
-  $('#var-title').title = name;
 }
 
 function renderVarValue(variable) {
@@ -2275,9 +2372,7 @@ function renderVarValue(variable) {
   field.value = masked ? '••••••' : variable.value;
   const eye = $('#var-eye');
   eye.hidden = !secret;
-  eye.setAttribute('aria-pressed', String(secret && revealVariable));
-  eye.setAttribute('aria-label', masked ? T('opt_show', '显示') : T('opt_hide', '隐藏'));
-  eye.title = eye.getAttribute('aria-label');
+  updateSecretButton(eye, !secret || masked);
 }
 
 function renderVariableList() {
@@ -2291,15 +2386,17 @@ function renderVariableList() {
     total: state.vars.length,
     listEl: els.varsBody,
     onSelect: () => {
+      const listScroll = window.scrollY;
       editingVarIdx = index;
       renderVars();
-      openOptionsDetail($('#vars-editor').closest('.tabpanel'));
+      openOptionsDetail($('#vars-editor').closest('.tabpanel'), listScroll);
     },
     onMove: moveVariable
   })));
 }
 
 function renderVars() {
+  const editor = $('#vars-editor');
   if (editingVarIdx < 0 || editingVarIdx >= state.vars.length) editingVarIdx = state.vars.length ? 0 : -1;
   const variable = state.vars[editingVarIdx];
   if (selectedVariable !== variable) {
@@ -2307,9 +2404,12 @@ function renderVars() {
     selectedVariable = variable;
   }
   renderVariableList();
-  $('#vars-editor').hidden = !variable;
+  editor.hidden = !variable;
   $('#vars-empty').hidden = Boolean(variable);
-  if (!variable) return;
+  if (!variable) {
+    closeOptionsDetail(editor.closest('.tabpanel'));
+    return;
+  }
   $('#var-name').value = variable.name;
   $('#var-validation').textContent = '';
   updateVarHeading(variable);
@@ -2324,7 +2424,7 @@ function renderBuiltinVariables() {
     const description = escapeHtml(VAR_HINT_KEYS[key] ? T(VAR_HINT_KEYS[key], hint) : hint);
     const label = escapeHtml(T('opt_ui_copy_variable', '复制 $1$', [token]));
     return `<mdui-list-item class="builtin-row" nonclickable alignment="start"><mdui-collapse class="builtin-collapse" accordion><mdui-collapse-item value="open" class="builtin-collapse-item"><button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><code>${token}</code>${uiIcon('right')}</button><p>${description}</p></mdui-collapse-item></mdui-collapse>` +
-      `<mdui-button-icon slot="end-icon" variant="standard" data-copy-variable="${token}" aria-label="${label}" title="${label}">${uiIcon('copy')}</mdui-button-icon></mdui-list-item>`;
+      `<mdui-tooltip slot="end-icon" class="options-tooltip" content="${label}"><mdui-button-icon variant="standard" data-copy-variable="${token}" aria-label="${label}">${uiIcon('copy')}</mdui-button-icon></mdui-tooltip></mdui-list-item>`;
   }).join('');
   const syncBuiltins = () => {
     const mobile = narrowOptions.matches;
@@ -2370,7 +2470,7 @@ function renderOcrList() {
       id: p.id,
       name: p.name,
       sub: summarizeOcr(p),
-      active: p.id === state.ocr.activeId,
+      active: p.id === editingOcrId,
       index: idx,
       total: state.ocr.providers.length,
       listEl: els.ocrList,
@@ -2439,11 +2539,11 @@ function renderImageConfigList() {
   // 一条都没有：把引导摊在列表里，别只留个空框
   if (!list.length) {
     els.oName.value = T('opt_img_configs', '图片配置');
-    els.oName.title = '';
     const empty = document.createElement('p');
     empty.className = 'hint';
     empty.textContent = T('opt_image_list_empty', '在“配置”页给主请求或后备请求填写图片模板后，配置会显示在这里。');
     els.imgcfgList.appendChild(empty);
+    closeOptionsDetail(els.ocrEditor.closest('.tabpanel'));
     if (state.ocr.imageConfigId) {
       state.ocr.imageConfigId = '';
       scheduleSave();
@@ -2465,9 +2565,8 @@ function renderImageConfigList() {
   const index = config.fallbacks.findIndex(fallback => fallback.id === item.id);
   const source = item.main ? T('opt_main_req', '主请求')
     : T('opt_ui_fallback_index', '后备 $1$', [String(index + 1)]);
-  $('#image-request-source').textContent = T('opt_source_image_template', '$1$ · 图片模板。', [source]);
+  $('#image-request-source').textContent = T('opt_source_image_template', '$1$ - 图片模板。', [source]);
   els.oName.value = imageName;
-  els.oName.title = imageName;
   const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
   const imgCompareSet = new Set(compareEnabled ? imgSlotConfigIds() : []);
   for (let i = 0; i < list.length; i++) {
@@ -2478,7 +2577,7 @@ function renderImageConfigList() {
     els.imgcfgList.appendChild(sortableRow({
       id: c.id,
       name: c.name,
-      sub: it ? summarizeUrl(it.imageRequest, T('opt_empty', '(空)')) : T('opt_empty', '(空)'),
+      sub: it ? summarizeUrl(it.imageRequest, T('opt_empty', '空')) : T('opt_empty', '空'),
       active: c.id === state.ocr.imageConfigId,
       inCompare: imgCompareSet.has(c.id),
       index: i,
@@ -2495,12 +2594,13 @@ function renderImageConfigList() {
 }
 
 function selectImageConfig(id) {
+  const listScroll = window.scrollY;
   state.ocr.imageConfigId = id;
   renderImageConfigList();
   renderOcrPreview();
   els.ocrTestResult.hidden = true;
   persist(false);
-  openOptionsDetail(els.ocrEditor.closest('.tabpanel'));
+  openOptionsDetail(els.ocrEditor.closest('.tabpanel'), listScroll);
 }
 
 /**
@@ -2534,19 +2634,18 @@ function moveImageConfig(id, to) {
 /** 「禁用外置 OCR」是全局开关，不属于任何一条供应商 */
 function renderOcrDisabled() {
   const off = !!state.ocr.disabled;
+  const switchedMode = els.ocrEditor.classList.contains('is-imgcfg') !== off;
+  const provider = currentOcrProvider();
   els.oDisabled.checked = off;
 
-  /* 左栏整个换掉：直传时列「图片配置」（填了图片模板的那些），否则列 OCR 供应商。
-     右边供应商那套字段跟着收起来 —— 见 CSS 里的 #ocr-editor.is-imgcfg。
-     用不上的字段是**直接藏掉**（不是压暗）：压暗会连「测试」「请求预览」一起染上，
-     而那两块在直传模式下还在用，看着像被禁用。 */
+  els.ocrEditor.hidden = !off && !provider;
+  els.ocrEmpty.hidden = off || Boolean(provider);
   els.ocrList.hidden = off;
   els.imgcfgList.hidden = !off;
   els.ocrListTitle.textContent = off ? T('opt_img_configs', '图片配置') : T('opt_ui_ocr_list', 'OCR 列表');
+  $('#ocr-request-card').hidden = off;
+  $('#ocr-direct-tools').hidden = !off;
   $('#image-config-picker').hidden = !off;
-  /* 标题只有一个宿主（#o-name）：直传模式里它是只读的图片配置名，
-     不能换成另一个元素 —— 换了字体度量（letter-spacing/基线/行盒）必然细差。 */
-  els.oName.readOnly = off;
   els.btnOcrRename.hidden = off;
   $('#o-save-status').hidden = off;
   // 图片配置不能在 OCR 栏新建 —— 数据只有一份，维护入口也只留一个
@@ -2554,46 +2653,37 @@ function renderOcrDisabled() {
   els.ocrEditor.classList.toggle('is-imgcfg', off);
   // 先画列表（里面会把失效的选中项落回第一条），再决定测试按钮的状态
   if (off) renderImageConfigList();
-  else syncImageConfigUi(false);
+  else {
+    els.oName.value = provider?.name || '';
+    els.oName.placeholder = T('opt_unnamed', '未命名');
+    syncImageConfigUi(false);
+  }
+  els.oName.readOnly = off;
   els.oTestLabel.textContent = off ? T('opt_ui_image_test', '图片翻译测试') : T('opt_ui_ocr_test', 'OCR 测试');
   if (!off) $('#ocr-count').textContent = state.ocr.providers.length;
   /* 图是从哪一条发出去的 —— 图片模板挂在后备上时摊的是后备那一段，
      不说一句会让人以为预览摊错了（「我主请求里没写这个啊」）。 */
   $('#ocr-preview-privacy').textContent = off
-    ? T('opt_preview_masked_image', '预览使用示例图，凭据已遮蔽。')
-    : T('opt_preview_masked', '凭据已遮蔽。');
+    ? T('opt_preview_masked_image', '预览使用示例图，凭据已隐藏。')
+    : T('opt_preview_masked', '凭据已隐藏。');
+  if ((!off && !provider) || (switchedMode && narrowOptions.matches)) {
+    closeOptionsDetail(els.ocrEditor.closest('.tabpanel'));
+  }
 }
 
 function renderOcrEditor() {
   renderOcrDisabled();
   const p = currentOcrProvider();
 
-  /* 一条供应商都没有时才显示那个空态 —— 但「图片直传」模式下右边只剩说明 + 预览，
-     和有没有供应商无关，别被空态顶掉（顶掉了 #imgcfg-hint / 预览就没了）。 */
-  if (!p && !state.ocr.disabled) {
-    els.ocrEditor.hidden = true;
-    els.ocrEmpty.hidden = false;
-    return;
-  }
-
-  els.ocrEditor.hidden = false;
-  els.ocrEmpty.hidden = true;
   if (!p) {
-    renderOcrPreview(); // 直传模式 + 没有供应商：只留 #imgcfg-hint 和那份预览
+    if (state.ocr.disabled) renderOcrPreview();
     return;
   }
 
-  /* 直传模式下这个框显示的是图片配置名（renderImageConfigList 已写好），别被供应商名覆盖 */
-  if (!els.oName.readOnly) {
-    els.oName.value = p.name || '';
-    els.oName.title = els.oName.value;
-    els.oName.placeholder = T('opt_unnamed', '(未命名)');
-  }
   // 只翻译内置说明，用户自己编辑或导入的备注原样显示。
   const builtin = OCR_PROVIDERS.find(item => item.id === p.id && item.note === p.note);
   const noteText = builtin?.noteKey ? T(builtin.noteKey, p.note) : (p.note || '');
   els.oNote.textContent = noteText;
-  els.oNote.title = noteText;
   // 主请求 + 后备，和配置栏同一套块（blockHtml 的 ocr 变体）
   renderOcrBlocks(p);
 
@@ -2649,7 +2739,7 @@ function renderOcrPreview() {
   const parts = chain.map((item) => {
     const req = previewOcrRequest(item, OCR_SAMPLE_IMAGE, vars);
     const notes = (req.warnings || []).map(warnText);
-    if (req.style) notes.unshift(T('opt_style_prefix', '写法：') + (req.style === 'raw' ? T('opt_style_raw', '原始 HTTP 报文') : 'curl') + T('opt_style_auto', '（自动识别）'));
+    if (req.style) notes.unshift(T('opt_style_prefix', '写法：') + (req.style === 'raw' ? T('opt_style_raw', '原始 HTTP 报文') : 'curl') + T('opt_style_auto', ' (自动识别)'));
     if (/{{image(Base64|UrlEncoded)?}}/.test(String(item.request || ''))) {
     notes.push(T('opt_note_fake_image', `预览里的示例图，实际会换成真截图。`));
     }
@@ -2663,11 +2753,10 @@ function renderOcrPreview() {
 /** 把编辑框里的东西写回当前那条供应商。切走之前必须调一次。
     块的读写和配置栏**同一套**（`readBlock` + 按 DOM 顺序对回去），差别只是字段少两项。 */
 function collectOcrEditor() {
-  if (!readyTabs.has('ocr')) return null;
+  if (!readyTabs.has('ocr') || state.ocr.disabled || els.oName.readOnly) return null;
   const p = currentOcrProvider();
   if (!p) return null;
-  /* 直传模式下名称框显示的是图片配置名（另一个数据源），回写会把供应商改名 */
-  if (!els.oName.readOnly) p.name = els.oName.value.trim() || T('opt_unnamed_provider', '未命名供应商');
+  p.name = els.oName.value.trim() || T('opt_unnamed_provider', '未命名供应商');
 
   for (const node of els.ocrBlocks.querySelectorAll('.req-block')) {
     const isMain = node.dataset.id === p.id;
@@ -2688,13 +2777,14 @@ function collectOcrEditor() {
 }
 
 function selectOcr(id) {
+  const listScroll = window.scrollY;
   collectOcrEditor();
   editingOcrId = id;
   state.ocr.activeId = id;
   renderOcrList();
   renderOcrEditor();
   persist(false);
-  openOptionsDetail(els.ocrEditor.closest('.tabpanel'));
+  openOptionsDetail(els.ocrEditor.closest('.tabpanel'), listScroll);
 }
 
 function bindOcr() {
@@ -2710,7 +2800,6 @@ function bindOcr() {
 
   els.oName.addEventListener('input', () => {
     if (els.oName.readOnly) return;
-    els.oName.title = els.oName.value || T('opt_unnamed', '(未命名)');
     const p = currentOcrProvider();
     if (!p) return;
     p.name = els.oName.value;
@@ -2750,6 +2839,7 @@ function bindOcr() {
   });
 
   els.oDisabled.addEventListener('change', () => {
+    collectOcrEditor();
     state.ocr.disabled = els.oDisabled.checked;
     renderOcrDisabled();
     // 预览换对象了（供应商 ↔ 图片配置），上次的测试结果也不再是这一套的了
@@ -2759,6 +2849,7 @@ function bindOcr() {
   });
 
   els.btnOcrNew.addEventListener('click', () => {
+    const listScroll = window.scrollY;
     collectOcrEditor();
     // 新供应商的初始模板直接抄内置那条 —— 手抄一份的话，改了内置模板这里会漂。
     // **不预填备注**：原来塞过一句「照着内置那条改：换地址、模型名、提示词，占位符别动」——
@@ -2774,16 +2865,15 @@ function bindOcr() {
     renderOcrList();
     renderOcrEditor();
     // 落到名称框上（请求模板默认收起，聚焦它还得先摊块）
-    openOptionsDetail(els.ocrEditor.closest('.tabpanel'));
+    openOptionsDetail(els.ocrEditor.closest('.tabpanel'), listScroll);
     els.oName.focus();
     els.oName.select();
     scheduleSave();
   });
 
   els.btnOcrDuplicate.addEventListener('click', () => {
-    const src = currentOcrProvider();
+    const src = collectOcrEditor();
     if (!src) return;
-    collectOcrEditor();
     const copy = normalizeOcrProvider({
       ...src,
       id: '',
@@ -2798,11 +2888,12 @@ function bindOcr() {
 
   els.btnOcrDelete.addEventListener('click', async () => {
     const p = currentOcrProvider();
-    if (!p || state.ocr.providers.length <= 1) return;
+    if (state.ocr.disabled || !p || state.ocr.providers.length <= 1) return;
     if (!await confirmAction(() => T('opt_delete_ocr', '删除 OCR 配置'),
       () => T('opt_confirm_del_provider', '删除 OCR 供应商「$1$」？', [p.name]), () => T('opt_delete_action', '删除'))) return;
 
     const idx = state.ocr.providers.findIndex((x) => x.id === p.id);
+    if (idx < 0 || state.ocr.providers.length <= 1) return;
     state.ocr.providers.splice(idx, 1);
     // 内置的那两条会在 loadState 里被自动补齐 —— 删掉就得记一笔，否则下次启动又回来了
     if (BUILTIN_OCR_IDS.includes(p.id) && !state.ocr.hidden.includes(p.id)) {
@@ -2833,7 +2924,7 @@ function bindOcr() {
 
 function truncateText(s, n) {
   const t = String(s ?? '');
-    return t.length > n ? t.slice(0, n) + T('opt_truncated_suffix', '\n\n…（已截断，共 $1$ 字）', [String(t.length)]) : t;
+    return t.length > n ? t.slice(0, n) + T('opt_truncated_suffix', '\n\n… (已截断，共 $1$ 字)', [String(t.length)]) : t;
 }
 
 /** 剪切板里的第一张图。「里面没图」和「压根读不到」分开报 */
@@ -2895,7 +2986,7 @@ async function runOcrTest() {
   const item = off ? imageItem(target) : null;
   const fallbackIndex = target.fallbacks?.findIndex(fallback => fallback.id === item?.id) ?? -1;
   const label = escapeHtml(target.name) + (fallbackIndex >= 0
-    ? ' · ' + localizedTextHtml('opt_ui_fallback_index', '后备 $1$', [fallbackIndex + 1]) : '');
+    ? ' | ' + localizedTextHtml('opt_ui_fallback_index', '后备 $1$', [fallbackIndex + 1]) : '');
 
   const btn = els.ocrTestBtn;
   /* 剪切板读取可能花几百毫秒 —— 拿到图之前就禁用，双击不会并发两轮测试 */
@@ -2917,7 +3008,7 @@ async function runOcrTest() {
     return;
   }
 
-  const srcLabel = shot.sourceHtml + ' · ' + formatBytes(shot.bytes);
+  const srcLabel = shot.sourceHtml + ' | ' + formatBytes(shot.bytes);
   setTestCaption('#btn-ocr-test-label', off ? 'opt_translating' : 'opt_recognizing');
   box.innerHTML =
     '<div class="result-head"><i class="spin" aria-hidden="true"></i><span class="badge">' + localizedTextHtml('panel_requesting', '请求中…') + '</span>' +
@@ -2940,7 +3031,7 @@ async function runOcrTest() {
   const ocrFallback = /^后备 (\d+)$/.exec(r?.from || '');
   renderOcrTestResult({
     // 是后备成的就带上那一跳：不然只看到供应商名，不知道该改哪段
-      name: label + (ocrFallback ? ' · ' + localizedTextHtml('opt_ui_fallback_index', '后备 $1$', [ocrFallback[1]]) : ''),
+      name: label + (ocrFallback ? ' | ' + localizedTextHtml('opt_ui_fallback_index', '后备 $1$', [ocrFallback[1]]) : ''),
     srcLabel,
     r,
     err,
@@ -3012,13 +3103,8 @@ async function runOcrTest() {
      after —— 改完之后的副作用（有的设置要立刻刷预览 / 换主题）
 
    '#s-lang'（目标语言）不在表里 —— 它是「下拉 + 自己填」两个控件合成一个值，
-   单独走 renderTargetLang / bindTargetLang。
-   '#s-trigstyle'（按钮样式）也不在 —— 它是卡片组，不是原生控件，见 renderTriggerStyles。 */
+   单独走 renderTargetLang / bindTargetLang。预览卡片由 SETTING_CHOICES 绑定。 */
 const SETTING_MAP = [
-  {
-    sel: '#s-trigger', key: 'trigger', kind: 'value',
-    load: (v) => v, save: (el) => el.value
-  },
   {
     sel: '#s-ctx', key: 'contextMenu', kind: 'checked',
     load: (v) => !!v, save: (el) => el.checked
@@ -3041,16 +3127,6 @@ const SETTING_MAP = [
   {
     sel: '#s-framebridge', key: 'frameBridge', kind: 'checked',
     load: (v) => v !== false, save: (el) => !!el.checked
-  },
-  {
-    sel: '#s-slots', key: 'panelSlots', kind: 'number',
-    load: (v) => String(clampSlots(v)),
-    save: (el) => clampSlots(el.value),
-    // 条数一变，「新选配置放哪边」的显隐和主配置列表对比状态要立刻跟上
-    after: () => {
-      syncSlotInsertRow();
-      syncCompareViews();
-    }
   },
   {
     sel: '#s-slotinsert', key: 'slotInsert', kind: 'value',
@@ -3086,11 +3162,6 @@ const SETTING_MAP = [
     sel: '#s-font', key: 'fontSize', kind: 'number',
     load: (v) => v, save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.fontSize, 11, 48)
   },
-  {
-    sel: '#s-theme', key: 'theme', kind: 'value',
-    load: (v) => v, save: (el) => el.value,
-    after: () => applyTheme()
-  },
 
   {
     sel: '#s-showsrc', key: 'showOriginal', kind: 'checked',
@@ -3123,8 +3194,12 @@ const SETTING_MAP = [
     after: () => {
       updateTriggerSvgMsg();
       renderPreview();
-      renderTriggerStyles();
     }
+  },
+  {
+    sel: '#s-trigsvg-palette', key: 'triggerSvgFollowPalette', kind: 'checked',
+    load: (v) => v === true, save: (el) => el.checked,
+    after: () => renderPreview()
   }
 ];
 
@@ -3281,16 +3356,10 @@ function renderPanelPreview() {
   panel.classList.toggle("no-max-h", mh === 0);
   panel.style.setProperty("--rt-max-h", mh + "vh");
 
-  /* 主题跟**面板的 theme 设置**，不跟设置页自己的外观。 */
-  const pvLight = (() => {
-    const t = s.theme || "auto";
-    if (t === "light") return true;
-    if (t === "dark") return false;
-    return !(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  })();
-  window.RTM3Theme.apply(host, s.themeColor, pvLight ? "light" : "dark");
-  panel.classList.toggle("light", pvLight);
-  panel.dataset.rtTheme = pvLight ? "light" : "dark";
+  const mode = document.documentElement.dataset.theme;
+  window.RTM3Theme.apply(host, s.themeColor, mode);
+  panel.classList.toggle("light", mode === "light");
+  panel.dataset.rtTheme = mode;
 
   /* 补齐「正在显示」这件事本身：真面板显示时是 .rt-panel.show、状态灯带 ok。
      少了这两样，预览的布局和真面板就有差别（show 参与 CSS 的显示规则）。 */
@@ -3331,7 +3400,7 @@ function renderPanelPreview() {
     const langSel = host.shadowRoot.querySelector(".rt-lang");
     const cfgs = (state.configs || []).filter((c) => c && c.name);
     if (cfgSel) {
-  const list = cfgs.length ? cfgs : [{ id: "", name: T('opt_no_config', '（没有配置）') }];
+  const list = cfgs.length ? cfgs : [{ id: "", name: T('opt_no_config', '(没有配置)') }];
       cfgSel.textContent = "";
       for (const c of list) {
         const o = document.createElement("option");
@@ -3466,8 +3535,7 @@ function updateSettingHelpLabels(root = document) {
     if (!button) continue;
     const title = label.firstElementChild.textContent.trim();
     const name = T('opt_setting_info_label', '查看「$1$」的说明', [title]);
-    button.title = name;
-    button.setAttribute('aria-label', name);
+    setUiLabel(button, name);
   }
   for (const field of root.querySelectorAll('mdui-text-field[type=number]')) {
     const label = field.id ? root.querySelector(`label[for="${field.id}"]`) : null;
@@ -3484,12 +3552,11 @@ function bindSettingHelp(root) {
     const button = document.createElement('mdui-button-icon');
     button.variant = 'standard';
     button.className = 'setting-info';
-    button.title = name;
     button.setAttribute('aria-label', name);
     button.setAttribute('aria-haspopup', 'dialog');
     button.innerHTML = uiIcon('info');
     button.addEventListener('click', () => showActionDialog(() => label.firstElementChild.textContent.trim(), () => settingHelp(label.dataset.settingHelp)));
-    label.append(button);
+    label.append(tooltipFor(button, name));
   }
 }
 
@@ -3560,10 +3627,12 @@ function renderSettings() {
   }
   syncSlotInsertRow();
   syncPanelHeightMode();
+  refreshCodeEditor(els.panelCss);
+  refreshCodeEditor(els.trigSvg);
 
-  // 这两条不是原生控件驱动的，单独走
   renderTargetLang();
-  renderTriggerStyles();
+  renderSettingsChoices();
+  updateContextMenuLabels();
   updateTriggerSvgMsg();
   renderPreview();
   renderHistory();
@@ -3578,14 +3647,6 @@ function renderSettings() {
  * 为什么重翻要走 runRequest 而不是「再翻一次网页选区」：记录里存的是**当时那段原文**，
  * 用户想用**当前配置**重试它 —— 和网页上选没选中文字无关。
  */
-function setIconBtnTip(btn, text) {
-  if (!btn) return;
-  const label = String(text || '');
-  btn.setAttribute('aria-label', label);
-  const tip = btn.closest('mdui-tooltip');
-  if (tip) tip.content = label;
-}
-
 function updateHistoryExpanders() {
   const list = $('#history-list');
   if (!list || list.closest('[hidden]')) return;
@@ -3648,7 +3709,7 @@ function renderHistory() {
     const now = getConfig(state, state.activeConfigId);
     const was = h.configName || '';
     return now && was && now.name !== was
-      ? T('opt_redo_with_hint', '用「$1$」重翻这条（当时用的是「$2$」）', [now.name, was])
+      ? T('opt_redo_with_hint', '用「$1$」重翻这条 (当时用的是「$2$」)', [now.name, was])
       : T('opt_redo_hint', '用当前配置重翻这条原文');
   };
 
@@ -3663,7 +3724,7 @@ function renderHistory() {
       const idx = all.indexOf(h);
       const metaParts = [
         `<span class="h-time">${escapeHtml(fmt(h.ts))}</span>`,
-        h.configName ? `<span class="h-cfg" title="${escapeHtml(h.configName)}">${escapeHtml(h.configName)}</span>` : '',
+        h.configName ? `<span class="h-cfg">${escapeHtml(h.configName)}</span>` : '',
         h.lang ? `<span class="h-lang">${escapeHtml(h.lang)}</span>` : ''
       ].filter(Boolean);
       const srcText = String(h.src || '');
@@ -3679,7 +3740,7 @@ function renderHistory() {
       return (
         `<div class="history-item" data-hi="${idx}">` +
         `<div class="h-head">` +
-        `<div class="h-meta">${metaParts.join('<span class="h-sep" aria-hidden="true">·</span>')}</div>` +
+        `<div class="h-meta">${metaParts.join('<span class="h-sep" aria-hidden="true">|</span>')}</div>` +
         `<div class="h-acts">` +
         `<mdui-tooltip content="${copyLabel}"><mdui-button-icon class="h-act" data-act="copy" data-ui-icon="copy" aria-label="${copyLabel}"></mdui-button-icon></mdui-tooltip>` +
         `<mdui-tooltip content="${redoLabel}"><mdui-button-icon class="h-act" data-act="redo" data-ui-icon="retry" aria-label="${redoLabel}"></mdui-button-icon></mdui-tooltip>` +
@@ -3704,12 +3765,12 @@ function flashHistoryCopyIcon(btn, ok) {
   btn.dataset.uiIcon = ok ? 'check' : 'copy';
   fillUiIcons(btn);
   btn.classList.toggle('is-done', ok);
-  setIconBtnTip(btn, T(ok ? 'opt_copied' : 'opt_copy_failed', ok ? '已复制' : '复制失败'));
+  setUiLabel(btn, T(ok ? 'opt_copied' : 'opt_copy_failed', ok ? '已复制' : '复制失败'));
   btn._copyTimer = setTimeout(() => {
     btn.dataset.uiIcon = 'copy';
     fillUiIcons(btn);
     btn.classList.remove('is-done');
-    setIconBtnTip(btn, restoreLabel);
+    setUiLabel(btn, restoreLabel);
   }, 1400);
 }
 
@@ -3752,7 +3813,7 @@ async function onHistoryAction(e) {
     const oldLabel = btn.getAttribute('aria-label') || T('panel_retry', '重新翻译');
     btn.disabled = true;
     btn.loading = true;
-    setIconBtnTip(btn, T('opt_translating', '翻译中…'));
+    setUiLabel(btn, T('opt_translating', '翻译中…'));
     try {
       const vars = buildVars(state, String(h.src || ''), {});
       const r = await localizeResult(await runRequest({
@@ -3778,58 +3839,96 @@ async function onHistoryAction(e) {
     } finally {
       btn.loading = false;
       btn.disabled = false;
-      setIconBtnTip(btn, oldLabel);
+      setUiLabel(btn, oldLabel);
     }
   }
 }
 /* ---- 翻译按钮 ---- */
 
-function syncTriggerPreviewSelection(cur) {
-  for (const card of document.querySelectorAll('#trig-previews .trig-preview-card')) {
-    card.classList.toggle('is-selected', card.dataset.cardStyle === cur);
+const SETTING_CHOICES = [
+  {
+    id: 's-trigger',
+    setting: 'trigger',
+    choices: [
+      ['button', 'opt_set_041', webChoiceScene('<span class="choice-trigger"></span>')],
+      ['auto', 'opt_set_042', miniaturePanel(1, true)],
+      ['off', 'opt_set_043', webChoiceScene(
+        '<span class="choice-menu"><span class="choice-line"></span>' +
+        '  <span class="choice-menu-action">' + uiIcon('translate') +
+        '    <span data-i18n="trigger_translate"></span></span></span>'
+      )]
+    ]
+  },
+  {
+    id: 'trig-previews',
+    setting: 'triggerStyle',
+    choices: TRIGGER_STYLES.map(({ id, key }) => [
+      id, key || 'opt_preview_logo',
+      webChoiceScene('<span class="choice-trigger" data-preview-style="' + id + '"></span>')
+    ])
+  },
+  {
+    id: 's-slots',
+    setting: 'panelSlots',
+    choices: ['opt_set_057', 'opt_set_058', 'opt_set_059', 'opt_set_060'].map((key, index) => [
+      String(index + 1), key, miniaturePanel(index + 1)
+    ])
+  }
+];
+
+function webChoiceScene(overlay) {
+  return '<span class="choice-page-toolbar"></span>' +
+    '<span class="choice-page-text"><span class="choice-line"></span><span class="choice-line"></span>' +
+    '<span class="choice-selection" data-i18n="opt_preview_selection"></span>' +
+    '<span class="choice-line"></span></span>' + overlay;
+}
+
+function miniaturePanel(count, overlay = false) {
+  const line = '<span class="choice-line"></span>';
+  const panel = '<span class="choice-panel' + (overlay ? ' choice-panel--overlay' : '') + '">' +
+    '<span class="choice-panel-toolbar">' + line + uiIcon('pin') + uiIcon('close') + '</span>' +
+    '<span class="choice-panel-src">' + line + '</span>' +
+    '<span class="choice-panel-results">' +
+      ('<span class="choice-panel-result">' + line + line + '</span>').repeat(count) +
+    '</span></span>';
+  return overlay ? webChoiceScene(panel) : panel;
+}
+
+function renderSettingsChoices() {
+  for (const { id, setting, choices } of SETTING_CHOICES) {
+    const group = document.getElementById(id);
+    if (!group.children.length) {
+      group.innerHTML = choices.map(([value, key, scene]) => `
+        <label class="setting-choice">
+          <input type="radio" name="${id}" value="${value}" aria-labelledby="${id}-${value}-caption">
+          <span class="choice-scene" aria-hidden="true">${scene}</span>
+          <span class="choice-caption">
+            <span class="choice-check" aria-hidden="true">${uiIcon('check')}</span>
+            <span id="${id}-${value}-caption" class="choice-label-text" data-i18n="${key}"></span>
+          </span>
+        </label>`).join('');
+    }
+    const stored = String(state.settings[setting]);
+    const value = choices.some(([id]) => id === stored) ? stored : choices[0][0];
+    for (const input of group.querySelectorAll('input')) input.checked = input.value === value;
+    window.RTI18n.applyI18n(group);
   }
 }
 
-function selectTriggerStyle(id) {
-  const next = getTriggerStyle(id).id;
-  setSingleValue(els.trigStyles, next);
-  state.settings.triggerStyle = next;
-  syncTriggerPreviewSelection(next);
-  // 切到「自定义」而图标栏是空的 → 那一行要跳出来提醒（切回去就得消失）
-  updateTriggerSvgMsg();
-  renderPreview();
-  scheduleSave();
-}
-
-function renderTriggerStyles() {
-  // 用 getTriggerStyle 归一过一次：存档里留着已经删掉的预设（比如原来的「笔尖」）时，
-  // 直接比 id 会一张卡都点不亮
-  const cur = getTriggerStyle(state.settings.triggerStyle).id;
-  els.trigStyles.replaceChildren(...TRIGGER_STYLES.map(style => {
-    const btn = document.createElement('mdui-segmented-button');
-    btn.value = style.id;
-    btn.textContent = style.key ? T(style.key, style.name) : style.name;
-    return btn;
-  }));
-  setSingleValue(els.trigStyles, cur);
-
-  const previews = $('#trig-previews');
-  if (previews && previews.children.length !== TRIGGER_STYLES.length) {
-    previews.replaceChildren(...TRIGGER_STYLES.map(style => {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'trig-preview-card';
-      card.dataset.cardStyle = style.id;
-      card.setAttribute('aria-label', style.key ? T(style.key, style.name) : style.name);
-      const preview = document.createElement('div');
-      preview.className = 'trig-preview';
-      preview.dataset.previewStyle = style.id;
-      card.append(preview);
-      card.addEventListener('click', () => selectTriggerStyle(style.id));
-      return card;
-    }));
+function bindSettingsChoices() {
+  for (const { id, setting } of SETTING_CHOICES) {
+    document.getElementById(id).addEventListener('change', ({ target }) => {
+      state.settings[setting] = setting === 'panelSlots' ? clampSlots(target.value) : target.value;
+      scheduleSave();
+      if (setting === 'panelSlots') {
+        syncSlotInsertRow();
+        syncCompareViews();
+      } else if (setting === 'triggerStyle') {
+        updateTriggerSvgMsg();
+        renderPreview();
+      }
+    });
   }
-  syncTriggerPreviewSelection(cur);
 }
 
 /** 自定义 SVG 的检查结果 + 「选了自定义却没填图标」的提醒，都写在这一行里 */
@@ -3837,13 +3936,19 @@ function updateTriggerSvgMsg() {
   if (!els.trigSvgMsg) return;
   const raw = els.trigSvg.value.trim();
   const style = getTriggerStyle(state.settings.triggerStyle);
+  const editor = $('#trigger-svg-card');
+  const hideEditor = style.id !== 'custom';
+  if (editor.hidden !== hideEditor) {
+    editor.hidden = hideEditor;
+    settingsDir?.refreshSearch();
+  }
   if (!raw) {
     // 没填图标本身没什么好说的 —— 除非现在选的是「自定义」，那按钮上顶着的
     // 是个占位图标，得说一声（不做静默回退）
     if (style.id === 'custom') {
       els.trigSvgMsg.hidden = false;
       els.trigSvgMsg.className = 'trig-svg-msg warn';
-      els.trigSvgMsg.textContent = T('opt_custom_icon_empty', '填写 SVG 前，网页上的翻译按钮使用示例图标。');
+      els.trigSvgMsg.textContent = T('opt_custom_icon_empty', '填写 SVG 前，网页上的翻译按钮使用默认翻译图标。');
     } else {
       els.trigSvgMsg.hidden = true;
       els.trigSvgMsg.textContent = '';
@@ -3855,7 +3960,7 @@ function updateTriggerSvgMsg() {
   els.trigSvgMsg.className = 'trig-svg-msg' + (svg ? ' ok' : ' bad');
   els.trigSvgMsg.textContent = svg
       ? T('opt_icon_used', '这段用上了')
-      : T('opt_icon_not_used', '这段没用上 —— ') + reason + T('opt_icon_not_used_tail', '。改好之前按钮还是显示上面的预设。');
+      : T('opt_icon_not_used', '这段没用上 —— ') + reason + T('opt_icon_not_used_tail', '。修正前，网页按钮使用默认翻译图标。');
 }
 
 /* 预览活在自己的 shadow root 里，注入的是和真实按钮**同一份** TRIGGER_CSS ——
@@ -3865,17 +3970,9 @@ function ensurePreviewRoot(preview) {
   const root = preview.attachShadow({ mode: 'open' });
   root.innerHTML =
     '<style>' + TRIGGER_CSS + '</style>' +
-    '<style>:host { display: flex; align-items: center; justify-content: center; } .rt-trigger { position: relative; display: flex; box-sizing: border-box; flex: none; }</style>' +
+    '<style>:host { display: block; } .rt-trigger { position: relative; display: flex; box-sizing: border-box; }</style>' +
     '<div class="rt-trigger"><span class="rt-ico"></span></div>';
   return root;
-}
-
-/* 一张卡画哪个图标：Logo 没有 svg 字段，它的图标就是品牌标；自定义画的是
-   用户自己那段（没填就空着，别拿示例图标顶着 —— 那会让人以为自定义长这样）。
-   ⚠️ 用户那段只能进「自定义」这一张卡：它写进 state 后对所有卡片都可见，谁先读到谁就画错。 */
-function previewIcon(style, customSvg) {
-  if (style.id === 'custom') return customSvg;
-  return style.svg || BRAND_MARK_SVG;
 }
 
 function renderPreview() {
@@ -3884,15 +3981,28 @@ function renderPreview() {
   const size = clampTriggerSize(state.settings.triggerSize);
   // 非法的那段会被 parseTriggerSvg 拦成空串，于是自定义卡片空着、页面按钮回落到预设
   const customSvg = parseTriggerSvg(state.settings.triggerSvg).svg;
-  for (const preview of document.querySelectorAll('.trig-preview')) {
-    const s = getTriggerStyle(preview.dataset.previewStyle);
+  for (const preview of document.querySelectorAll('.choice-trigger')) {
+    preview.style.setProperty('--choice-trigger-size', size + 'px');
+    const preset = preview.dataset.previewStyle;
+    const { id, markup, defaultIcon, followsPalette } = resolveTriggerAppearance(
+      preset || state.settings.triggerStyle, customSvg, state.settings.triggerSvgFollowPalette
+    );
+    // 自定义样式卡留空，划词行为预览展示网页实际使用的回退图标。
+    const empty = Boolean(preset && defaultIcon);
     const root = ensurePreviewRoot(preview);
     const el = root.querySelector('.rt-trigger');
-    el.className = 'rt-trigger s-' + s.id + (light ? ' light' : '');
+    el.className = 'rt-trigger s-' + id + (light ? ' light' : '');
+    el.classList.toggle('default-icon', defaultIcon && !empty);
+    el.classList.toggle('follows-palette', followsPalette && !empty);
     el.style.setProperty('--rt-tr-size', size + 'px');
-    el.style.setProperty('--rt-tr-radius', s.round ? (size * 0.29).toFixed(2) + 'px' : '50%');
+    el.style.setProperty('--rt-tr-radius', id === 'badge' ? (size * 0.29).toFixed(2) + 'px' : '50%');
     el.style.setProperty('--rt-tr-font', (size * 0.47).toFixed(2) + 'px');
-    root.querySelector('.rt-ico').innerHTML = previewIcon(s, customSvg);
+    const icon = empty ? '' : markup;
+    const holder = root.querySelector('.rt-ico');
+    if (holder.__markup !== icon) {
+      holder.innerHTML = icon;
+      holder.__markup = icon;
+    }
   }
 }
 
@@ -3903,8 +4013,7 @@ function updatePaletteLabels() {
   document.querySelectorAll('#palette-menu button').forEach(button => {
     const spec = colorNames[button.dataset.color];
     if (!spec) return;
-    button.title = T(...spec);
-    button.setAttribute('aria-label', button.title);
+    setUiLabel(button, T(...spec));
   });
 }
 function updatePalette() {
@@ -3921,15 +4030,15 @@ function bindPalette() {
     const button = document.createElement('button');
     button.type = 'button'; button.dataset.color = name;
     button.style.setProperty('--swatch', seed);
-    button.title = T(...colorNames[name]);
-    button.setAttribute('aria-label', button.title);
+    const label = T(...colorNames[name]);
+    button.setAttribute('aria-label', label);
     button.addEventListener('click', () => {
       state.settings.themeColor = name;
       applyTheme();
       dropdown.open = false;
       persist(false);
     });
-    menu.append(button);
+    menu.append(tooltipFor(button, label));
   }
   const tip = dropdown.querySelector('mdui-tooltip');
   dropdown.addEventListener('open', (e) => {
@@ -3952,61 +4061,163 @@ function bindPalette() {
   updatePalette();
 }
 
-/** 设置页自己也跟着主题走（划词面板由 content.js 单独处理） */
-function applyTheme() {
-  const t = (state && state.settings && state.settings.theme) || 'auto';
-  let dark = true;
-  if (t === 'light') dark = false;
-  else if (t === 'auto') {
-    const q = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
-    dark = q ? !q.matches : true;
-  }
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  window.RTM3Theme.apply(document.documentElement, state?.settings?.themeColor, dark ? 'dark' : 'light');
-  updatePalette();
-  if (document.getElementById('panel-preview')?.shadowRoot) renderPanelPreview();
-  $('#theme-toggle').setAttribute('aria-pressed', String(dark));
+const THEME_MODES = [
+  ['auto', 'themeAuto', 'opt_theme_auto'],
+  ['light', 'themeLight', 'opt_theme_light'],
+  ['dark', 'themeDark', 'opt_theme_dark']
+];
 
-  renderPreview(); // 预览里的按钮底色也跟着主题变
+function bindTopActions() {
+  const more = $('#top-more');
+  const toggle = $('#top-more-toggle');
+  const tip = toggle.closest('mdui-tooltip');
+  const toolbar = $('#top-more-tools');
+  const buttons = [...toolbar.querySelectorAll('mdui-button-icon')];
+  const pickers = [$('#palette-dropdown'), $('#ui-lang-dropdown')];
+  const directLink = $('.direct-top-actions .github-link');
+  const toolbarLink = $('.github-tool-link');
+  for (const name of ['href', 'target', 'rel']) toolbarLink.setAttribute(name, directLink.getAttribute(name));
+
+  const cycleTheme = () => {
+    const index = THEME_MODES.findIndex(([mode]) => mode === state.settings.theme);
+    state.settings.theme = THEME_MODES[(index + 1) % THEME_MODES.length][0];
+    applyTheme();
+    persist(false);
+  };
+  $('#theme-toggle').addEventListener('click', cycleTheme);
+  $('#top-more-theme').addEventListener('click', cycleTheme);
+
+  let nextPicker;
+  toolbar.addEventListener('click', event => {
+    const button = event.target.closest('mdui-button-icon');
+    if (!button || button.disabled) return;
+    const picker = pickers.find(item => item.id === button.dataset.topDropdown);
+    if (!picker && button !== toolbarLink) return;
+    nextPicker = picker;
+    more.open = false;
+  });
+  toolbar.addEventListener('keydown', event => {
+    const enabled = buttons.filter(button => !button.disabled);
+    const index = enabled.indexOf(event.target.closest('mdui-button-icon'));
+    if (event.key === 'Tab') {
+      if (enabled[index + (event.shiftKey ? -1 : 1)]) event.stopPropagation();
+      return;
+    }
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const right = event.key === 'ArrowRight';
+    const forwards = right !== (getComputedStyle(toolbar).direction === 'rtl');
+    const next = index < 0 ? (forwards ? 0 : enabled.length - 1)
+      : (index + (forwards ? 1 : -1) + enabled.length) % enabled.length;
+    enabled[next]?.focus();
+  });
+  more.addEventListener('open', event => {
+    if (event.target !== more) return;
+    tip.open = false;
+    tip.disabled = true;
+    toggle.setAttribute('aria-expanded', 'true');
+  });
+  more.addEventListener('close', event => {
+    if (event.target === more) toggle.setAttribute('aria-expanded', 'false');
+  });
+  more.addEventListener('opened', event => {
+    if (event.target === more && document.activeElement === toolbar) buttons[0].focus();
+  });
+
+  for (const dropdown of [more, ...pickers]) {
+    let returnFocus = false;
+    dropdown.addEventListener('close', event => {
+      if (event.target === dropdown) returnFocus = dropdown.contains(document.activeElement);
+    });
+    dropdown.addEventListener('closed', event => {
+      if (event.target !== dropdown) return;
+      const focused = document.activeElement;
+      if (returnFocus && compactOptions.matches && (focused === document.body || dropdown.contains(focused))) {
+        toggle.focus();
+      }
+    });
+  }
+  more.addEventListener('closed', event => {
+    if (event.target !== more) return;
+    tip.disabled = false;
+    if (nextPicker && compactOptions.matches) nextPicker.open = true;
+    nextPicker = undefined;
+  });
+
+  window.addEventListener('resize', () => {
+    nextPicker = undefined;
+    more.open = false;
+    for (const picker of pickers) picker.open = false;
+  });
 }
 
+function applyTheme() {
+  const { theme, themeColor } = state.settings;
+  const [configuredMode, icon, label] = THEME_MODES.find(([mode]) => mode === theme) || THEME_MODES[0];
+  const mode = window.RTM3Theme.resolveMode(configuredMode);
+  document.documentElement.dataset.theme = mode;
+  window.RTM3Theme.apply(document.documentElement, themeColor, mode);
+  const title = T(label);
+  for (const button of [$('#theme-toggle'), $('#top-more-theme')]) {
+    if (button.dataset.themeMode !== configuredMode) {
+      button.innerHTML = uiIcon(icon);
+      button.dataset.uiIcon = icon;
+      button.dataset.themeMode = configuredMode;
+    }
+    setUiLabel(button, title);
+  }
+  updatePalette();
+  if ($('#panel-preview')?.shadowRoot) renderPanelPreview();
+  renderPreview();
+}
+
+function updateContextMenuLabels() {
+  for (const label of document.querySelectorAll('[data-context-action]')) {
+    label.textContent = T('opt_context_action_label', '', [T(label.dataset.contextAction)]);
+  }
+}
 
 function bindSettings() {
   bindTargetLang();
+  bindSettingsChoices();
+  bindCodeEditor(els.panelCss, 'css', T);
+  bindCodeEditor(els.trigSvg, 'svg', T);
+  $('#trigsvg-palette-label').addEventListener('click', (e) => {
+    e.preventDefault();
+    const control = $('#s-trigsvg-palette');
+    control.focus();
+    control.click();
+  });
 
   /* 快捷键：Chromium 不给扩展改快捷键的 API（只有 getAll / onCommand —— e2e 实证
      chrome.commands.update 根本不存在），所以这里只能「显示当前绑定 + 跳转浏览器设置页」。
      重载扩展不算重新安装，manifest 里新加的 commands 不会自动绑（Alt+T 空绑的根因）——
      全新安装才会带上，否则去浏览器设置页手动设一次。 */
   if (chrome.commands && chrome.commands.getAll) {
-    /* 这三条和 manifest 的 commands 描述是同一批文案（cmdTranslateSelection 等），
-       共用 key —— 否则设置页和快捷键设置页会显示两种语言的同一个功能。 */
     const render = () => {
-      const NAMES = {
-        'translate-selection': T('cmdTranslateSelection', '翻译选中的文字'),
-        'shot-translate': T('cmdShotTranslate', '框选截图翻译'),
-        'ocr-clipboard': T('cmdOcrClipboard', '翻译剪切板中的截图')
-      };
       chrome.commands.getAll((list) => {
-        const rows = Object.entries(NAMES).flatMap(([name, label]) => {
-          const cur = (list.find((c) => c.name === name) || {}).shortcut;
-          const nameNode = document.createElement('span');
-          nameNode.textContent = label;
-          const value = document.createElement(cur ? 'kbd' : 'span');
-          value.textContent = cur ? cur.split('+').join(' + ') : T('opt_hotkey_unset', '未设置');
-          return [nameNode, value];
-        });
-        $('#hotkey-list').replaceChildren(...rows);
+        for (const cell of document.querySelectorAll('#hotkey-list [data-command]')) {
+          const shortcut = list.find(({ name }) => name === cell.dataset.command)?.shortcut;
+          if (shortcut) {
+            const key = document.createElement('kbd');
+            key.textContent = shortcut.split('+').join(' + ');
+            cell.replaceChildren(key);
+          } else {
+            cell.textContent = T('opt_hotkey_unset', '未设置');
+          }
+        }
       });
     };
     refreshHotkeysFn = render;
     render();
     $('#btn-hotkey-open').addEventListener('click', () => {
       // Edge 和 Chromium 的快捷键设置页路径同名，只有协议头不同
-      const url = /^edge/i.test(navigator.userAgent)
-        ? 'edge://extensions/shortcuts'
-        : 'chrome://extensions/shortcuts';
-      chrome.tabs.create({ url });
+      if (globalThis.browser?.commands?.openShortcutSettings) {
+        globalThis.browser.commands.openShortcutSettings();
+      } else {
+        const scheme = /\bEdg\//i.test(navigator.userAgent) ? 'edge' : 'chrome';
+        chrome.tabs.create({ url: scheme + '://extensions/shortcuts' });
+      }
       // 从设置页回来时刷新一遍绑定显示（用户可能刚设完）
       chrome.windows.getCurrent((w) => {
         if (w && typeof w.id === 'number') {
@@ -4055,7 +4266,7 @@ function bindSettings() {
      它本质就是一组 CSS 变量覆盖，所以「预设」和「自定义」用的是同一套机制 ——
      以后想加第四个配色，往这里加一段示例就行，不用再动主题逻辑。 */
   const PANEL_CSS_WARM = [
-    '/* 护眼暖色（参照 Gruvbox Dark 的暖褐基调；对比度已验过：正文 11.2、次要 6.7）',
+    '/* 护眼暖色 (参照 Gruvbox Dark 的暖褐基调；对比度已验过：正文 11.2、次要 6.7)',
     '   只覆盖颜色变量，不动布局 —— 想微调就改这里的值 */',
     '#rt-panel {',
     '  --rt-bg: #181713;',
@@ -4084,11 +4295,6 @@ function bindSettings() {
     setPvVisible(document.getElementById('panel-preview').hidden);
   });
   els.btnPanelCssClear.addEventListener('click', () => setPanelCss(''));
-
-  els.trigStyles.addEventListener('change', () => {
-    if (!keepSingleValue(els.trigStyles, getTriggerStyle(state.settings.triggerStyle).id)) return;
-    selectTriggerStyle(els.trigStyles.value);
-  });
 
   // 示例图标 / 清空：都走 input 事件，保存和预览跟着走同一套
   const setTriggerSvg = (value) => {
@@ -4187,7 +4393,7 @@ function pickImportConfigs(parsed, exportedAt) {
       const dup = mine.has(c.name) ? `<span class="imp-sub">${localizedTextHtml('opt_import_dup', '同名，导入后会覆盖现有的这条')}</span>` : '';
       const host = requestHostOf(c.request || '');
       return (`<mdui-checkbox class="imp-row" data-ci="${i}" checked>` +
-        `<span class="imp-row-copy"><span class="imp-name">${c.name ? escapeHtml(c.name) : localizedTextHtml('opt_unnamed', '(未命名)')}</span>` +
+        `<span class="imp-row-copy"><span class="imp-name">${c.name ? escapeHtml(c.name) : localizedTextHtml('opt_unnamed', '未命名')}</span>` +
         (host ? '<span class="imp-sub">' + escapeHtml(host) + '</span>' : '') +
         dup +
         '</span>' +
@@ -4345,6 +4551,7 @@ function downloadJson(text) {
 async function bindUiLang() {
   const dropdown = $('#ui-lang-dropdown');
   const toggle = $('#ui-lang-toggle');
+  const languageTool = $('#top-more-tools [data-top-dropdown="ui-lang-dropdown"]');
   const sel = $('#s-ui-lang');
   const status = $('#ui-lang-status');
   const statusText = $('#ui-lang-status-text');
@@ -4427,10 +4634,10 @@ async function bindUiLang() {
       if (usable.length) {
         say(T('opt_ui_lang_count_pre', '核实到') + ' ' + usable.length + ' ' + T('opt_ui_lang_count_post', '种可用语言，选中即会下载。'), false, true);
       } else {
-        say(T('opt_ui_lang_none', '清单里没有可用的语言包（文件都取不到）。'), true);
+        say(T('opt_ui_lang_none', '清单里没有可用的语言包 (文件都取不到)。'), true);
       }
     } catch {
-      say(T('opt_ui_lang_offline', '取不到语言清单（离线或被挡），先用内置中文。'), true);
+      say(T('opt_ui_lang_offline', '取不到语言清单 (离线或被挡)，先用内置中文。'), true);
     } finally {
       probed = true;
       probing = false;
@@ -4487,12 +4694,14 @@ async function bindUiLang() {
     }
     say(T('opt_ui_lang_dl', '正在下载…'));
     if (toggle) toggle.disabled = true;
+    languageTool.disabled = true;
     localSwitch = true;
     let r;
     try {
       r = await api.downloadPack(code, langFiles[code] || '');
     } finally {
       if (toggle) toggle.disabled = false;
+      languageTool.disabled = false;
       localSwitch = false;
     }
     if (r.ok) {
@@ -4614,7 +4823,7 @@ function bindImportExport() {
           }
           downloadJson(wrapped);
           backupDlg.open = false;
-          setSaveStatus(() => T('opt_exported_encrypted_n', '已导出（加密） · $1$ 条配置', [String(state.configs.length)]));
+          setSaveStatus(() => T('opt_exported_encrypted_n', '已导出 (加密) | $1$ 条配置', [String(state.configs.length)]));
           return;
         }
         collectEditor();
@@ -4670,8 +4879,8 @@ function bindImportExport() {
     downloadJson(exportState(shared));
     setSaveStatus(
       () => cleared
-      ? T('opt_exported_shared_cleared', '已导出分享版（清掉了 $1$ 个密钥值）', [String(cleared)])
-      : T('opt_exported_shared_clean', '已导出分享版（没有发现要清的密钥值）')
+      ? T('opt_exported_shared_cleared', '已导出分享版 (清掉了 $1$ 个密钥值)', [String(cleared)])
+      : T('opt_exported_shared_clean', '已导出分享版 (没有发现要清的密钥值)')
     );
   });
 
@@ -4756,7 +4965,7 @@ function bindImportExport() {
       editingOcrId = state.ocr.activeId;
       refreshReadyTabs();
       await persist();
-      setSaveStatus(() => T('opt_import_done_n', '导入完成（$1$ 条配置）', [String(state.configs.length)]));
+      setSaveStatus(() => T('opt_import_done_n', '导入完成 ($1$ 条配置)', [String(state.configs.length)]));
     } catch (err) {
       await showActionDialog(() => T('opt_set_110', '导入'), () => T('opt_import_failed', '导入失败：') + (err && err.message));
     }
@@ -4783,7 +4992,10 @@ function renderStateChanges(before) {
     renderOcrList();
     renderOcrEditor();
   }
-  if (varsChanged && readyTabs.has('vars')) renderVars();
+  if (varsChanged) {
+    if (readyTabs.has('vars')) renderVars();
+    syncModelChips();
+  }
   if (settingsChanged && readyTabs.has('settings')) {
     fillTargetLangOptions();
     renderSettings();
@@ -4863,13 +5075,7 @@ async function persist(showStatus = true) {
 function syncImageConfigUi(hasConfigs) {
   const direct = state.ocr.disabled;
   const meta = $('#image-source-meta');
-  const directTools = $('#ocr-direct-tools');
-  const divider = $('#ocr-test-divider');
   meta.hidden = !direct || !hasConfigs;
-  if (divider) {
-    const hasPreContent = !direct || !meta.hidden || Boolean(directTools && !directTools.hidden);
-    divider.hidden = !hasPreContent;
-  }
   const unavailable = direct && !hasConfigs;
   els.ocrTestBtn.disabled = unavailable;
   $('#image-test-unavailable').hidden = !unavailable;

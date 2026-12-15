@@ -90,7 +90,8 @@ try {
       tag: bar.tagName,
       bodyPadTop: getComputedStyle(document.body).paddingTop,
       borderBottom: getComputedStyle(bar).borderBottomWidth,
-      widthMatch: Math.abs(br.width - document.documentElement.clientWidth) <= 1,
+      floatingAndCentered: br.top > 0 && br.left > 0 &&
+        Math.abs(br.left + br.right - document.documentElement.clientWidth) <= 1,
       indicatorAboveDivider: ind.bottom <= br.bottom - 0.5
     };
   });
@@ -98,7 +99,7 @@ try {
     tag: 'MDUI-TOP-APP-BAR',
     bodyPadTop: '0px',
     borderBottom: '1px',
-    widthMatch: true,
+    floatingAndCentered: true,
     indicatorAboveDivider: true
   });
 
@@ -336,13 +337,13 @@ try {
   assert.deepEqual(advFieldAlign, { pathH: 48, pathRestingLabelCentered: true, modeFloatingLabelSize: '12px' });
   await opt.locator('#req-blocks .request-modes mdui-segmented-button[value="basic"]').click();
 
-  // 3. Single-selection guard: clicking already-selected segmented button must NOT clear value
+  // 3. Clicking the selected choice must keep it selected.
   await opt.locator('[data-tab="settings"]').click();
   await opt.locator('#settings-categories [data-category="selection"]').click();
-  const triggerBefore = await opt.locator('#s-trigger').evaluate(el => el.value);
-  await opt.locator(`#s-trigger mdui-segmented-button[value="${triggerBefore}"]`).click();
+  const triggerBefore = await opt.locator('#s-trigger input:checked').inputValue();
+  await opt.locator(`#s-trigger label:has(input[value="${triggerBefore}"])`).click();
   await opt.waitForTimeout(150);
-  assert.equal(await opt.locator('#s-trigger').evaluate(el => el.value), triggerBefore, 'Segmented button must not deselect to empty');
+  assert.equal(await opt.locator('#s-trigger input:checked').inputValue(), triggerBefore, 'Choice must not deselect to empty');
 
   // Same for mdui-select (#s-lang)
   await opt.locator('#settings-categories [data-category="translation"]').click();
@@ -354,7 +355,7 @@ try {
   assert.equal(await opt.locator('#s-lang').evaluate(el => el.value), langBefore, 'mdui-select must not deselect to empty');
 
   // 4. Dialog keyboard Esc & focus restore + long content scroll
-  const infoBtn = opt.locator('.setting:has(#btn-lang-map-open) .setting-info');
+  const infoBtn = opt.locator('.setting:has(#s-lang) .setting-info');
   await infoBtn.locator('button').focus();
   await opt.keyboard.press('Enter');
   await opt.locator('#confirm-action[open]').waitFor({ state: 'visible' });
@@ -405,9 +406,11 @@ try {
   await opt.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'none' });
 
   // 8. Responsive overflow checks at 1440, 1024, 768, 640, 390px across all 4 tabs
+  const mobileBack = opt.locator('.tabpanel.is-active [data-list-back]:visible');
   for (const width of [1440, 1024, 768, 640, 390]) {
     await opt.setViewportSize({ width, height: 860 });
     for (const tab of ['configs', 'ocr', 'vars', 'settings']) {
+      if (width < 768 && await mobileBack.count()) await mobileBack.click();
       await opt.locator(`[data-tab="${tab}"]`).click();
       await opt.waitForTimeout(80);
       const overflow = await opt.evaluate(() => ({
@@ -528,17 +531,19 @@ try {
   assert.deepEqual(mobileFabCheck.visibleFabsOnSettings, []);
 
   await opt.locator('#mobile-nav mdui-navigation-bar-item[value="configs"]').click();
-  // Verify detail page bottom element also scrolls completely clear of floating nav and hides FAB
+  // Verify detail content scrolls to the page inset while the bottom controls are hidden.
   await opt.locator('#cfg-list .cfg-row[data-id="builtin-openai"] .cfg-item').click();
+  await opt.locator('#mobile-nav-shell').waitFor({ state: 'hidden' });
   const detailUncovered = await opt.evaluate(() => {
     window.scrollTo(0, document.documentElement.scrollHeight);
-    const shellRect = document.getElementById('mobile-nav-shell').getBoundingClientRect();
     const previewSummary = document.querySelector('#editor .preview-collapse .collapse-trigger').getBoundingClientRect();
     const fabVisible = document.getElementById('btn-new').getBoundingClientRect().width > 0;
-    return previewSummary.bottom <= shellRect.top + 1 && !fabVisible;
+    const space = getComputedStyle(document.querySelector('.app')).paddingBottom;
+    return previewSummary.bottom <= innerHeight + 1 && space === '20px' && !fabVisible;
   });
-  assert.equal(detailUncovered, true, 'Mobile detail bottom content must scroll clear of floating navigation bar and hide FAB');
+  assert.equal(detailUncovered, true, 'Mobile detail content must scroll to the page inset with the bottom controls hidden');
   // Verify shared navigation state across mobile -> desktop resize
+  await mobileBack.click();
   await opt.locator('[data-tab="vars"]').click();
   await opt.locator('#builtin-body .builtin-row mdui-button-icon').first().click();
   await opt.locator('mdui-snackbar').first().waitFor({ state: 'attached' });
@@ -556,9 +561,9 @@ try {
     selDefined: Boolean(customElements.get('mdui-select')),
     items: document.querySelectorAll('#sel mdui-menu-item').length,
     langItems: document.querySelectorAll('#lang mdui-menu-item').length,
-    clearDisabled: document.querySelector('#btn-clear').disabled
+    clearHidden: !document.querySelector('#btn-clear').getClientRects().length
   }));
-  assert(popCheck.selDefined && popCheck.items >= 1 && popCheck.langItems >= 25 && popCheck.clearDisabled);
+  assert(popCheck.selDefined && popCheck.items >= 1 && popCheck.langItems >= 25 && popCheck.clearHidden);
 
   // 10. Phase 04: Official MDUI Collapse animations, checkbox isolation, rapid toggles & reduced-motion + Offline Iconify check
   await opt.bringToFront();

@@ -141,7 +141,7 @@ for (const job of JOBS) {
     console.log(`  ✓ ${job.out} (${info.width}×${info.height}, colorType=${info.colorType}, ` +
                 `${m.text.length} 段文字, ${issues.length} 处问题, 缩放误差 ${m.shot.scaleErr}%)`);
   } else {
-    console.log(`  · ${job.html} (${m.text.length} 段文字, ${issues.length} 处问题, 缩放误差 ${m.shot.scaleErr}%)`);
+    console.log(`  - ${job.html} (${m.text.length} 段文字, ${issues.length} 处问题, 缩放误差 ${m.shot.scaleErr}%)`);
   }
   await ctx.close();
 }

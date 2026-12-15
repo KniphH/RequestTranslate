@@ -29,13 +29,11 @@
       applyConfigList(state.configs.map((c) => ({ ...c, img: imageCapable(c) })));
     }
     if (state.ocr) imageConfigId = String(state.ocr.imageConfigId || '');
-    if (state.activeConfigId) activeConfigId = state.activeConfigId;
     const prevLang = prefs.targetLang;
-    if (state.settings) prefs = { ...prefs, ...state.settings };
+    applyPanelConfigPrefs(state.settings, state.activeConfigId);
     // 目标语言变了（顶栏改的，或者设置页改的）：缓存里全是**上一门语言**的译文，
     // 和换原文一样当场作废 —— 否则切配置会把旧语言的译文端出来冒充当次的
     if (prevLang !== prefs.targetLang) resultCache.clear();
-    if (!currentConfigId) currentConfigId = activeConfigId;
     renderConfigOptions();
     renderLangOptions();
     syncSrcBtn();

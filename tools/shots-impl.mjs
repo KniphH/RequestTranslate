@@ -31,7 +31,7 @@ const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 </style></head><body><div class="wrap">
 <div class="kicker">Browser Extensions</div>
 <h1>What if your translator was just an HTTP request you wrote yourself?</h1>
-<div class="meta">By A. Writer · 6 min read</div>
+<div class="meta">By A. Writer | 6 min read</div>
 <p class="lead" id="lead">Every translation extension ships with its own opinion about which API you should use, how your prompt should look, and what happens to the text you select. Most of them are closed boxes: you pick a provider from a dropdown and hope for the best.</p>
 <p>This one takes the opposite approach. Instead of hiding the request behind a settings form, it hands you the raw text box — you paste a curl command or a raw HTTP message, write <code>{{text}}</code> where the selection should go, and that is your configuration.</p>
 <hr>

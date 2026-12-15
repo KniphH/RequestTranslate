@@ -1,6 +1,6 @@
 # RequestTranslate 开发说明
 
-**简体中文** · [English](DEVELOPMENT.en.md)
+**简体中文** | [English](DEVELOPMENT.en.md)
 
 面向改这个仓库的人。**README 只讲怎么用，这里讲怎么实现的、怎么验证的。**
 
@@ -304,7 +304,7 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
   - **后备没有名字这个字段**：它叫什么由**它在链里的位置**决定，`allRequests` 里现算 `name: \`后备 ${i + 1}\``（所以调序后名字跟着变）。让用户改名就得处理重名 / 空名，而这个名字只出现在状态行和块头上，改它没有任何价值（kniph 2026-10-13 定的）。
   - **`enabled !== false` 而不是 `!!enabled`**：缺字段 = 勾上。`normalizeRequestItem` / `allRequests` / `content.js` 的镜像 `imageCapable` 三处必须同口径（这个语义漂移被「把函数抠出来真跑对答案」的同形测试抓到过，源码字面量比对测不出来）。
   - 两层循环：外层 `requestChain`、内层「管模型的变量填多行就换一个」（`modelVarFor` + `splitVarValues`）。**成功判据仍然只有 `if (result && result.text) break;` 一处** —— 内层 break 之后再判一次并 break 外层。两层都只跑一轮 = 老行为。
-  - 状态行：主请求只报 model（老样子），切到后备才带上名字（那个名字就是 `allRequests` 现算的 `后备 N`）—— `bits = [item.main ? '' : item.name, model].filter(Boolean).join(' · ')`，拼不出就是空串。
+  - 状态行：主请求只报 model（老样子），切到后备才带上名字（那个名字就是 `allRequests` 现算的 `后备 N`）—— `bits = [item.main ? '' : item.name, model].filter(Boolean).join(' | ')`，拼不出就是空串。
   - `canTranslateImage(config)` = **轮换链里随便哪一条**的 `imageRequest` 非空。三处同口径：设置页「图片配置」列表、面板顶栏图片模式那个下拉、`pickRequestConfig` 的入围条件（`content.js` 里是同一句的镜像）。
   - 设置页把模板收进 `#req-blocks`，`blockHtml()` 一套模板渲染主请求与后备（请求模板 → 图片模板 → 响应格式 → 提取路径，见下）；折叠状态 `blockFold`（`Map`）**只在内存、不进存档**，**没记过的一律收起（主请求也一样）** —— 一进来就是一列整齐的标题，页面短得多；启用勾是 `.rb-enable`，后备还有 ↑↓× 。
   - 「图片配置」那条线一律走链：判据用 `canTranslateImage`，取模板用 `options.js` 的 `imageItem(c)`（链里**第一条**填了图片模板的条目，可能是某条后备），`runImageTranslate` 收的也是那个条目（读 `imageRequest` / `path`）。**别再读 `c.responsePath`** —— 配置上没这个字段（提取路径在顶层就叫 `path`，`responsePath` 是 OCR 供应商那边的另一个字段），原来那处一直是 `undefined`。
@@ -541,7 +541,7 @@ export PYTHONIOENCODING=utf-8
 
 3. **子进程输出的解码**（已修，无需手动处理）—— `pack.py` / `verify-pack.py` 里
    `subprocess.run(..., text=True)` 在 Windows 上默认按 ANSI（GBK）解码子进程输出，
-   而测试输出含 `= · ✓` 这类 UTF-8 字符 → 解码线程抛 `UnicodeDecodeError`。
+   而测试输出含 `✓` 这类 UTF-8 字符 → 解码线程抛 `UnicodeDecodeError`。
    2026-10-17 已在两处显式加 `encoding="utf-8", errors="replace"`。
    **新增调用 `node`/`npm` 的 python 代码时照抄这两个参数**，否则换台机器就会刷一屏红字。
 
