@@ -1211,26 +1211,31 @@ try {
      这条同时钉住三件事：① textarea 接到了 state.panelCss；② 预览注入了用户 CSS；
      ③ 注入位置在预设之后（否则会被预设盖住、颜色不变）。 */
   {
+    await opt.locator('.tab[data-tab="settings"]').click();
+    await opt.locator('#settings-categories [data-category="panel"]').click();
     const readCss = () =>
       opt.evaluate(() => {
-        document.querySelector('.tab[data-tab="settings"]')?.click();
         const host = document.getElementById('panel-preview');
-        // 预览面板现在是「点按钮才浮出来」的真面板（fixed）。没点开时 host 是 hidden，量到的宽高全是 0。
-        if (host.hidden) document.getElementById('btn-pv-open')?.click();
+        const toggle = document.getElementById('btn-pv-open');
+        if (host.hidden) toggle.click();
         const sh = host && host.shadowRoot;
         const p = sh && sh.querySelector('.rt-panel');
         const u = sh && sh.querySelector('#rt-user-css');
-        return {
+        const snapshot = {
           bgVar: p ? getComputedStyle(p).getPropertyValue('--rt-bg').trim() : '',
           hasUserCss: !!u,
           cssLen: u && u.textContent ? u.textContent.length : 0,
           panelId: p ? p.id : '',
           themeAttr: p ? (p.dataset.rtTheme || '') : '',
         };
+        // 收起预览，避免浮层覆盖后续要点击的 CSS 控件。
+        toggle.click();
+        return snapshot;
       });
 
     const b4 = await readCss();
-    await opt.evaluate(() => document.getElementById('btn-panelcss-warm')?.click());
+    await opt.locator('#btn-panelcss-examples').click();
+    await opt.locator('#panelcss-examples-menu mdui-menu-item[value="warm"]').click();
     await opt.waitForTimeout(450);
     const warm = await readCss();
     check('点「填入示例」→ 面板的 --rt-bg 真的变成暖色 #181713',
@@ -1241,7 +1246,7 @@ try {
       warm.panelId === 'rt-panel' && (warm.themeAttr === 'dark' || warm.themeAttr === 'light'),
       JSON.stringify(warm));
 
-    await opt.evaluate(() => document.getElementById('btn-panelcss-clear')?.click());
+    await opt.locator('#btn-panelcss-clear').click();
     await opt.waitForTimeout(450);
     const cleared = await readCss();
     /* 回到的是「预设在这个主题下的值」—— 别写死 #0f0f11：预览可能正处在浅色主题 */
@@ -1251,6 +1256,7 @@ try {
   }
   await opt.locator('.tab[data-tab="settings"]').click();
   await opt.locator('#settings-categories [data-category="selection"]').click();
+  await opt.locator('.set-group[data-category="panel"]').waitFor({state: 'hidden'});
   check('设置目录有六个分类，并同时显示一个分类详情',
     await opt.locator('#settings-categories .settings-entry').count() === 6 &&
     await opt.locator('.set-group:visible').count() === 1);
@@ -1298,6 +1304,7 @@ try {
       const grp = document.getElementById('panel-preview')?.closest('.set-group');
       if (grp) document.querySelector('#settings-categories [data-category="' + grp.dataset.category + '"]')?.click();
       const host = document.getElementById('panel-preview');
+      if (host.hidden) document.getElementById('btn-pv-open').click();
       const sh = host && host.shadowRoot;
       const panel = sh && sh.querySelector('.rt-panel');
       if (!panel) return null;

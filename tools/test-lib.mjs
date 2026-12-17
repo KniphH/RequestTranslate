@@ -2731,8 +2731,9 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
       /\['auto', 'light', 'dark'\]\.includes\(settings\.theme\)/.test(ssrcCss));
     check('panelCss 有长度上限（防 20 万字符把面板卡死）',
       /panelCss.*\.slice\(0, 20000\)/.test(ssrcCss));
-    check('设置页有「填入示例」和「清空」两个按钮',
-      /btnPanelCssWarm\.addEventListener/.test(osrcCss) && /btnPanelCssClear\.addEventListener/.test(osrcCss));
+    check('CSS 示例菜单提供暖色和半透明示例，清空仍独立',
+      osrcCss.includes("['warm', PANEL_CSS_WARM]") && osrcCss.includes("['glass', PANEL_CSS_GLASS]") &&
+      /panelCssExamples\.addEventListener\('click'/.test(osrcCss) && /btnPanelCssClear\.addEventListener/.test(osrcCss));
     /* 内置的 warm 示例：只覆盖颜色变量、不碰布局，而且对比度得达标 */
     const warmBlock = (() => {
       const i = osrcCss.indexOf('const PANEL_CSS_WARM');

@@ -492,7 +492,13 @@
                   <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_css_help">CSS 选择器参考</span></button>
                   <p class="hint selector-reference" data-i18n-html="opt_hint_panelcss">这里的 CSS 写入面板的 Shadow DOM。用 <code>#rt-panel</code> 设定面板样式，用 <code>[data-rt-theme="dark"]</code> 或 <code>[data-rt-theme="light"]</code> 区分主题。也可以为单个控件设置样式。<br><code>.rt-head</code> <code>.rt-cfg</code> <code>.rt-lang</code> <code>.rt-out</code> <code>.rt-src</code> <code>.rt-slot</code> <code>.rt-slot-h</code> <code>.rt-slot-name</code> <code>.rt-slot-b</code> <code>.rt-acts</code> <code>.rt-act</code> <code>.rt-foot</code> <code>.rt-msg</code> <code>.rt-more</code> <code>.rt-diag</code> <code>.d-k</code> <code>.d-v</code> <code>.rt-btn</code> <code>.rt-dot</code>。</p>
                 </mdui-collapse-item></mdui-collapse><div class="io-row">
-                  <mdui-button id="btn-panelcss-warm" variant="outlined"><span slot="icon" data-ui-icon="palette"></span><span data-i18n="opt_set_096">插入暖色示例</span></mdui-button>
+                  <mdui-dropdown id="panelcss-examples" placement="auto">
+                    <mdui-button id="btn-panelcss-examples" slot="trigger" variant="outlined" aria-haspopup="menu" aria-expanded="false" aria-controls="panelcss-examples-menu"><span data-i18n="opt_panel_css_examples">插入示例</span><span slot="end-icon" data-ui-icon="chevron"></span></mdui-button>
+                    <mdui-menu id="panelcss-examples-menu" dense data-ui-label="opt_panel_css_examples">
+                      <mdui-menu-item value="warm" data-i18n="opt_panel_css_example_warm">暖色示例</mdui-menu-item>
+                      <mdui-menu-item value="glass" data-i18n="opt_panel_css_example_glass">半透明面板</mdui-menu-item>
+                    </mdui-menu>
+                  </mdui-dropdown>
                   <mdui-button id="btn-panelcss-clear" variant="outlined"><span slot="icon" data-ui-icon="clear"></span><span data-i18n="opt_set_081">清空</span></mdui-button>
                 </div></div></div>
             </mdui-card>

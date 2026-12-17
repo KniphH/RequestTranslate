@@ -1240,9 +1240,23 @@
     "message": "自定义面板样式 (CSS)",
     "description": "设置页：set 区域"
   },
-  "opt_set_096": {
-    "message": "插入暖色示例",
-    "description": "设置页：set 区域"
+  "opt_panel_css_examples": {
+    "message": "插入示例"
+  },
+  "opt_panel_css_example_warm": {
+    "message": "暖色示例"
+  },
+  "opt_panel_css_example_glass": {
+    "message": "半透明面板"
+  },
+  "opt_panel_css_replace": {
+    "message": "替换自定义面板样式？"
+  },
+  "opt_panel_css_replace_description": {
+    "message": "插入示例会覆盖编辑器中已有的 CSS。"
+  },
+  "opt_panel_css_replace_action": {
+    "message": "替换"
   },
   "opt_set_103": {
     "message": "备份与恢复",
