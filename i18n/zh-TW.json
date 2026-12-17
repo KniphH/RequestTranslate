@@ -48,7 +48,6 @@
     "opt_hint_imgcfg_foot": "在「設定檔」分頁編輯圖片請求範本。",
     "opt_hint_maxh": "面板高度設為 0 時生效。1 vh 等於視口高度的 1%。超出上限的結果可捲動檢視，設為 0 則不限高。",
     "opt_hint_src_maxh": "面板高度設為 0 時生效。1 vh 等於視口高度的 1%。超出上限的文字或圖片可捲動檢視，設為 0 則不限高。",
-    "opt_hint_ocr_direct": "截圖交給選取的圖片設定檔，請在“設定檔”頁編輯對應的圖片請求範本。圖片設定檔列表為空時，截圖翻譯使用目前翻譯設定檔。",
     "opt_hint_ocr_test": "未選檔案時讀取剪貼簿中的第一張圖片。",
     "opt_hint_panelcss": "這裡的 CSS 寫入面板的 Shadow DOM。用 <code>#rt-panel</code> 設定面板樣式，用 <code>[data-rt-theme=\"dark\"]</code> 或 <code>[data-rt-theme=\"light\"]</code> 區分主題。也可以為單個控制元件設定樣式。<br><code>.rt-head</code> <code>.rt-cfg</code> <code>.rt-lang</code> <code>.rt-out</code> <code>.rt-src</code> <code>.rt-slot</code> <code>.rt-slot-h</code> <code>.rt-slot-name</code> <code>.rt-slot-b</code> <code>.rt-acts</code> <code>.rt-act</code> <code>.rt-foot</code> <code>.rt-msg</code> <code>.rt-more</code> <code>.rt-diag</code> <code>.d-k</code> <code>.d-v</code> <code>.rt-btn</code> <code>.rt-dot</code>。",
     "opt_hint_trigidle": "滑鼠停止移動後開始計時，停在按鈕上時暫停。設為 0 關閉此計時。",
@@ -591,7 +590,6 @@
     "opt_ui_import_file": "選擇要匯入的備份",
     "opt_ui_pick_json": "選擇 JSON 檔案",
     "opt_ui_continue": "繼續",
-    "opt_image_help": "圖片直傳說明",
     "opt_image_list_empty": "在“設定檔”頁給主請求或後備請求填寫圖片範本後，設定檔會顯示在這裡。",
     "opt_image_test_unavailable": "填寫圖片請求範本後可測試。",
     "opt_svg_help": "SVG 用法",
@@ -645,7 +643,6 @@
     "opt_preview_masked": "憑證已隱藏。",
     "opt_ui_bing_adapter": "Bing 翻譯",
     "opt_preview_masked_image": "預覽使用範例圖，憑證已隱藏。",
-    "opt_source_image_template": "$1$ - 圖片範本。",
     "opt_setting_info_label": "檢視「$1$」的說明",
     "opt_setting_close": "關閉",
     "opt_target_language_help": "請求範本中的 {{target}} 會取代為所選語言的顯示名稱。",
@@ -706,6 +703,11 @@
     "err_summary_send": "傳送請求失敗。",
     "err_summary_send_reason": "傳送請求失敗：$1$",
     "err_summary_unknown": "翻譯請求失敗，未取得具體錯誤資訊。",
+    "opt_image_edit_config": "編輯設定檔",
+    "opt_image_request_help": "停用外部 OCR 後，螢幕截圖會直接透過圖片請求範本翻譯。請在「設定檔」頁為主要請求或備援請求設定圖片請求範本。",
+    "opt_image_request_info": "圖片請求說明",
+    "opt_image_request_title": "圖片請求",
+    "opt_image_test_source": "測試請求來源",
     "popup_file_translate": "檔案翻譯",
     "popup_invalid_image": "無法讀取此圖片。請選擇有效的 JPEG、PNG 或 WebP 圖片。",
     "popup_upload_image": "上傳圖片翻譯"
@@ -1009,11 +1011,6 @@
         "content": "$1"
       }
     },
-    "opt_source_image_template": {
-      "1": {
-        "content": "$1"
-      }
-    },
     "opt_test_fail_chain_n": {
       "1": {
         "content": "$1"
@@ -1124,11 +1121,6 @@
       }
     },
     "opt_setting_info_label": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_source_image_template": {
       "1": {
         "content": "$1"
       }

@@ -1188,9 +1188,9 @@ try {
     errors.slice(tipErrBefore).join(' | ')
   );
 
-  check('图片直传说明保留 Info 入口且不保留冗余可关闭提示',
+  check('图片请求保留 Info 入口且不保留冗余可关闭提示',
     await opt.locator('[data-hint]').count() === 0 &&
-    await opt.locator('#panel-ocr [data-setting-help="opt_hint_ocr_direct"]').count() === 1);
+    await opt.locator('#panel-ocr [data-setting-help="opt_image_request_help"]').count() === 1);
 
   /* 「新选配置放哪边」只在显示条数 > 1 时有意义（kniph 2026-10-17）——
      跟着「面板显示条数」联动显隐。 */
@@ -1462,13 +1462,17 @@ try {
   const keptHints = await opt.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.hiddenHints);
   check('冗余提示清理后兼容保留旧存档 hiddenHints 字段',
     keptHints.includes('set-maxh') && keptHints.includes('imgcfg-foot'), JSON.stringify(keptHints));
-  const ocrInfoBtn = opt.locator('#panel-ocr [data-setting-help="opt_hint_ocr_direct"] .setting-info');
+  const ocrInfoBtn = opt.locator('#panel-ocr [data-setting-help="opt_image_request_help"] .setting-info');
+  check('图片请求卡片标明主请求是测试来源',
+    await opt.locator('#image-request-source').textContent() === '主请求' &&
+    await opt.locator('#image-source-meta [slot=description]').textContent() === '测试请求来源');
   await ocrInfoBtn.click();
   const confirmDesc = opt.locator('#confirm-description');
   await confirmDesc.waitFor({ state: 'visible' });
   const ocrInfoText = await confirmDesc.textContent();
-  check('图片直传 Info 弹窗包含“配置页编辑图片请求模板”说明',
-    ocrInfoText.includes('配置') && ocrInfoText.includes('图片请求模板'), ocrInfoText);
+  check('图片请求 Info 弹窗说明主请求和后备请求均可设置图片模板',
+    await opt.locator('#confirm-title').textContent() === '图片请求' &&
+    /主请求或后备请求/.test(ocrInfoText) && !ocrInfoText.includes('列表为空'), ocrInfoText);
   await opt.locator('#confirm-cancel').click();
   await opt.locator('#confirm-action').waitFor({state: 'hidden'});
   await opt.evaluate(state => chrome.storage.local.set({state}), hintFixture);
@@ -2665,7 +2669,6 @@ try {
   const ocrShape = await opt.evaluate(() => ({
     rows: [...document.querySelectorAll('#ocr-list .cfg-row')].map((b) => b.dataset.id),
     active: ((document.querySelector('#ocr-list .cfg-row:has(> .cfg-item.is-active)') || { dataset: {} }).dataset.id || ''),
-    chipCount: document.querySelectorAll('#ocr-blocks .chips mdui-tooltip:not([hidden]) .chip').length,
     request: document.querySelector('#ocr-blocks .req-block .rb-request').value,
     preview: (document.querySelector('#o-preview') || {}).textContent || ''
   }));
@@ -2679,12 +2682,20 @@ try {
       ocrShape.request.includes('<image>\\nFree OCR.'),
     ocrShape.request.slice(0, 120)
   );
-  check('占位符标签四个（image / imageBase64 / imageUrlEncoded / apiKey）',
-    ocrShape.chipCount === 4, String(ocrShape.chipCount));
-
   await opt.locator('#ocr-blocks .req-block:first-child .request-modes mdui-segmented-button[value=advanced]').click();
   check('OCR 主模板默认可见并沿用代码编辑区域',
     await opt.locator('#ocr-blocks .req-block:first-child .code-box .rb-request').isVisible());
+  const ocrChips = opt.locator('#ocr-blocks .req-block:first-child .chips .chip');
+  const visibleOcrChips = await ocrChips.and(opt.locator(':visible')).evaluateAll((chips) =>
+    chips.map((chip) => chip.dataset.ins));
+  const expectedOcrChips = ['{{image}}', '{{imageBase64}}', '{{imageUrlEncoded}}', '{{apiKey}}'];
+  check('OCR 主模板默认显示四个占位符',
+    visibleOcrChips.length === expectedOcrChips.length &&
+      expectedOcrChips.every((chip) => visibleOcrChips.includes(chip)),
+    visibleOcrChips.join(', '));
+  const ocrModelChip = ocrChips.and(opt.locator('[data-ins="{{model}}"]'));
+  check('没有 model 变量时隐藏 OCR 的模型占位符',
+    await ocrModelChip.count() === 1 && await ocrModelChip.isHidden());
   const ocrEditorFold = opt.locator('#ocr-blocks .req-block:first-child .rb-fold');
   await ocrEditorFold.click();
   await waitCollapse('#ocr-blocks .req-block:first-child .rb-collapse', false);
@@ -3227,7 +3238,7 @@ try {
   check('左栏标题跟着换', imgCfgMode.title === '图片配置', imgCfgMode.title);
   check('「新建供应商」收起来（图片配置的增删改只在「配置」栏）',
     imgCfgMode.newHidden === true, String(imgCfgMode.newHidden));
-  check('图片直传说明与测试采用连续卡片，并隐藏外置 OCR 请求字段',
+  check('图片请求与测试采用连续卡片，并隐藏外置 OCR 请求字段',
     imgCfgMode.editorImgCfg && imgCfgMode.cardsGrouped && imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
     JSON.stringify(imgCfgMode));
   /* 标题文字只能有一个宿主：换模式若换成另一个元素，字体度量（letter-spacing / 基线行盒）必然细差，
@@ -7004,14 +7015,17 @@ try {
   console.log('\n18. 旧语言包可以原地更新，Options 与 Popup 共用更新后的文案');
   const localeFiles = ['index.json', 'en.json', 'ja.json', 'zh-TW.json'];
   const languagePackRequests = [];
-  const languageRoute = /^https:\/\/raw\.githubusercontent\.com\/.*\/i18n\/(index|en|ja|zh-TW)\.json$/;
+  const languageRoute = /^https:\/\/(?:raw\.githubusercontent\.com|cdn\.jsdelivr\.net)\/.*\/i18n\/[^/]+\.json$/;
   await ctx.route(languageRoute, route => {
-    const url = route.request().url();
-    languagePackRequests.push(url);
+    const request = route.request();
+    const url = request.url();
+    const method = request.method();
+    languagePackRequests.push({url, method});
     const file = localeFiles.find(name => url.endsWith('/' + name));
-    if (!url.startsWith('https://raw.githubusercontent.com/KniphH/RequestTranslate/main/')) {
+    if (!file || !url.startsWith('https://raw.githubusercontent.com/KniphH/RequestTranslate/main/')) {
       return route.fulfill({status: 404});
     }
+    if (method === 'HEAD') return route.fulfill({status: 200});
     return route.fulfill({path: path.join(ROOT, 'i18n', file), contentType: 'application/json'});
   });
   const savedLanguageFixture = await sw.evaluate(async () => {
@@ -7042,12 +7056,15 @@ try {
       await localeOptions.locator('#ui-lang-toggle').click();
     }
     await language.locator('mdui-menu-item[value="en"]').waitFor({state: 'visible', timeout: 5000});
+    check('日文包探测使用本地 mock，语言菜单显示日文',
+      await language.locator('mdui-menu-item[value="ja"]').isVisible() &&
+      languagePackRequests.some(({url, method}) => method === 'HEAD' && url.endsWith('/ja.json')));
     await language.locator('mdui-menu-item[value="en"]').click();
     await localeOptions.waitForFunction(() =>
       document.querySelector('#panel-configs .request-heading')?.textContent === 'Requests');
     check('重新选 English 迁移旧包，配置测试文案同步切换',
       await localeOptions.locator('#test-text').getAttribute('placeholder') === 'Defaults to Hello, world!' &&
-      languagePackRequests.some(url => url.endsWith('/en.json')));
+      languagePackRequests.some(({url, method}) => method === 'GET' && url.endsWith('/en.json')));
     check('图片模板标记使用现有语言包的无障碍名称',
       await localeOptions.locator('#req-blocks .rb-badge').first().getAttribute('aria-label') === 'Image request template');
     const namesAfter = await sw.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.targetNames);

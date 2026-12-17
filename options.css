@@ -1514,15 +1514,25 @@ mdui-card.detail-card {
 .result-head .spin { flex: none; }
 .is-imgcfg .editor-title .actions { display: none; }
 .image-config-picker { display: none !important; }
-.image-source-meta {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  margin-block: 6px 0;
-  color: var(--muted);
-  font-size: 12.5px;
+#image-source-meta {
+  margin-block-start: 6px;
+  --shape-corner-rounded: var(--list-item-radius);
 }
-.image-source-line { overflow-wrap: anywhere; }
+#image-source-meta::part(container) {
+  min-height: var(--list-item-height);
+  padding: 7px var(--list-item-pad);
+}
+.image-source-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.image-source-action .icon {
+  width: 14px;
+  height: 14px;
+}
 .variable-layout > .list { display: grid; grid-template-rows: fit-content(42%) auto minmax(0, 1fr); gap: 8px; overflow: hidden; }
 .variable-layout .list-widget, .builtin-compact { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
 .builtin-compact h2 { margin-bottom: 12px; }

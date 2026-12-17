@@ -1959,12 +1959,12 @@ function summarizeUrl(text, empty) {
   return url.length > 40 ? url.slice(0, 40) + '…' : url;
 }
 
-function selectConfig(id) {
+function selectConfig(id, { makeActive = true } = {}) {
   const listScroll = window.scrollY;
   flushEditor();
   editingId = id;
-  state.activeConfigId = id;
-  refreshConfigViews();
+  if (makeActive) state.activeConfigId = id;
+  refreshConfigViews(makeActive);
   openOptionsDetail(els.editor.closest('.tabpanel'), listScroll);
 }
 
@@ -3380,7 +3380,7 @@ function renderImageConfigList() {
   const index = config.fallbacks.findIndex(fallback => fallback.id === item.id);
   const source = item.main ? T('opt_main_req', '主请求')
     : T('opt_ui_fallback_index', '后备 $1$', [String(index + 1)]);
-  $('#image-request-source').textContent = T('opt_source_image_template', '$1$ - 图片模板。', [source]);
+  $('#image-request-source').textContent = source;
   els.oName.value = imageName;
   const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
   const imgCompareSet = new Set(compareEnabled ? imgSlotConfigIds() : []);
@@ -3614,6 +3614,22 @@ function bindOcr() {
      它就是「先试哪条」之外的又一种表达；kniph 2026-10-14：三个部分复用同一套逻辑）。 */
   bindSortDrag(els.ocrList, moveOcrProvider);
 
+  const imageSource = $('#image-source-meta');
+  imageSource.addEventListener('click', () => {
+    const config = imageTestConfig();
+    if (!config) return;
+    activateTab('configs');
+    selectConfig(config.id, { makeActive: false });
+    if (!narrowOptions.matches) {
+      els.cfgList.querySelector('.cfg-item.is-active')?.scrollIntoView({ block: 'nearest' });
+    }
+  });
+  imageSource.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      imageSource.click();
+    }
+  });
   $('#image-config-select').addEventListener('change', event => {
     if (!keepSingleValue(event.target, state.ocr.imageConfigId)) return;
     toggleImgSlotConfig(event.target.value, {force: true, redraw: false});
@@ -4263,13 +4279,16 @@ function settingHelp(keys) {
   return (keys || '').split(' ').filter(Boolean).map(key => T(key, '').replace(/<\/?code>/gi, '')).join('\n');
 }
 
+function settingHelpLabel(label) {
+  if (label.dataset.settingHelpLabel) return T(label.dataset.settingHelpLabel, '');
+  return T('opt_setting_info_label', '查看「$1$」的说明', [label.firstElementChild.textContent.trim()]);
+}
+
 function updateSettingHelpLabels(root = document) {
   for (const label of root.querySelectorAll('.card-label[data-setting-help]')) {
     const button = label.querySelector('.setting-info');
     if (!button) continue;
-    const title = label.firstElementChild.textContent.trim();
-    const name = T('opt_setting_info_label', '查看「$1$」的说明', [title]);
-    setUiLabel(button, name);
+    setUiLabel(button, settingHelpLabel(label));
   }
   for (const field of root.querySelectorAll('mdui-text-field[type=number]')) {
     const label = field.id ? root.querySelector(`label[for="${field.id}"]`) : null;
@@ -4281,8 +4300,7 @@ function updateSettingHelpLabels(root = document) {
 
 function bindSettingHelp(root) {
   for (const label of root.querySelectorAll('.card-label[data-setting-help]')) {
-    const title = label.firstElementChild.textContent.trim();
-    const name = T('opt_setting_info_label', '查看「$1$」的说明', [title]);
+    const name = settingHelpLabel(label);
     const button = document.createElement('mdui-button-icon');
     button.variant = 'standard';
     button.className = 'setting-info';

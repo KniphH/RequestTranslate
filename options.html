@@ -165,10 +165,12 @@
             <mdui-button id="btn-ocr-add-fallback" variant="outlined" full-width class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
           </mdui-card>
           <mdui-card variant="filled" class="detail-card" id="ocr-direct-tools" hidden>
-            <div class="card-label" data-setting-help="opt_hint_ocr_direct"><span data-i18n="opt_image_help">图片直传说明</span></div>
-            <div class="image-source-meta" id="image-source-meta" hidden>
-              <p class="image-source-line" id="image-request-source"></p>
-            </div>
+            <div class="card-label" data-setting-help="opt_image_request_help" data-setting-help-label="opt_image_request_info"><span data-i18n="opt_image_request_title">图片请求</span></div>
+            <mdui-list-item id="image-source-meta" rounded alignment="center" role="button" tabindex="0" hidden>
+              <span id="image-request-source"></span>
+              <span slot="description" data-i18n="opt_image_test_source">测试请求来源</span>
+              <span class="image-source-action" slot="end-icon"><span data-i18n="opt_image_edit_config">编辑配置</span><span data-ui-icon="right" aria-hidden="true"></span></span>
+            </mdui-list-item>
             <div class="field image-config-picker" id="image-config-picker" hidden>
               <mdui-select id="image-config-select" variant="outlined" label="图片配置" data-i18n-label="opt_img_configs"><span slot="end-icon" data-ui-icon="chevron"></span></mdui-select>
             </div>
