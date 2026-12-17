@@ -5967,6 +5967,49 @@ try {
         return { on: pin.classList.contains('on') };
       });
       check('再点一下松开（按钮熄灭）', unpinned.on === false);
+
+      /* 持久化：像「显示原文」一样写进设置，关闭面板 / 换页 / 刷新后仍记住。 */
+      await page.click('.rt-panel [data-act="pin"]', { force: true });
+      await page.waitForTimeout(280);
+      const savedPin = await sw.evaluate(async () => {
+        const { state } = await chrome.storage.local.get('state');
+        return !!(state && state.settings && state.settings.panelPinned);
+      });
+      const pinnedPos = await page.evaluate(() => {
+        const p = document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-panel');
+        return { left: parseFloat(p.style.left) || 0, top: parseFloat(p.style.top) || 0 };
+      });
+      check('固定面板位置写进 settings.panelPinned', savedPin === true, String(savedPin));
+
+      await page.click('.rt-panel [data-act="close"]', { force: true });
+      await page.waitForTimeout(250);
+      await selectText();
+      await page.waitForTimeout(300);
+      await page.click('.rt-trigger', { force: true }).catch(() => {});
+      await page.waitForTimeout(1500);
+      const reopened = await page.evaluate(() => {
+        const p = document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-panel');
+        const pin = p.querySelector('[data-act="pin"]');
+        return {
+          shown: p.classList.contains('show'),
+          on: pin.classList.contains('on'),
+          left: parseFloat(p.style.left) || 0,
+          top: parseFloat(p.style.top) || 0,
+        };
+      });
+      check('关闭面板再打开，仍保持固定且位置没变',
+        reopened.shown && reopened.on === true &&
+        Math.abs(reopened.left - pinnedPos.left) < 2 && Math.abs(reopened.top - pinnedPos.top) < 2,
+        `${JSON.stringify(pinnedPos)} -> ${JSON.stringify(reopened)}`);
+
+      // 收尾：取消固定（后面的 13c 依赖非固定状态）
+      await page.click('.rt-panel [data-act="pin"]', { force: true });
+      await page.waitForTimeout(280);
+      const cleanPin = await page.evaluate(() => {
+        const pin = document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-panel [data-act="pin"]');
+        return pin.classList.contains('on');
+      });
+      check('收尾取消固定（恢复非固定状态）', cleanPin === false);
     }
   }
 

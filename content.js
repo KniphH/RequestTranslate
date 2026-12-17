@@ -44,6 +44,7 @@
     renderConfigOptions();
     renderLangOptions();
     syncSrcBtn();
+    syncPinBtn();
     applyAppearance();
     // 语言包这时才到位（见启动那段），骨架里写死的 title 要补刷一遍
     refreshShellText();
@@ -122,6 +123,7 @@
     document.querySelectorAll('[data-rt-shot]').forEach((el) => el.remove());
     mount();
     syncSrcBtn();
+    syncPinBtn();
     applyAppearance();
     // P0-2：启动不再主动 syncZoom()（每页一次 rt-get-zoom 消息），
     // 改到首次需要界面（首次 showPanel / 首次划词显示触发按钮）由 ensureZoomSynced() 发起；

@@ -4071,6 +4071,10 @@ const SETTING_MAP = [
   },
 
   {
+    sel: '#s-panelpin', key: 'panelPinned', kind: 'checked',
+    load: (v) => v === true, save: (el) => !!el.checked
+  },
+  {
     sel: '#s-showsrc', key: 'showOriginal', kind: 'checked',
     load: (v) => !!v, save: (el) => el.checked
   },

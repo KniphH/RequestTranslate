@@ -5108,11 +5108,22 @@ await (async () => {
       check(`prefs 初值 / ${k} 与 store 一致`, a === b, 'store=' + a + ' content=' + b);
     }
 
-  const boolKeys = ['fontBold'];
+  const boolKeys = ['fontBold', 'panelPinned'];
     for (const k of boolKeys) {
       const a = (storeSrc.match(new RegExp(k + ':\\s*(true|false)')) || [])[1];
       const b = (contentSrcDefaults.match(new RegExp(k + ':\\s*(true|false)')) || [])[1];
       check(`prefs 初值 / ${k} 与 store 一致`, a === b && a === 'false', 'store=' + a + ' content=' + b);
+    }
+    {
+      const actionsSrc = readFileSync(new URL('../lib/content-actions.js', import.meta.url), 'utf8');
+      const optHtmlSrc = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
+      check('固定面板位置是持久设置：图钉切换写回 settings.panelPinned',
+        /saveSetting\('panelPinned',\s*prefs\.panelPinned\)/.test(actionsSrc));
+      check('关闭面板不再把固定状态复位', !/panelPinned\s*=\s*false/.test(actionsSrc) &&
+        !/panelPinned\s*=\s*false/.test(readFileSync(new URL('../lib/content-dom.js', import.meta.url), 'utf8')));
+      check('设置页有「固定面板位置」开关并接到 panelPinned',
+        /<mdui-switch id="s-panelpin"><\/mdui-switch>/.test(optHtmlSrc) &&
+        /sel:\s*'#s-panelpin',\s*key:\s*'panelPinned'/.test(readFileSync(new URL('../options.js', import.meta.url), 'utf8')));
     }
     check('面板 CSS 根节点读取 --rt-fw（默认 400）',
       /\.rt-panel\s*\{[\s\S]*?font-weight:\s*var\(--rt-fw,\s*400\)/.test(
