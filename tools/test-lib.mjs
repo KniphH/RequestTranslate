@@ -4772,6 +4772,38 @@ await (async () => {
       return Object.values(man.commands || {}).every((c) => !c.description || /^__MSG_\w+__$/.test(c.description));
     })());
 
+  /* 商店（Chrome Web Store / Edge Partner Center）靠包内 _locales/<locale>/messages.json
+     识别支持语言，前提是 manifest 的 name/description 使用 __MSG_ 引用且每个语言目录
+     都有对应的 message。这里只放 manifest 元数据（题目键），界面语言包仍按需下载；
+     Chrome 对缺失的其他 key 会回落到 default_locale（zh_CN）。 */
+  check('商店语言检测：_locales 含 zh_CN、en、ja 且每个目录都有合法 messages.json',
+    (() => {
+      const required = ['zh_CN', 'en', 'ja'];
+      return required.every((l) => {
+        try {
+          const m = JSON.parse(readFileSync(new URL(`../_locales/${l}/messages.json`, import.meta.url), 'utf8'));
+          return Object.keys(m).length > 0 &&
+            Object.values(m).every((v) => v && typeof v.message === 'string' && v.message.trim().length > 0);
+        } catch {
+          return false;
+        }
+      });
+    })());
+
+  check('商店语言检测：en/ja 覆盖 manifest 全部 __MSG_ 键，且 extDesc 已翻译',
+    (() => {
+      const man = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+      const refs = [...JSON.stringify(man).matchAll(/__MSG_(\w+)__/g)].map((m) => m[1]);
+      const zh = JSON.parse(readFileSync(new URL('../_locales/zh_CN/messages.json', import.meta.url), 'utf8'));
+      const zhDesc = zh.extDesc.message;
+      return ['en', 'ja'].every((lang) => {
+        const m = JSON.parse(readFileSync(new URL(`../_locales/${lang}/messages.json`, import.meta.url), 'utf8'));
+        return refs.length > 0 && refs.every((k) => m[k] && m[k].message) &&
+          m.extName && m.extName.message === 'RequestTranslate' &&
+          m.extDesc && m.extDesc.message && m.extDesc.message !== zhDesc;
+      });
+    })());
+
   /* 背景那边用 lib/i18n-msg.js（ESM），网页这边用 lib/i18n.js（普通脚本）。
      两份必须都存在且不互相 import —— 混了会在 service worker 里炸。 */
   check('lib/i18n-msg.js 是 ESM，lib/i18n.js 是普通脚本（两者不能互相 import）',

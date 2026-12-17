@@ -1,0 +1,22 @@
+{
+  "extName": {
+    "message": "RequestTranslate",
+    "description": "ストアの言語検出用のマニフェストメタデータ。"
+  },
+  "extDesc": {
+    "message": "選択したテキストを、自分で設定した HTTP リクエストで翻訳。curl コマンドや生のリクエストを貼り付けて、複数の設定を保存できます。",
+    "description": "ストアの言語検出用のマニフェストメタデータ。"
+  },
+  "cmdOcrClipboard": {
+    "message": "クリップボードのスクリーンショットを翻訳",
+    "description": "キーボードショートカット：クリップボードのスクリーンショットを翻訳。"
+  },
+  "cmdShotTranslate": {
+    "message": "範囲を選択してスクリーンショットを翻訳",
+    "description": "キーボードショートカット：範囲を選択してスクリーンショットを翻訳。"
+  },
+  "cmdTranslateSelection": {
+    "message": "選択したテキストを翻訳",
+    "description": "キーボードショートカット：選択したテキストを翻訳。"
+  }
+}

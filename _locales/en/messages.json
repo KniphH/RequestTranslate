@@ -1,0 +1,22 @@
+{
+  "extName": {
+    "message": "RequestTranslate",
+    "description": "Manifest metadata for store listing language detection."
+  },
+  "extDesc": {
+    "message": "Translate selected text with your own HTTP requests. Paste a curl command or raw request; save multiple named configurations.",
+    "description": "Manifest metadata for store listing language detection."
+  },
+  "cmdOcrClipboard": {
+    "message": "Translate the screenshot in the clipboard",
+    "description": "Keyboard shortcut: translate clipboard screenshot."
+  },
+  "cmdShotTranslate": {
+    "message": "Translate a screen region",
+    "description": "Keyboard shortcut: translate selected screen region."
+  },
+  "cmdTranslateSelection": {
+    "message": "Translate selected text",
+    "description": "Keyboard shortcut: translate selected text."
+  }
+}

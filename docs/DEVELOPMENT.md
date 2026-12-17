@@ -605,11 +605,12 @@ export PYTHONIOENCODING=utf-8
 
 ### 语言包（i18n）流程
 
-仓库里有**三套**语言文件，职责不同，别混着改：
+仓库里有**四类**语言文件，职责不同，别混着改：
 
 | 文件 | 格式 / 角色 | 进不进扩展包 |
 | --- | --- | --- |
 | `_locales/zh_CN/messages.json` | Chrome 内置中文包（`{key: {message, description?, placeholders?}}`），`manifest.json` 的 `default_locale` 指向它；是 `chrome.i18n.getMessage` 的数据源，也是所有下载包的**基准键集** | 进。`pack.py` 的 `slim_messages()` 只剥掉给人看的 `description`，保留 `message` 与 `placeholders` |
+| `_locales/en/messages.json`、`_locales/ja/messages.json` | 商店语言识别用的 manifest 元数据（只含 `extName` / `extDesc` 和命令描述）。Chrome Web Store / Edge Partner Center 靠 `_locales` 目录 + `__MSG_` 引用识别支持语言；缺失的界面 key 由 `chrome.i18n` 回落到 `default_locale`（zh_CN），完整界面语言包仍走 `i18n/` 按需下载 | 进。`pack.py` 的 `slim_messages()` 同样只保留 `message` / `placeholders` |
 | `i18n/en.json`、`i18n/ja.json`、`i18n/zh-TW.json` | 可下载语言包（`{lang, name, strings: {key: 文案}, placeholders: {key: {"1": {content: "$1"}}}}`），`lib/i18n.js` 的 `downloadPack()` 从 GitHub raw / jsDelivr 镜像拉取后存进 storage。`zh-TW.json` 是繁体中文（台湾用语，如 設定/檔案/網路/匯入/匯出/紀錄/範本/快取/偵錯）包，键集与 `en.json` 完全一致 | **不进包**（`pack.py` 的 `DIRS` 只有 `lib/`、`_locales/`、`icons/`），随仓库发布、用户用时才下载 |
 | `i18n/index.json` | 可下载语言清单：`{代码: {name, file, progress, minVersion}}`；`$schema` 这类 `$` 开头的键跳过。`verifyIndex()` 会对每个 `file` 发 HEAD 探活，探不到的静默剔除 | 不进包 |
 
