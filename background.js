@@ -839,13 +839,13 @@ chrome.runtime.onConnect.addListener((port) => {
             // 继续试下一个 model 没有任何意义（结果会被批次号判丢弃）。立刻收手。
             if (result && result.error === '已取消') return;
 
-            // 拿到译文就是成功，收工 —— 注意判据**只在「有没有 text」这一处**：
-            // HTTP 错误 / 空结果 / 解析失败都让 result.text 为空，自然落进「继续试」。
-            if (result && result.ok && result.text) break;
+            // 拿到完整译文才算成功 —— 超时 / 读流失败时可能已有半截 text，
+            // 但带 errorCode 的结果必须继续尝试后备，不能当成功收工。
+            if (result && result.ok && result.text && !result.error && !result.errorCode) break;
           }
 
           // 这条请求（它自己的所有 model 都试过了）拿到译文 → 整条链收工；否则换下一条后备
-          if (result && result.ok && result.text) break;
+          if (result && result.ok && result.text && !result.error && !result.errorCode) break;
         }
 
         if (!alive()) return;
@@ -853,7 +853,7 @@ chrome.runtime.onConnect.addListener((port) => {
         /* 翻译记录（settings.historyMax 条数上限，0 = 不记）。
            **必须走 appendHistory 排队**（原因见那个函数的注释）：一次对比会并发跑
            2~4 条配置，而写入是「读 → 改 → 写」的读改写，不排队就会互相覆盖。 */
-        if (result && result.ok && result.text) {
+        if (result && result.ok && result.text && !result.error && !result.errorCode) {
           /* 夹取规则统一走 store 的 normalizeHistoryMax —— 以前这里自己写
              Math.max(0, Number(...)) ，既没有 200 上限也不取整：填 500 会真存 500 条，
              而 store 读回时只留 200 —— 写进去的和留下来的对不上，还白占 storage。 */

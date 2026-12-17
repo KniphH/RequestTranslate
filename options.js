@@ -4071,7 +4071,7 @@ const SETTING_MAP = [
   {
     // 缺席按 0.5 算 —— 同上
     sel: '#s-trigleave', key: 'triggerLeaveSec', kind: 'number',
-    load: (v) => v ?? 0.5, save: (el) => { const n = Number(el.value); return Number.isFinite(n) ? Math.min(60, Math.max(0, n)) : DEFAULT_SETTINGS.triggerLeaveSec; }
+    load: (v) => v ?? 0.5, save: (el) => { const n = Number(el.value); return Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : DEFAULT_SETTINGS.triggerLeaveSec; }
   },
   {
     sel: '#s-trigsvg', key: 'triggerSvg', kind: 'value',
@@ -4717,6 +4717,22 @@ function renderHistory() {
   if (!list) return;
   // 历史分类默认隐藏；切到该分类时再渲染，避免仅打开设置页就构建 200 条记录的重组件 DOM。
   if (list.closest('.set-group')?.hidden) return;
+  const encWarn = $('#history-encrypt-warning');
+  if (encWarn) {
+    let warn = '';
+    if (state.settings && state.settings.historyEncryption === true) {
+      try {
+        const encStatus = getHistoryEncryptionStatus();
+        if (encStatus && (!encStatus.available || !encStatus.cryptoAvailable ||
+            !encStatus.storageAvailable || encStatus.lastError)) {
+          warn = T('opt_hist_encrypt_failed', '历史记录加密开启或迁移失败：密钥暂时不可用，记录仍按明文保存、没有丢失。请稍后重试；若多次失败，请检查浏览器是否允许本扩展使用 IndexedDB。') +
+            (encStatus.lastError ? ' (' + encStatus.lastError + ')' : '');
+        }
+      } catch { /* 状态查询失败不影响历史列表渲染 */ }
+    }
+    encWarn.hidden = !warn;
+    encWarn.textContent = warn;
+  }
   const { all, items, q } = getHistoryView();
 
   const countEl = $('#history-count');
@@ -5057,7 +5073,13 @@ async function onHistoryAction(e) {
         renderHistory();
         // 列表重画会替换掉原按钮，把焦点还给同一条记录的重翻钮（键盘连续重翻不丢位置）。
         const idx = (state.history || []).findIndex((x) => (entryId ? x.id === entryId : x.ts === entryTs && x.src === entrySrc));
-        const nextBtn = idx >= 0 ? document.querySelector('#history-list .history-item[data-hi="' + idx + '"] [data-act="redo"]') : null;
+        let nextBtn = idx >= 0 ? document.querySelector('#history-list .history-item[data-hi="' + idx + '"] [data-act="redo"]') : null;
+        if (!nextBtn && idx >= 0 && historyVList && historyVList.active) {
+          // 目标行在虚拟窗口外：先滚入视口并立即渲染，再把焦点还给重翻钮。
+          historyVList.ensureKeyVisible(historyEntryKey(state.history[idx]));
+          historyVList.renderNow();
+          nextBtn = document.querySelector('#history-list .history-item[data-hi="' + idx + '"] [data-act="redo"]');
+        }
         try { nextBtn?.focus({ preventScroll: true }); } catch { /* ignore */ }
         return;
       }

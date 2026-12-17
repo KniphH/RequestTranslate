@@ -305,6 +305,8 @@ function syncRequestDetailsControl() {
     if (!control) return;
     control.setAttribute('aria-label', requestDetailsBtn.getAttribute('aria-label'));
     control.setAttribute('aria-expanded', String(!requestDetails.hidden));
+    // 反射属性仅在较新的 Chrome 生效；同时写回普通 aria-controls 兜底。
+    control.setAttribute('aria-controls', requestDetails.id);
     if ('ariaControlsElements' in control) control.ariaControlsElements = [requestDetails];
   });
 }

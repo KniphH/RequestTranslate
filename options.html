@@ -54,7 +54,7 @@
   </mdui-top-app-bar>
   <div id="ui-lang-status" class="hint" hidden><span id="ui-lang-status-text" role="status"></span><mdui-tooltip class="options-tooltip"><mdui-button-icon id="ui-lang-status-close" variant="standard" data-ui-icon="close" data-ui-label="opt_setting_close" hidden></mdui-button-icon></mdui-tooltip></div>
 
-  <main class="options-main" id="main">
+  <main class="options-main" id="main" tabindex="-1">
     <!-- ============================ 配置 ============================ -->
     <section class="tabpanel is-active" id="panel-configs" role="tabpanel" aria-labelledby="tab-configs" data-panel="configs">
       <mdui-card variant="filled" class="list sidebar-card" role="complementary">
@@ -537,6 +537,7 @@
             <mdui-card variant="filled" class="setting card-wide history-card">
               <div class="card-label history-card-head"><label for="history-search" data-i18n="opt_set_114">最近的记录</label><span class="history-encrypt-inline" data-setting-help="opt_hist_encrypt_help"><label for="s-historyencryption" data-i18n="opt_hist_encrypt_title">加密历史记录</label><mdui-switch id="s-historyencryption" data-ui-label="opt_hist_encrypt_title"></mdui-switch></span><span id="history-count" class="history-count" aria-live="polite"></span></div>
               <div class="card-control">
+                <p class="hint" id="history-encrypt-warning" role="status" hidden></p>
                 <div class="history-toolbar">
                   <mdui-text-field id="history-search" type="search" variant="outlined" clearable placeholder="搜索原文、译文或配置名…" data-i18n-ph="opt_ph_212" autocomplete="off"><span slot="icon" data-ui-icon="search"></span><span slot="clear-icon" data-ui-icon="close"></span></mdui-text-field>
                   <mdui-tooltip>

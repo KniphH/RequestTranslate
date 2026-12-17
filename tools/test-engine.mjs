@@ -4,7 +4,7 @@
  */
 
 import http from 'node:http';
-import { runRequest, extractModelName, maskDiagnosticText } from '../lib/engine.js';
+import { runRequest, extractModelName, maskDiagnosticText, readResponseBody } from '../lib/engine.js';
 import { setBingBase, resetBingSession } from '../lib/adapters.js';
 import { runOcr, runImageTranslate } from '../lib/ocr.js';
 
@@ -154,6 +154,50 @@ const server = http.createServer(async (req, res) => {
     res.write('data: {"choices":[{"delta":{"content":"移"}}]}\n\n');
     res.write('data: [DONE]\n\n');
     res.end();
+    return;
+  }
+
+  // 3b. SSE 首行是注释行（keepalive）+ 错误 Content-Type，仍须按 SSE 解析而不是吐原始帧
+  if (path === '/sse-leading-comment') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(': keepalive\n\nevent: message\nid: 1\ndata: {"choices":[{"delta":{"content":"你好世界"}}]}\n\ndata: [DONE]\n\n');
+    return;
+  }
+  // 3c. 末尾只有 SSE 注释、没有空行收尾：不能把 ': keepalive' 当译文
+  if (path === '/sse-trailing-comment') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end(': keepalive\n');
+    return;
+  }
+  // 3d. 非流式 JSON：content 为空、只有思考链，思考不能当译文
+  if (path === '/json-reasoning-only') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: '', reasoning_content: '这是思考链' } }] }));
+    return;
+  }
+
+  // 3e. OCR 慢速流式响应：每 100ms 来一块，共 10 块（验证空闲超时随数据重置）
+  if (path === '/ocr-slow-stream') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    for (const ch of '一二三四五六七八九十') {
+      res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: ch } }] }) + '\n\n');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    res.write('data: [DONE]\n\n');
+    res.end();
+    return;
+  }
+  // 3f. OCR 首包迟迟不来（验证首包 30s 超时仍然生效）
+  if (path === '/ocr-hang') {
+    await new Promise((r) => setTimeout(r, 500));
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: '迟到' } }] }));
+    return;
+  }
+  // 3g. OCR GET 模板误带 body：请求仍应发出，不能因原始 TypeError 直接失败
+  if (path === '/ocr-get') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ choices: [{ message: { content: 'GET 可用' } }] }));
     return;
   }
 
@@ -628,6 +672,99 @@ console.log('\n16. 「…」里那个模型名（这次翻译到底调了谁）'
 }
 
 /* ------------------------------------------------------------------ */
+console.log('\n17. 缺陷修复回归（2026-12-17）');
+{
+  // 17.1 SSE 首行是注释 / event 行时也要识别为 SSE，不能吐原始协议帧
+  {
+    const r = await runRequest({ requestText: curlFor('/sse-leading-comment'), vars });
+    eq('首行注释 + 错误 Content-Type 仍按 SSE 提取译文', r.text, '你好世界');
+    check('原始协议帧不混进译文', !r.text.includes('data:') && !r.text.includes('keepalive'));
+  }
+  // 17.2 末尾无空行的纯 SSE 注释不能当译文
+  {
+    const r = await runRequest({ requestText: curlFor('/sse-trailing-comment'), vars });
+    eq('末尾纯注释残留不产出译文', r.text, '');
+  }
+  // 17.3 非流式 content 为空时不能把思考链当译文
+  {
+    const r = await runRequest({ requestText: curlFor('/json-reasoning-only'), vars });
+    eq('思考链不会被提取成译文', r.text, '');
+    check('思考内容仍被计数用于诊断', r.reasoningChars > 0, r.reasoningChars);
+  }
+  // 17.4 readResponseBody 每收到原始块（含思考帧/keepalive）都回调 onActivity
+  {
+    const enc = new TextEncoder();
+    const chunks = [
+      'data: {"choices":[{"delta":{"reasoning_content":"想"}}]}\n\n',
+      ': keepalive\n\n',
+      'data: {"choices":[{"delta":{"content":"答"}}]}\n\n',
+      'data: [DONE]\n\n'
+    ];
+    let i = 0;
+    let activity = 0;
+    const body = {
+      getReader() {
+        return {
+          async read() {
+            if (i >= chunks.length) return { done: true, value: undefined };
+            return { done: false, value: enc.encode(chunks[i++]) };
+          },
+          cancel() {},
+          releaseLock() {}
+        };
+      }
+    };
+    const res = { ok: true, headers: new Headers({ 'content-type': 'text/event-stream' }), body };
+    const deltas = [];
+    const info = await readResponseBody(res, {
+      onActivity: () => { activity += 1; },
+      onDelta: (t) => deltas.push(t)
+    });
+    eq('onActivity 收到原始块（含思考帧和注释）', activity, chunks.length);
+    eq('onDelta 只包含真正译文', deltas.join(''), '答');
+    eq('文本结果只有译文', info.text, '答');
+    check('思考字数单独统计', info.reasoningChars === 1, info.reasoningChars);
+  }
+  // 17.5 OCR：GET 模板带 body 不再抛浏览器原始 TypeError
+  {
+    const provider = {
+      id: 'p-get', name: 'GET OCR',
+      request: `curl -X GET '${base}/ocr-get' -H 'Content-Type: application/json' --data '{"x":1}'`,
+      responsePath: 'choices[0].message.content'
+    };
+    const out = await runOcr({ provider, dataUrl: 'data:image/png;base64,AA==', vars });
+    eq('GET OCR 请求带 body 被丢弃后仍能成功', out.text, 'GET 可用');
+  }
+  // 17.6 OCR 空闲超时随数据块重置；首包超时仍然生效（全局定时器按 1/100 缩放）
+  {
+    const realST = globalThis.setTimeout;
+    const realCT = globalThis.clearTimeout;
+    globalThis.setTimeout = (fn, ms, ...args) => realST(fn, ms >= 1000 ? ms / 100 : ms, ...args);
+    globalThis.clearTimeout = (id) => realCT(id);
+    try {
+      const provider = {
+        id: 'p-stream', name: '流式 OCR',
+        request: curlFor('/ocr-slow-stream'),
+        responsePath: ''
+      };
+      const out = await runOcr({ provider, dataUrl: 'data:image/png;base64,AA==', vars });
+      eq('持续来块的慢 OCR 不被总时长硬杀', out.text, '一二三四五六七八九十');
+
+      const hang = {
+        id: 'p-hang', name: '挂住 OCR',
+        request: curlFor('/ocr-hang'),
+        responsePath: 'choices[0].message.content'
+      };
+      let hangMsg = '';
+      try { await runOcr({ provider: hang, dataUrl: 'data:image/png;base64,AA==', vars }); }
+      catch (e) { hangMsg = String((e && e.message) || e); }
+      check('首包迟迟不来仍按首包超时报错', /超时/.test(hangMsg) && !/没有新数据/.test(hangMsg), hangMsg);
+    } finally {
+      globalThis.setTimeout = realST;
+      globalThis.clearTimeout = realCT;
+    }
+  }
+}
 
 server.close();
 console.log('\n' + '='.repeat(46));

@@ -1996,8 +1996,9 @@ section('15e. 后备请求：一个配置里挂几条请求，主请求挂了往
   check('每条请求跑自己的适配器 / 路径 / 响应格式',
     bgSrc.includes('adapter: item.adapter') && bgSrc.includes('path: item.path') &&
     bgSrc.includes('responseMode: item.responseMode'));
-  check('这条请求拿到译文就跳出外层（不再试后面的后备）',
-    /for \(let i = 0; i < attempts\.length[\s\S]{0,4000}?if \(result && result\.ok && result\.text\) break;\s*\}\s*\n\s*\/\/[^\n]*\n\s*if \(result && result\.ok && result\.text\) break;/.test(bgSrc),
+  const OK_PRED = 'result && result.ok && result.text && !result.error && !result.errorCode';
+  check('这条请求拿到完整译文就跳出外层（不再试后面的后备）',
+    new RegExp('for \\(let i = 0; i < attempts\\.length[\\s\\S]{0,4000}?if \\(' + OK_PRED.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\) break;\\s*\\}\\s*\\n\\s*\\/\\/[^\\n]*\\n\\s*if \\(' + OK_PRED.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\) break;').test(bgSrc),
     '外层那个 break 或者它的注释没了');
   check('状态行只在后备那几条上带名字（主请求还是老样子「请求中…（model）」）',
     bgSrc.includes("const label = item.main ? '' : (item.name || '');") &&
@@ -3148,8 +3149,9 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
   check('runRequest 保持「一次调用 = 一次请求」，没被改成内部循环',
     /export async function runRequest/.test(engine) &&
     !/for \(let i = 0; i < attempts\.length/.test(engine));
-  check('成功判据只有「拿到译文」一处',
-    bg.includes('if (result && result.ok && result.text) break;'));
+  check('成功判据只有「拿到完整译文」一处（带 error/errorCode 的半截结果不算成功）',
+    bg.includes('if (result && result.ok && result.text && !result.error && !result.errorCode) break;') &&
+      !bg.includes('if (result && result.ok && result.text) break;'));
   check('本次请求已作废（abort）时立刻退出循环，不继续试（否则白费请求）',
     bg.includes("if (result && result.error === '已取消') return;"));
   check('覆盖的是**命中的那个键名**，不是写死的 model',
@@ -5562,7 +5564,7 @@ section('批次 C 闭环：i18n 补填 / 后台并发 / 口径边界的行为断
   let usedSignal = null;
   const fetchStub = async (sig) => { fetches += 1; usedSignal = sig; return { token: 'T' }; };
   const getSession = new Function('fetchSession',
-    'let session = null; let sessionPending = null;\n' + body + '\nreturn getSession;')(fetchStub);
+    'let session = null; let sessionPending = null; let sessionAbort = null; let sessionTimedOut = false; let sessionGen = 0;\n' + body + '\nreturn getSession;')(fetchStub);
   const sig1 = new AbortController().signal;
   const sig2 = new AbortController().signal;
   const [r1, r2] = await Promise.all([getSession(sig1), getSession(sig2)]);
@@ -6382,6 +6384,288 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
       /path:\s*'\.\/lib\/protocol\.js'/.test(packSrc));
   } finally {
     nodeFs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+/* ============================================================================
+ * 缺陷修复回归（2026-12-17）：每条都对应一个真实可复现的 bug，测试锁定修复行为。
+ * ============================================================================ */
+section('缺陷修复回归（2026-12-17）');
+{
+  /* 1. mergeConfigs：同名覆盖时外来 id 可能撞上另一条不同名配置 */
+  {
+    const merged = mergeConfigs(
+      [{ id: 'a', name: '配置A', request: '旧' }, { id: 'b', name: '配置B', request: 'B' }],
+      [{ id: 'b', name: '配置A', request: '新' }]
+    );
+    check('合并：同名覆盖时 id 撞车也会重新生成（无重复 id）',
+      new Set(merged.map((c) => c.id)).size === merged.length, JSON.stringify(merged.map((c) => [c.id, c.name])));
+    check('合并：同名覆盖内容生效且另一条配置仍在',
+      merged.find((c) => c.name === '配置A')?.request === '新' && merged.some((c) => c.name === '配置B'));
+  }
+
+  /* 2. importState：settings 不是对象时忽略，不能展开字符下标 */
+  {
+    const imp = importState(JSON.stringify({
+      configs: [{ id: 'a', name: 'A', request: 'r' }],
+      settings: 'oops'
+    })).settings;
+    check('导入非对象 settings 按默认值处理（不出现数字键）',
+      imp.historyMax === DEFAULT_SETTINGS.historyMax && !Object.prototype.hasOwnProperty.call(imp, '0'));
+  }
+
+  /* 3. 存储里 state 缺失时，appendHistory 应写出完整默认态而不是稀疏对象 */
+  {
+    const oldGet = globalThis.chrome.storage.local.get;
+    const oldSet = globalThis.chrome.storage.local.set;
+    let saved = null;
+    globalThis.chrome.storage.local.get = async () => ({});
+    globalThis.chrome.storage.local.set = async (o) => { saved = o && o.state; };
+    try {
+      const out = await commitStateOperation({
+        type: 'appendHistory',
+        entry: { configName: 'x', src: 'a', dst: 'b', lang: '', ts: 1 },
+        max: 5
+      });
+      check('空 base 的 appendHistory 返回完整 state（configs/settings/ocr/history）',
+        Array.isArray(out.configs) && !!out.settings && !!out.ocr && Array.isArray(out.history) && out.history.length === 1,
+        Object.keys(out));
+      check('空 base 的 appendHistory 落盘对象也完整',
+        !!saved && Array.isArray(saved.configs) && !!saved.settings && saved.history.length === 1);
+    } finally {
+      globalThis.chrome.storage.local.get = oldGet;
+      globalThis.chrome.storage.local.set = oldSet;
+    }
+  }
+
+  /* 4. 加密导出：密文 hex 损坏应与口令错误区分 */
+  {
+    let msg = '';
+    try {
+      const enc = await encryptExport('{"a":1}', '口令');
+      const obj = JSON.parse(enc);
+      obj.data = 'zz';
+      await decryptExport(JSON.stringify(obj), '口令');
+    } catch (e) { msg = String((e && e.message) || e); }
+    check('密文 hex 非法时提示密文损坏（不误导成口令错）', msg.includes('密文') && msg.includes('损坏'), msg);
+  }
+
+  /* 5. Bing 会话 reset 不再 abort 在飞共享抓取（避免并发槽被连坐成已取消） */
+  {
+    const aSrc = readFileSync(new URL('../lib/adapters.js', import.meta.url), 'utf8');
+    const cutFnB = (name) => {
+      const marks = ['  async function ' + name + '(', '  function ' + name + '(', 'export function ' + name + '(', 'function ' + name + '('];
+      let at = -1;
+      for (const m of marks) { const i = aSrc.indexOf(m); if (i >= 0) { at = i; break; } }
+      if (at < 0) return '';
+      let d = 0;
+      for (let k = aSrc.indexOf('{', at); k < aSrc.length; k += 1) {
+        if (aSrc[k] === '{') d += 1;
+        else if (aSrc[k] === '}') { d -= 1; if (!d) return aSrc.slice(at, k + 1); }
+      }
+      return '';
+    };
+    const getB = cutFnB('getSession');
+    const resetB = cutFnB('resetBingSession').replace(/^\s*export\s+/, '');
+    const deferreds = [];
+    const makeDeferred = () => { let resolve, reject; const p = new Promise((rs, rj) => { resolve = rs; reject = rj; }); return { p, resolve, reject }; };
+    let sigUsed = null;
+    const fetchSession = (sig) => { sigUsed = sig; const d = makeDeferred(); deferreds.push(d); return d.p; };
+    const api = new Function('fetchSession', `
+      let session = null; let sessionPending = null; let sessionAbort = null; let sessionTimedOut = false; let sessionGen = 0;
+      ${getB}
+      ${resetB}
+      return { getSession, resetBingSession };
+    `)(fetchSession);
+    const p1 = api.getSession(new AbortController().signal);
+    await Promise.resolve();
+    api.resetBingSession();
+    check('reset 不 abort 在飞共享抓取（并发槽不连坐）', sigUsed && sigUsed.aborted === false);
+    deferreds[0].resolve({ token: 'T1', expires: Date.now() + 60000 });
+    const r1 = await p1;
+    check('旧代际抓取的结果仍可返回给等待它的调用者', r1.token === 'T1');
+    const p2 = api.getSession(new AbortController().signal);
+    await Promise.resolve();
+    check('reset 后的新调用重新抓取 token（不复用旧 pending）', deferreds.length === 2);
+    deferreds[1].resolve({ token: 'T2', expires: Date.now() + 60000 });
+    const r2 = await p2;
+    check('新代际拿到新 token', r2.token === 'T2');
+  }
+
+  /* 6. 截图异步链代际守卫 */
+  {
+    const shotSrc = readFileSync(new URL('../lib/content-shot.js', import.meta.url), 'utf8');
+    const slotsSrc = readFileSync(new URL('../lib/content-slots.js', import.meta.url), 'utf8');
+    check('截图链带代际：closeShot / translate / beginOcrPanel 作废旧链，then/catch 过期即丢',
+      /let shotGen = 0;/.test(shotSrc) &&
+      /function closeShot\(\) \{\s*shotGen \+= 1;/.test(shotSrc) &&
+      /const gen = shotGen;/.test(shotSrc) &&
+      (shotSrc.match(/if \(gen !== shotGen\) return;/g) || []).length >= 2 &&
+      /function translate\([^)]*\) \{\s*[^\n]*\n\s*shotGen \+= 1;/.test(slotsSrc) &&
+      /function beginOcrPanel\([^)]*\) \{\s*[^\n]*\n\s*shotGen \+= 1;/.test(slotsSrc));
+  }
+
+  /* 7. 图片配置清空后模式退化，防止文字配置 id 写入 imageConfigId */
+  {
+    const src = readFileSync(new URL('../lib/content-slots.js', import.meta.url), 'utf8');
+    const act = readFileSync(new URL('../lib/content-actions.js', import.meta.url), 'utf8');
+    check('图片列表为空时 renderConfigOptions 把模式退回 text',
+      /if \(cfgMode === 'image' && imageConfigs\.length === 0\) switchSlotMode\('text'\);/.test(src));
+    check('配置下拉 change 在图片模式无图片配置时先退化并返回',
+      /if \(cfgMode === 'image' && imageConfigs\.length === 0\) \{\s*\/\/[^\n]*\n\s*renderConfigOptions\(true\);\s*return;/.test(act));
+  }
+
+  /* 8. allSettled：idle 槽不应阻断全局 busy 收尾 */
+  {
+    const src = readFileSync(new URL('../lib/content-slots.js', import.meta.url), 'utf8');
+    check('allSettled 以「没有 busy 槽」为准（idle 不阻断收尾）',
+      /const allSettled = \(\) => slots\.every\(\(s\) => s\.state !== 'busy'\);/.test(src));
+  }
+
+  /* 9. 单槽超时半截译文：标题保留告警，正文不变红 */
+  {
+    const pc = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
+    const at = pc.indexOf('  function slotStatus(s) {');
+    let d = 0, end = -1;
+    for (let k = pc.indexOf('{', at); k < pc.length; k += 1) {
+      if (pc[k] === '{') d += 1;
+      else if (pc[k] === '}') { d -= 1; if (!d) { end = k + 1; break; } }
+    }
+    const slotStatus = new Function('T', pc.slice(at, end) + '\nreturn slotStatus;')((k, f) => f || k);
+    const got = slotStatus({ state: 'done', text: '半截译文', error: '请求超时（60 秒内没有新数据）' });
+    check('done + error：正文仍显示，标题保留错误且标红',
+      got.st === '请求超时（60 秒内没有新数据）' && got.body === '半截译文' && got.stErr === true && got.err === false,
+      got);
+    const ok = slotStatus({ state: 'done', text: '完整译文', error: '' });
+    check('done 无错误仍保持安静', ok.st === '' && ok.stErr === false && ok.err === false && ok.body === '完整译文');
+  }
+
+  /* 10. 配置 / 语言下拉连拨：过期回调不回滚共享状态 */
+  {
+    const cSrc = readContentSrc();
+    const sliceBlock = (src, marker) => {
+      const at = src.indexOf(marker);
+      if (at < 0) return '';
+      let d = 0, start = -1;
+      for (let k = at + marker.length - 1; k < src.length; k += 1) {
+        if (src[k] === '{') { if (d === 0) start = k; d += 1; }
+        else if (src[k] === '}') { d -= 1; if (d === 0) return src.slice(start + 1, k); }
+      }
+      return '';
+    };
+    const cfgBody = sliceBlock(cSrc, "cfgSelect.addEventListener('change', async () => {");
+    check('能抠出配置 change 处理器', !!cfgBody);
+    const makeDeferred = () => { let resolve; const promise = new Promise((rs) => { resolve = rs; }); return { promise, resolve }; };
+    const cfgSelect = { value: 'A', title: '' };
+    const translated = [];
+    const d1 = makeDeferred();
+    const d2 = makeDeferred();
+    let saveCall = 0;
+    const saveDeferred = () => { saveCall += 1; return saveCall === 1 ? d1.promise : d2.promise; };
+    const makeCfgWithSave = (body, select, saveFn, tr) => new Function(
+      'cfgSelect', 'saveImageConfigId', 'translate', 'resultCache', 'prefs',
+      `
+      let cfgSeq = 0, cfgMode = 'image', imageConfigId = 'old', currentConfigId = 'old-text', slots = [];
+      const imageConfigs = [{ id: 'A', name: 'A' }, { id: 'B', name: 'B' }];
+      let lastOcr = null, currentText = '原文';
+      const slotBy = (id) => slots.find((s) => s.configId === id) || null;
+      const makeSlot = (id) => ({ configId: id, state: 'idle', text: '', error: '', statusText: '' });
+      const slotLimit = () => 2;
+      const renderConfigOptions = () => {};
+      const renderSlotResult = () => {};
+      const showNoCachedResult = () => {};
+      const setStatus = () => {};
+      const T = (k, f) => f || k;
+      const handler = async () => { ${body} };
+      return { handler, get: () => ({ imageConfigId, currentConfigId, slots, cfgSelectValue: cfgSelect.value }) };
+      `
+    )(select, saveFn, (...a) => tr.push(a), new Map(), { slotInsert: 'tail' });
+    const h = makeCfgWithSave(cfgBody, cfgSelect, () => saveDeferred(), translated);
+    cfgSelect.value = 'A';
+    const p1 = h.handler();
+    cfgSelect.value = 'B';
+    const p2 = h.handler();
+    d1.resolve(true);
+    await p1;
+    await Promise.resolve();
+    check('配置连拨：第一次过期回调不回滚第二次选择',
+      h.get().imageConfigId === 'B' && cfgSelect.value === 'B', h.get());
+    d2.resolve(true);
+    await p2;
+    await Promise.resolve();
+    check('配置连拨：最终状态与下拉都是第二次选择 B',
+      h.get().imageConfigId === 'B' && cfgSelect.value === 'B');
+    check('配置连拨：只为最新的 B 发出翻译', translated.length === 1 && translated[0][1] === 'B', translated);
+
+    /* 语言下拉同理 */
+    const langBody = sliceBlock(cSrc, "langSelect.addEventListener('change', async () => {");
+    const langSelect = { value: 'EN', title: '' };
+    const langTranslated = [];
+    const makeLang = (saveFn) => new Function(
+      'langSelect', 'saveSetting', 'translate', 'resultCache', 'RTPanelCore',
+      `
+      let langSeq = 0;
+      const prefs = { targetLang: 'ZH-HANS' };
+      let currentText = '原文', lastOcr = null;
+      const T = (k, f) => f || k;
+      const setStatus = () => {};
+      const handler = async () => { ${langBody} };
+      return { handler, get: () => ({ targetLang: prefs.targetLang, langSelectValue: langSelect.value }) };
+      `
+    )(langSelect, saveFn, (...a) => langTranslated.push(a), new Map(), { langDisplayName: (c) => c });
+    const l1 = makeDeferred();
+    const l2 = makeDeferred();
+    let lcall = 0;
+    const lh = makeLang(() => (++lcall === 1 ? l1.promise : l2.promise));
+    langSelect.value = 'EN';
+    const lp1 = lh.handler();
+    langSelect.value = 'JA';
+    const lp2 = lh.handler();
+    l1.resolve(true);
+    await lp1;
+    await Promise.resolve();
+    check('语言连拨：第一次过期回调不回滚第二次选择',
+      lh.get().targetLang === 'JA' && langSelect.value === 'JA', lh.get());
+    l2.resolve(true);
+    await lp2;
+    await Promise.resolve();
+    check('语言连拨：最终状态与下拉都是 JA',
+      lh.get().targetLang === 'JA' && langSelect.value === 'JA');
+    check('语言连拨：只为最新语言发出一次重翻', langTranslated.length === 1);
+  }
+
+  /* 11. 触发按钮移开计时：保存上限与输入框 max=10 对齐，消费端防御钳制 */
+  {
+    const optSrc = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+    const html = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
+    const domSrc = readFileSync(new URL('../lib/content-dom.js', import.meta.url), 'utf8');
+    check('trigleave 输入框 max=10 与保存钳制一致',
+      /id="s-trigleave"[^>]*max="10"/.test(html) &&
+      /sel: '#s-trigleave', key: 'triggerLeaveSec'[\s\S]{0,220}Math\.min\(10,/.test(optSrc));
+    check('trigleave 消费端也钳制到 0–10 秒',
+      /Math\.min\(10, Math\.max\(0, Number\(prefs\.triggerLeaveSec\) \|\| 0\)\)/.test(domSrc));
+  }
+
+  /* 12. popup 请求详情按钮 aria-controls 回退；设置页跳过链接目标可聚焦 */
+  {
+    const popupSrc = readFileSync(new URL('../popup.js', import.meta.url), 'utf8');
+    const html = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
+    check('popup 同步 aria-controls 普通属性（不依赖 Chrome 119+ 反射属性）',
+      /control\.setAttribute\('aria-controls', requestDetails\.id\)/.test(popupSrc));
+    check('设置页主内容区加 tabindex="-1" 供 skip-link 移入焦点',
+      /<main class="options-main" id="main" tabindex="-1">/.test(html));
+  }
+
+  /* 13. 历史加密运行期降级提示接通 */
+  {
+    const optSrc = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+    const html = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
+    check('历史卡片有加密降级告警容器', /id="history-encrypt-warning"/.test(html));
+    check('renderHistory 查询加密状态并展示降级提示',
+      /function renderHistory\(\)[\s\S]{0,2500}history-encrypt-warning/.test(optSrc) &&
+      /function renderHistory\(\)[\s\S]{0,2500}getHistoryEncryptionStatus\(\)/.test(optSrc));
+    check('历史重翻焦点恢复在虚拟窗口外会先滚入视口再聚焦',
+      /let nextBtn = idx >= 0[\s\S]{0,500}historyVList\.ensureKeyVisible\(historyEntryKey\(state\.history\[idx\]\)\);[\s\S]{0,120}historyVList\.renderNow\(\);/.test(optSrc));
   }
 }
 
