@@ -536,9 +536,9 @@
     "message": "面板高度设为 0 时生效。1 vh 等于视口高度的 1%。超出上限的文字或图片可滚动查看，设为 0 则不限高。",
     "description": "设置页：各项说明"
   },
-  "opt_hint_ocr_direct": {
-    "message": "截图交给选中的图片配置，请在“配置”页编辑对应的图片请求模板。图片配置列表为空时，截图翻译使用当前翻译配置。",
-    "description": "设置页：整段说明（含内联标签，走 data-i18n-html）",
+  "opt_image_request_help": {
+    "message": "禁用外置 OCR 后，截图将直接通过图片请求模板进行翻译。请在「配置」页为主请求或后备请求设置图片请求模板。",
+    "description": "OCR 页：图片请求说明",
     "html": true
   },
   "opt_hint_ocr_test": {
@@ -1099,6 +1099,14 @@
     "message": "单次最多发送字数",
     "description": "设置页：set 区域"
   },
+  "opt_unit_chars": {
+    "message": "字",
+    "description": "单次最多发送字数的单位"
+  },
+  "opt_unit_history_entries": {
+    "message": "条",
+    "description": "翻译记录条数的单位"
+  },
   "opt_set_056": {
     "message": "面板显示条数",
     "description": "设置页：set 区域"
@@ -1236,9 +1244,23 @@
     "message": "自定义面板样式 (CSS)",
     "description": "设置页：set 区域"
   },
-  "opt_set_096": {
-    "message": "插入暖色示例",
-    "description": "设置页：set 区域"
+  "opt_panel_css_examples": {
+    "message": "插入示例"
+  },
+  "opt_panel_css_example_warm": {
+    "message": "暖色示例"
+  },
+  "opt_panel_css_example_glass": {
+    "message": "半透明面板"
+  },
+  "opt_panel_css_replace": {
+    "message": "替换自定义面板样式？"
+  },
+  "opt_panel_css_replace_description": {
+    "message": "插入示例会覆盖编辑器中已有的 CSS。"
+  },
+  "opt_panel_css_replace_action": {
+    "message": "替换"
   },
   "opt_set_103": {
     "message": "备份与恢复",
@@ -2144,6 +2166,41 @@
   "parse_urlencode": {
     "message": "--data-urlencode 的值没有做 URL 编码 (curl 会编，扩展按原样发)—— 需要编码请自己在模板里写好"
   },
+  "err_summary_missing_detail": {
+    "message": "未获取到具体错误信息"
+  },
+  "err_summary_unknown": {
+    "message": "翻译请求失败，未获取到具体错误信息。"
+  },
+  "err_summary_no_url": {
+    "message": "没有解析出请求 URL。"
+  },
+  "err_summary_send": {
+    "message": "请求发送失败。"
+  },
+  "err_summary_send_reason": {
+    "message": "请求发送失败：$1$",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "err_summary_no_extract": {
+    "message": "请求成功，但未提取到译文。"
+  },
+  "bing_summary_parse_failed": {
+    "message": "未能解析 Bing 鉴权参数。"
+  },
+  "bing_summary_empty": {
+    "message": "Bing 返回了空响应。"
+  },
+  "bing_summary_not_json": {
+    "message": "Bing 返回了非 JSON 响应。"
+  },
+  "bing_summary_no_translation": {
+    "message": "Bing 未返回译文。"
+  },
   "err_cancelled": {
     "message": "已取消"
   },
@@ -2407,8 +2464,17 @@
   "opt_ui_continue": {
     "message": "继续"
   },
-  "opt_image_help": {
-    "message": "图片直传说明"
+  "opt_image_request_title": {
+    "message": "图片请求"
+  },
+  "opt_image_request_info": {
+    "message": "图片请求说明"
+  },
+  "opt_image_test_source": {
+    "message": "测试请求来源"
+  },
+  "opt_image_edit_config": {
+    "message": "编辑配置"
   },
   "opt_image_list_empty": {
     "message": "在“配置”页给主请求或后备请求填写图片模板后，配置会显示在这里。"
@@ -2563,14 +2629,6 @@
   "opt_preview_masked_image": {
     "message": "预览使用示例图，凭据已隐藏。"
   },
-  "opt_source_image_template": {
-    "message": "$1$ - 图片模板。",
-    "placeholders": {
-      "1": {
-        "content": "$1"
-      }
-    }
-  },
   "opt_setting_info_label": {
     "message": "查看「$1$」的说明",
     "placeholders": {
@@ -2628,6 +2686,18 @@
   "popup_tab_text": {
     "message": "文本翻译",
     "description": "popup 顶栏标签页：文本翻译"
+  },
+  "popup_file_translate": {
+    "message": "文件翻译",
+    "description": "popup 顶栏的文件翻译菜单"
+  },
+  "popup_upload_image": {
+    "message": "上传图片翻译",
+    "description": "文件翻译菜单中选择本地图片的操作"
+  },
+  "popup_invalid_image": {
+    "message": "无法读取该图片。请选择有效的 JPEG、PNG 或 WebP 图片。",
+    "description": "本地图片无法读取、解码或格式不受支持时的提示"
   },
   "popup_clipboard_image": {
     "message": "剪贴板图片翻译",

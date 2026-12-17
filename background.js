@@ -28,7 +28,8 @@ import {
 } from './lib/ocr.js';
 import { readClipboardImage as readClipboardInPage, errText as clipErrText } from './lib/clipboard-read.js';
 import { msg as tMsg, invalidateI18nCache } from './lib/i18n-msg.js';
-import { localizeResult } from './lib/localize.js';
+import { localizePanelResult } from './lib/localize.js';
+import { redactErrorText } from './lib/redact.js';
 import { redactDetailText } from './lib/redact.js';
 // 顶栏那个「目标语言」下拉的候选。页面那边 import 不了模块，只能这样捎过去，
 // 免得在 content.js 里手抄一份 —— 加了语言两处就对不上了。
@@ -145,6 +146,14 @@ async function resolveTargetTab(msg) {
 }
 
 async function sendTabCommand(tab, payload) {
+  if (!tab || typeof tab.id !== 'number') {
+    return {
+      ok: false,
+      reason: RTProtocol.REASON.NO_TAB,
+      error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。'),
+      detail: cleanDetail(tab ? 'missing tab.id' : 'no active tab found')
+    };
+  }
   const tabUrl = tab.url || tab.pendingUrl || '';
   try {
     await chrome.tabs.sendMessage(tab.id, payload);
@@ -194,14 +203,6 @@ async function sendTabCommand(tab, payload) {
 }
 
 async function dispatchClipboardOcr(tab, via = '') {
-  if (!tab || typeof tab.id !== 'number') {
-    return {
-      ok: false,
-      reason: RTProtocol.REASON.NO_TAB,
-      error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。'),
-      detail: cleanDetail(tab ? 'missing tab.id' : 'no active tab found')
-    };
-  }
   return sendTabCommand(tab, via ? { type: RTProtocol.MSG.OCR_CLIPBOARD, via } : { type: RTProtocol.MSG.OCR_CLIPBOARD });
 }
 
@@ -330,6 +331,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     resolveTargetTab(msg)
       .then((tab) => dispatchClipboardOcr(tab, 'popup'))
       .then(sendResponse, (err) => sendResponse({ ok: false, reason: RTProtocol.REASON.UNEXPECTED, error: cleanDetail(String((err && err.message) || err || '')) }));
+    return true;
+  }
+
+  if (msg.type === RTProtocol.MSG.POPUP_UPLOAD_IMAGE) {
+    if (sender?.url !== chrome.runtime.getURL('popup.html')) return false;
+    if (typeof msg.dataUrl !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,./.test(msg.dataUrl)) {
+      sendResponse({ ok: false, reason: RTProtocol.REASON.INVALID_IMAGE });
+      return false;
+    }
+    resolveTargetTab(msg)
+      .then(tab => sendTabCommand(tab, { type: RTProtocol.MSG.TRANSLATE_IMAGE, dataUrl: msg.dataUrl }))
+      .then(sendResponse, err => sendResponse({ ok: false, reason: RTProtocol.REASON.UNEXPECTED, error: cleanDetail(String(err?.message || err)) }));
     return true;
   }
 
@@ -601,8 +614,7 @@ chrome.runtime.onConnect.addListener((port) => {
       return;
     }
 
-    /* 截图转文字。图片有两个来源：框选截图（页面裁好了把 dataUrl 带过来）、
-       剪切板（这里借 offscreen 文档读）。识别/直传的后半段两条路共用。
+    /* 框选和上传直接传入图片，剪切板由这里读取。三个入口共用识别和直传流程。
        设置里勾了「禁用外置 OCR」时改成「直传」：不做识别，
        把图片原样送回去，由页面塞进当前那条翻译请求（模型自己会看图）。 */
     if (msg.type === RTProtocol.MSG.OCR) {
@@ -619,7 +631,7 @@ chrome.runtime.onConnect.addListener((port) => {
         return;
       }
 
-      // 框选来的图：页面已经裁好，直接用。bytes 按 base64 比例估算，够诊断用
+      // 直接传入的图片按 base64 比例估算字节数，供诊断展示。
       const passed = typeof msg.dataUrl === 'string' && msg.dataUrl.startsWith('data:image/');
       let shot;
       if (passed) {
@@ -817,6 +829,7 @@ chrome.runtime.onConnect.addListener((port) => {
                   path: item.path,
                   responseMode: item.responseMode,
                   signal: ctrl.signal,
+                  captureErrorSummary: true,
                   onDelta: (current) => {
                     if (!alive()) return;
                     pendingDelta = current;
@@ -828,7 +841,9 @@ chrome.runtime.onConnect.addListener((port) => {
               }
             } catch (err) {
               if (!alive()) return;
-              safePost({ type: RTProtocol.MSG.FATAL, configId: wantId, message: cleanDetail(await localizeErr(err)) });
+              const message = redactErrorText(await localizeErr(err), runVars);
+              if (!alive()) return;
+              safePost({ type: RTProtocol.MSG.FATAL, configId: wantId, message: cleanDetail(message) });
               if (runCtrls.get(wantId) === ctrl) runCtrls.delete(wantId);
               return;
             }
@@ -874,10 +889,9 @@ chrome.runtime.onConnect.addListener((port) => {
            不在这里再判一次的话，一条过期的 done 会打进新一轮的界面里 ——
            并发 4 槽时这段窗口被 storage 排队进一步放大（第八版 §1 P1-3）。 */
         if (!alive()) return;
-
-        /* localizeResult 是异步的（可能读语言包/让出事件循环），期间用户可能已发起新批次。
+        /* localizePanelResult 是异步的（可能读语言包/让出事件循环），期间用户可能已发起新批次。
            先别摘 controller：alive() 还靠它判断「这条仍是当前请求」；等本地化完再判一次。 */
-        const wireResult = await localizeResult({ ...result, raw: undefined, request: undefined }, tMsg);
+        const wireResult = await localizePanelResult({ ...result, raw: undefined, request: undefined }, tMsg);
         if (!alive()) return;
         /* **只摘自己那个 controller**：同 wantId 可能已被新批次重建，
            无条件 delete 会把新批次刚建的摘掉，之后 abort 不到它。 */

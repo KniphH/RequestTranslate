@@ -48,7 +48,7 @@
     "opt_hint_imgcfg_foot": "画像リクエストテンプレートは「設定」タブで編集できます。",
     "opt_hint_maxh": "パネルの高さが 0 の場合に適用されます。1 vh はビューポートの高さの 1% です。上限を超えた結果はスクロールして表示できます。0 にすると高さの制限はありません。",
     "opt_hint_src_maxh": "パネルの高さが 0 の場合に適用されます。1 vh はビューポートの高さの 1% です。上限を超えたテキストや画像はスクロールして表示できます。0 にすると高さの制限はありません。",
-    "opt_hint_ocr_direct": "スクリーンショットは選択した画像構成に送られます。画像リクエストテンプレートは「構成」タブで編集してください。画像構成が空の場合、スクリーンショット翻訳は現在の翻訳構成を使用します。",
+    "opt_image_request_help": "外部 OCR を無効にすると、スクリーンショットは画像リクエストテンプレートで直接翻訳されます。「構成」タブでメインリクエストまたはフォールバックリクエストに画像リクエストテンプレートを設定してください。",
     "opt_hint_ocr_test": "ファイルが選択されていない場合、クリップボードの最初の画像を読み込みます。",
     "opt_hint_panelcss": "パネルはこの CSS を Shadow DOM 内に読み込みます。パネルには <code>#rt-panel</code>、特定のテーマには <code>[data-rt-theme=\"dark\"]</code> または <code>[data-rt-theme=\"light\"]</code> を使用します。個々のコントロールには次のセレクターを使用します。<br><code>.rt-head</code> <code>.rt-cfg</code> <code>.rt-lang</code> <code>.rt-out</code> <code>.rt-src</code> <code>.rt-slot</code> <code>.rt-slot-h</code> <code>.rt-slot-name</code> <code>.rt-slot-b</code> <code>.rt-acts</code> <code>.rt-act</code> <code>.rt-foot</code> <code>.rt-msg</code> <code>.rt-more</code> <code>.rt-diag</code> <code>.d-k</code> <code>.d-v</code> <code>.rt-btn</code> <code>.rt-dot</code>。",
     "opt_hint_trigidle": "ポインターが止まるとカウントダウンを開始し、ボタン上では一時停止します。0 にするとタイマーを無効にします。",
@@ -132,6 +132,8 @@
     "opt_set_052": "範囲を選択してスクリーンショットを翻訳",
     "opt_set_053": "翻訳",
     "opt_set_055": "1 回のリクエストの最大文字数",
+    "opt_unit_chars": "文字",
+    "opt_unit_history_entries": "件",
     "opt_set_056": "パネルに表示する結果数",
     "opt_set_057": "1 件の結果",
     "opt_set_058": "2 件の結果",
@@ -166,7 +168,12 @@
     "opt_set_093": "ライト",
     "opt_set_094": "原文を表示",
     "opt_set_095": "パネルのカスタムスタイル (CSS)",
-    "opt_set_096": "暖色のサンプルを挿入",
+    "opt_panel_css_examples": "サンプルを挿入",
+    "opt_panel_css_example_warm": "暖色サンプル",
+    "opt_panel_css_example_glass": "半透明パネル",
+    "opt_panel_css_replace": "パネルのカスタムスタイルを置き換えますか？",
+    "opt_panel_css_replace_description": "サンプルを挿入すると、エディター内の CSS が置き換わります。",
+    "opt_panel_css_replace_action": "置き換える",
     "opt_set_103": "バックアップと復元",
     "opt_set_104": "構成をバックアップ",
     "opt_set_106": "暗号化しないバックアップには平文の API キーが含まれます。暗号化したバックアップの復元には元のパスフレーズが必要です。",
@@ -517,6 +524,16 @@
     "parse_upload": "-F / --form / -T などのファイルアップロード引数はローカルファイルを読みます。拡張は非対応のため、この部分は無視されました",
     "parse_urlencode": "--data-urlencode の値が URL エンコードされていません (curl はエンコードしますが、ここではそのまま送信します)。必要な場合はテンプレート内でエンコードしてください",
     "err_cancelled": "キャンセルしました",
+    "err_summary_missing_detail": "具体的なエラー情報を取得できませんでした",
+    "err_summary_unknown": "翻訳に失敗しました。具体的なエラー情報を取得できませんでした。",
+    "err_summary_no_url": "リクエスト URL を解析できませんでした。",
+    "err_summary_send": "リクエストの送信に失敗しました。",
+    "err_summary_send_reason": "リクエストの送信に失敗しました: $1$",
+    "err_summary_no_extract": "リクエストは成功しましたが、翻訳を抽出できませんでした。",
+    "bing_summary_parse_failed": "Bing の認証パラメーターを解析できませんでした。",
+    "bing_summary_empty": "Bing が空のレスポンスを返しました。",
+    "bing_summary_not_json": "Bing が JSON 以外のレスポンスを返しました。",
+    "bing_summary_no_translation": "Bing が翻訳を返しませんでした。",
     "err_send_failed": "リクエストの送信に失敗しました: $1$ (URL、プロキシによるブロック、対象サイトが拡張からのアクセスを許可しているかを確認してください)",
     "err_no_extract": "リクエストは成功しましたが、翻訳を抽出できませんでした。構造: $1$",
     "err_read_failed": "レスポンスの読み取りに失敗しました: $1$",
@@ -592,7 +609,10 @@
     "opt_ui_import_file": "インポートするバックアップを選択",
     "opt_ui_pick_json": "JSON ファイルを選択",
     "opt_ui_continue": "続行",
-    "opt_image_help": "画像ダイレクト翻訳の仕組み",
+    "opt_image_request_title": "画像リクエスト",
+    "opt_image_request_info": "画像リクエストの説明",
+    "opt_image_test_source": "テストリクエストの送信元",
+    "opt_image_edit_config": "構成を編集",
     "opt_image_list_empty": "「構成」タブでメインリクエストまたはフォールバックリクエストに画像テンプレートを入力すると、ここに表示されます。",
     "opt_image_test_unavailable": "画像リクエストテンプレートを入力するとテストできます。",
     "opt_svg_help": "SVG の使い方",
@@ -646,7 +666,6 @@
     "opt_preview_masked": "認証情報はマスクされています。",
     "opt_ui_bing_adapter": "Bing 翻訳",
     "opt_preview_masked_image": "プレビューではサンプル画像を使用し、認証情報をマスクしています。",
-    "opt_source_image_template": "$1$ - 画像テンプレート。",
     "opt_setting_info_label": "「$1$」の説明を見る",
     "opt_setting_close": "閉じる",
     "opt_target_language_help": "リクエストテンプレートの {{target}} は、選択した言語の表示名に置き換えられます。",
@@ -663,6 +682,9 @@
     "opt_palette_gray": "ニュートラルグレー",
     "diag_request_source": "リクエスト元",
     "popup_tab_text": "テキスト翻訳",
+    "popup_file_translate": "ファイル翻訳",
+    "popup_upload_image": "画像を選択して翻訳",
+    "popup_invalid_image": "画像を読み込めませんでした。有効な JPEG、PNG、WebP 画像を選択してください。",
     "popup_clipboard_image": "クリップボード画像の翻訳",
     "popup_region_translate": "範囲翻訳",
     "popup_page_unsupported": "このページはブラウザーの内部ページまたは制限されたページで、この操作は使用できません。通常の Web ページでお試しください。",
@@ -701,6 +723,7 @@
   "placeholders": {
     "opt_ui_detect_lang": { "1": { "content": "$1" } },
     "opt_ui_search_count": { "1": { "content": "$1" } },
+    "err_summary_send_reason": { "1": { "content": "$1" } },
     "opt_code_json": { "1": { "content": "$1" }, "2": { "content": "$2" } },
     "opt_code_mismatch": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } },
     "opt_code_unclosed": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
@@ -993,11 +1016,6 @@
       }
     },
     "opt_setting_info_label": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_source_image_template": {
       "1": {
         "content": "$1"
       }

@@ -58,7 +58,7 @@
     <!-- ============================ 配置 ============================ -->
     <section class="tabpanel is-active" id="panel-configs" role="tabpanel" aria-labelledby="tab-configs" data-panel="configs">
       <mdui-card variant="filled" class="list sidebar-card" role="complementary">
-        <mdui-top-app-bar class="list-title" data-mobile-app-bar variant="small">
+        <mdui-top-app-bar class="list-title" data-mobile-app-bar data-collapse-title="list" variant="small">
           <mdui-top-app-bar-title><h2><span data-i18n="opt_set_007"></span> <span class="counts" id="cfg-count"></span></h2><span slot="label-large" hidden></span></mdui-top-app-bar-title>
           <mdui-tooltip class="options-tooltip list-fab-tooltip"><mdui-fab size="small" variant="primary" lowered id="btn-new" data-ui-label="opt_ui_new_config"><span slot="icon" data-ui-icon="plus"></span></mdui-fab></mdui-tooltip>
         </mdui-top-app-bar>
@@ -77,12 +77,14 @@
 
       <div class="detail-pane"><div class="editor-scroll"><div class="editor" id="editor">
         <mdui-card variant="filled" class="editor-title-card">
-          <mdui-top-app-bar class="editor-title" data-mobile-app-bar variant="small">
-            <mdui-tooltip class="options-tooltip back-tooltip"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip>
+          <mdui-top-app-bar class="editor-title" data-mobile-app-bar data-collapse-title="detail" variant="small">
+            <mdui-tooltip class="options-tooltip back-tooltip" trigger="hover"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip>
             <div class="editor-heading-copy">
-              <mdui-top-app-bar-title class="title-slot"><h1 id="cfg-editor-title"><input id="f-name" class="editor-name" type="text" data-ui-label="opt_ui_config_name" autocomplete="off" spellcheck="false"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
-              <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-cfg-rename" data-edit-target="f-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
-              <span id="save-status" class="save-status" role="status" data-i18n="opt_ui_saved">已保存</span>
+              <div class="editor-heading-content">
+                <mdui-top-app-bar-title class="title-slot"><h1 id="cfg-editor-title"><input id="f-name" class="editor-name" type="text" data-ui-label="opt_ui_config_name" autocomplete="off" spellcheck="false"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
+                <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-cfg-rename" data-edit-target="f-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
+                <span id="save-status" class="save-status" role="status" data-i18n="opt_ui_saved">已保存</span>
+              </div>
             </div>
             <div class="actions">
               <mdui-tooltip placement="bottom"><mdui-button-icon id="btn-duplicate" variant="standard" data-ui-icon="copy" data-ui-label="opt_set_015"></mdui-button-icon></mdui-tooltip>
@@ -127,7 +129,7 @@
     <!-- ============================ OCR ============================ -->
     <section class="tabpanel" data-panel="ocr" id="panel-ocr" role="tabpanel" aria-labelledby="tab-ocr" hidden>
       <mdui-card variant="filled" class="list sidebar-card" role="complementary">
-        <mdui-top-app-bar class="list-title ocr-list-title" data-mobile-app-bar variant="small">
+        <mdui-top-app-bar class="list-title ocr-list-title" data-mobile-app-bar data-collapse-title="list" variant="small">
           <mdui-top-app-bar-title><h2><span id="ocr-list-title" data-i18n="opt_ocr_configs"></span> <span class="counts" id="ocr-count"></span></h2><span slot="label-large" hidden></span></mdui-top-app-bar-title>
           <div class="ocr-list-tools"><mdui-tooltip class="options-tooltip list-fab-tooltip"><mdui-fab size="small" variant="primary" lowered id="btn-ocr-new" data-ui-label="opt_ui_new_config"><span slot="icon" data-ui-icon="plus"></span></mdui-fab></mdui-tooltip></div>
         </mdui-top-app-bar>
@@ -143,12 +145,14 @@
 
       <div class="detail-pane"><div class="editor-scroll"><div class="editor" id="ocr-editor">
         <mdui-card variant="filled" class="editor-title-card">
-          <mdui-top-app-bar class="editor-title" data-mobile-app-bar variant="small">
-            <mdui-tooltip class="options-tooltip back-tooltip"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip>
+          <mdui-top-app-bar class="editor-title" data-mobile-app-bar data-collapse-title="detail" variant="small">
+            <mdui-tooltip class="options-tooltip back-tooltip" trigger="hover"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip>
             <div class="editor-heading-copy">
-              <mdui-top-app-bar-title class="title-slot"><h1 id="ocr-editor-title"><input id="o-name" class="editor-name" type="text" data-ui-label="opt_ui_config_name" autocomplete="off" spellcheck="false"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
-              <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-ocr-rename" data-edit-target="o-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
-              <span id="o-save-status" class="save-status" role="status" data-i18n="opt_ui_saved">已保存</span>
+              <div class="editor-heading-content">
+                <mdui-top-app-bar-title class="title-slot"><h1 id="ocr-editor-title"><input id="o-name" class="editor-name" type="text" data-ui-label="opt_ui_config_name" autocomplete="off" spellcheck="false"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
+                <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-ocr-rename" data-edit-target="o-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
+                <span id="o-save-status" class="save-status" role="status" data-i18n="opt_ui_saved">已保存</span>
+              </div>
             </div>
             <div class="actions">
               <mdui-tooltip placement="bottom"><mdui-button-icon id="btn-ocr-duplicate" variant="standard" data-ui-icon="copy" data-ui-label="opt_set_015"></mdui-button-icon></mdui-tooltip>
@@ -165,10 +169,12 @@
             <mdui-button id="btn-ocr-add-fallback" variant="outlined" full-width class="add-fallback"><span slot="icon" data-ui-icon="plus"></span><span data-i18n="opt_ui_add_fallback">添加后备请求</span></mdui-button>
           </mdui-card>
           <mdui-card variant="filled" class="detail-card" id="ocr-direct-tools" hidden>
-            <div class="card-label" data-setting-help="opt_hint_ocr_direct"><span data-i18n="opt_image_help">图片直传说明</span></div>
-            <div class="image-source-meta" id="image-source-meta" hidden>
-              <p class="image-source-line" id="image-request-source"></p>
-            </div>
+            <div class="card-label" data-setting-help="opt_image_request_help" data-setting-help-label="opt_image_request_info"><span data-i18n="opt_image_request_title">图片请求</span></div>
+            <mdui-list-item id="image-source-meta" rounded alignment="center" role="button" tabindex="0" hidden>
+              <span id="image-request-source"></span>
+              <span slot="description" data-i18n="opt_image_test_source">测试请求来源</span>
+              <span class="image-source-action" slot="end-icon"><span data-i18n="opt_image_edit_config">编辑配置</span><span data-ui-icon="right" aria-hidden="true"></span></span>
+            </mdui-list-item>
             <div class="field image-config-picker" id="image-config-picker" hidden>
               <mdui-select id="image-config-select" variant="outlined" label="图片配置" data-i18n-label="opt_img_configs"><span slot="end-icon" data-ui-icon="chevron"></span></mdui-select>
             </div>
@@ -206,8 +212,11 @@
     <!-- ============================ 变量 ============================ -->
     <section class="tabpanel variable-layout" data-panel="vars" id="panel-vars" role="tabpanel" aria-labelledby="tab-vars" hidden>
       <mdui-card variant="filled" class="list sidebar-card" role="complementary">
+        <mdui-top-app-bar class="variables-page-title" data-mobile-app-bar data-collapse-title="list" variant="small">
+          <mdui-top-app-bar-title><h1 data-i18n="opt_var_005">变量</h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
+        </mdui-top-app-bar>
         <div class="list-widget">
-          <mdui-top-app-bar class="list-title" data-mobile-app-bar variant="small">
+          <mdui-top-app-bar class="list-title variable-group-title" data-mobile-app-bar variant="small">
             <mdui-top-app-bar-title><h2><span data-i18n="opt_set_034">自定义变量</span> <span class="counts" id="vars-count"></span></h2><span slot="label-large" hidden></span></mdui-top-app-bar-title>
             <mdui-tooltip class="options-tooltip list-fab-tooltip"><mdui-fab size="small" variant="primary" lowered id="btn-add-var" data-ui-label="opt_set_037"><span slot="icon" data-ui-icon="plus"></span></mdui-fab></mdui-tooltip>
           </mdui-top-app-bar>
@@ -221,12 +230,14 @@
       </mdui-card>
       <div class="detail-pane"><div class="editor-scroll"><div class="editor" id="vars-editor" hidden>
         <mdui-card variant="filled" class="editor-title-card">
-          <mdui-top-app-bar class="editor-title" data-mobile-app-bar variant="small">
-            <mdui-tooltip class="options-tooltip back-tooltip"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip>
+          <mdui-top-app-bar class="editor-title" data-mobile-app-bar data-collapse-title="detail" variant="small">
+            <mdui-tooltip class="options-tooltip back-tooltip" trigger="hover"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip>
             <div class="editor-heading-copy">
-              <mdui-top-app-bar-title class="title-slot"><h1 id="var-title"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
-              <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-var-rename" data-edit-target="var-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
-              <span class="save-status saved" role="status" id="var-status"></span>
+              <div class="editor-heading-content">
+                <mdui-top-app-bar-title class="title-slot"><h1 id="var-title"></h1><span slot="label-large" hidden></span></mdui-top-app-bar-title>
+                <mdui-tooltip placement="bottom"><mdui-button-icon variant="standard" class="title-edit-btn" id="btn-var-rename" data-edit-target="var-name" data-ui-icon="edit" data-ui-label="opt_ui_rename"></mdui-button-icon></mdui-tooltip>
+                <span class="save-status saved" role="status" id="var-status"></span>
+              </div>
             </div>
             <div class="actions"><mdui-tooltip placement="bottom"><mdui-button-icon id="var-delete" variant="standard" class="danger" data-ui-icon="trash" data-ui-label="opt_delete"></mdui-button-icon></mdui-tooltip></div>
           </mdui-top-app-bar>
@@ -251,7 +262,7 @@
     <!-- ============================ 设置 ============================ -->
     <section class="tabpanel" data-panel="settings" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
       <mdui-card variant="filled" class="list settings-sidebar sidebar-card" role="complementary">
-        <mdui-top-app-bar class="settings-directory-title" data-mobile-app-bar variant="small"><mdui-top-app-bar-title><h1 data-i18n="opt_set_006">设置</h1></mdui-top-app-bar-title><div class="settings-page-actions"></div></mdui-top-app-bar>
+        <mdui-top-app-bar class="settings-directory-title" data-mobile-app-bar data-collapse-title="list" variant="small"><mdui-top-app-bar-title><h1 data-i18n="opt_set_006">设置</h1></mdui-top-app-bar-title><div class="settings-page-actions"></div></mdui-top-app-bar>
         <div class="settings-index">
           <div class="settings-search" role="search">
             <mdui-text-field id="settings-search" type="search" variant="outlined" clearable placeholder="搜索设置" data-i18n-ph="opt_ui_search" data-ui-label="opt_ui_search" autocomplete="off">
@@ -269,7 +280,7 @@
       </mdui-card>
       <div class="detail-pane"><div class="settings-detail">
         <article class="set-group" data-category="selection" hidden>
-          <mdui-top-app-bar class="settings-title" data-mobile-app-bar variant="small"><mdui-tooltip class="options-tooltip back-tooltip"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_039">划词行为</h1></mdui-top-app-bar-title></mdui-top-app-bar>
+          <mdui-top-app-bar class="settings-title" data-mobile-app-bar data-collapse-title="detail" variant="small"><mdui-tooltip class="options-tooltip back-tooltip" trigger="hover"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_039">划词行为</h1></mdui-top-app-bar-title></mdui-top-app-bar>
           <div class="set-group-body">
 
             <div class="setting-card-group">
@@ -327,7 +338,7 @@
         </article>
 
         <article class="set-group" data-category="translation" hidden>
-          <mdui-top-app-bar class="settings-title" data-mobile-app-bar variant="small"><mdui-tooltip class="options-tooltip back-tooltip"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_053">翻译</h1></mdui-top-app-bar-title></mdui-top-app-bar>
+          <mdui-top-app-bar class="settings-title" data-mobile-app-bar data-collapse-title="detail" variant="small"><mdui-tooltip class="options-tooltip back-tooltip" trigger="hover"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_053">翻译</h1></mdui-top-app-bar-title></mdui-top-app-bar>
           <div class="set-group-body">
 
             <div class="setting-card-group">
@@ -344,14 +355,14 @@
 
             <mdui-card variant="filled" class="setting card-inline numeric-row">
               <div class="card-label" data-setting-help="opt_max_chars_help"><label for="s-max" data-i18n="opt_set_055">单次最多发送字数</label></div>
-              <div class="card-control"><mdui-text-field id="s-max" type="number" variant="outlined" end-aligned min="100" max="200000" step="100"></mdui-text-field></div>
+              <div class="card-control"><mdui-text-field id="s-max" type="number" variant="outlined" end-aligned min="100" max="200000" step="100"><span slot="suffix" data-i18n="opt_unit_chars">字</span></mdui-text-field></div>
             </mdui-card>
 
           </div>
         </article>
 
         <article class="set-group" data-category="trigger" hidden>
-          <mdui-top-app-bar class="settings-title" data-mobile-app-bar variant="small"><mdui-tooltip class="options-tooltip back-tooltip"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_068">翻译按钮</h1></mdui-top-app-bar-title></mdui-top-app-bar>
+          <mdui-top-app-bar class="settings-title" data-mobile-app-bar data-collapse-title="detail" variant="small"><mdui-tooltip class="options-tooltip back-tooltip" trigger="hover"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_068">翻译按钮</h1></mdui-top-app-bar-title></mdui-top-app-bar>
           <div class="set-group-body">
 
             <div class="setting-card-group">
@@ -414,7 +425,7 @@
         </article>
 
         <article class="set-group" data-category="panel" hidden>
-          <mdui-top-app-bar class="settings-title" data-mobile-app-bar variant="small"><mdui-tooltip class="options-tooltip back-tooltip"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_082">面板</h1></mdui-top-app-bar-title></mdui-top-app-bar>
+          <mdui-top-app-bar class="settings-title" data-mobile-app-bar data-collapse-title="detail" variant="small"><mdui-tooltip class="options-tooltip back-tooltip" trigger="hover"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_082">面板</h1></mdui-top-app-bar-title></mdui-top-app-bar>
           <div class="set-group-body">
 
             <mdui-card variant="filled" class="setting card-inline">
@@ -481,7 +492,13 @@
                   <button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="opt_css_help">CSS 选择器参考</span></button>
                   <p class="hint selector-reference" data-i18n-html="opt_hint_panelcss">这里的 CSS 写入面板的 Shadow DOM。用 <code>#rt-panel</code> 设定面板样式，用 <code>[data-rt-theme="dark"]</code> 或 <code>[data-rt-theme="light"]</code> 区分主题。也可以为单个控件设置样式。<br><code>.rt-head</code> <code>.rt-cfg</code> <code>.rt-lang</code> <code>.rt-out</code> <code>.rt-src</code> <code>.rt-slot</code> <code>.rt-slot-h</code> <code>.rt-slot-name</code> <code>.rt-slot-b</code> <code>.rt-acts</code> <code>.rt-act</code> <code>.rt-foot</code> <code>.rt-msg</code> <code>.rt-more</code> <code>.rt-diag</code> <code>.d-k</code> <code>.d-v</code> <code>.rt-btn</code> <code>.rt-dot</code>。</p>
                 </mdui-collapse-item></mdui-collapse><div class="io-row">
-                  <mdui-button id="btn-panelcss-warm" variant="outlined"><span slot="icon" data-ui-icon="palette"></span><span data-i18n="opt_set_096">插入暖色示例</span></mdui-button>
+                  <mdui-dropdown id="panelcss-examples" placement="auto">
+                    <mdui-button id="btn-panelcss-examples" slot="trigger" variant="outlined" aria-haspopup="menu" aria-expanded="false" aria-controls="panelcss-examples-menu"><span data-i18n="opt_panel_css_examples">插入示例</span><span slot="end-icon" data-ui-icon="chevron"></span></mdui-button>
+                    <mdui-menu id="panelcss-examples-menu" dense data-ui-label="opt_panel_css_examples">
+                      <mdui-menu-item value="warm" data-i18n="opt_panel_css_example_warm">暖色示例</mdui-menu-item>
+                      <mdui-menu-item value="glass" data-i18n="opt_panel_css_example_glass">半透明面板</mdui-menu-item>
+                    </mdui-menu>
+                  </mdui-dropdown>
                   <mdui-button id="btn-panelcss-clear" variant="outlined"><span slot="icon" data-ui-icon="clear"></span><span data-i18n="opt_set_081">清空</span></mdui-button>
                 </div></div></div>
             </mdui-card>
@@ -489,7 +506,7 @@
         </article>
 
         <article class="set-group" data-category="backup" hidden>
-          <mdui-top-app-bar class="settings-title" data-mobile-app-bar variant="small"><mdui-tooltip class="options-tooltip back-tooltip"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_103">备份与恢复</h1></mdui-top-app-bar-title></mdui-top-app-bar>
+          <mdui-top-app-bar class="settings-title" data-mobile-app-bar data-collapse-title="detail" variant="small"><mdui-tooltip class="options-tooltip back-tooltip" trigger="hover"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_103">备份与恢复</h1></mdui-top-app-bar-title></mdui-top-app-bar>
           <div class="set-group-body">
 
             <div class="setting-card-group">
@@ -517,7 +534,7 @@
         </article>
 
         <article class="set-group" data-category="history" hidden>
-          <mdui-top-app-bar class="settings-title" data-mobile-app-bar variant="small"><mdui-tooltip class="options-tooltip back-tooltip"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_113">翻译记录</h1></mdui-top-app-bar-title></mdui-top-app-bar>
+          <mdui-top-app-bar class="settings-title" data-mobile-app-bar data-collapse-title="detail" variant="small"><mdui-tooltip class="options-tooltip back-tooltip" trigger="hover"><mdui-button-icon variant="standard" class="heading-back" data-list-back data-ui-icon="left" data-ui-label="opt_ui_back_list"></mdui-button-icon></mdui-tooltip><mdui-top-app-bar-title><h1 class="set-group-t" data-i18n="opt_set_113">翻译记录</h1></mdui-top-app-bar-title></mdui-top-app-bar>
           <div class="set-group-body">
 
             <!-- 条数上限与保留天数是一对相关数字设置：宽屏并排为一行，避免多占纵向空间
@@ -525,7 +542,7 @@
             <div class="history-limits-grid">
               <mdui-card variant="filled" class="setting card-inline numeric-row">
                 <div class="card-label" data-setting-help="opt_set_067"><label for="s-historymax" data-i18n="opt_set_066">翻译记录条数</label></div>
-                <div class="card-control"><mdui-text-field id="s-historymax" type="number" variant="outlined" end-aligned min="0" max="200" step="1"></mdui-text-field></div>
+                <div class="card-control"><mdui-text-field id="s-historymax" type="number" variant="outlined" end-aligned min="0" max="200" step="1"><span slot="suffix" data-i18n="opt_unit_history_entries">条</span></mdui-text-field></div>
               </mdui-card>
 
               <mdui-card variant="filled" class="setting card-inline numeric-row">

@@ -95,20 +95,13 @@
         ? T('panel_waiting', '等待结果…')
         : T('panel_click_retry', '划选文字或截图后开始翻译');
     } else if (slots.length && outBox.children.length) {
-      renderSlots();
+      renderSlots(null, true);
     }
     const img = srcBox.querySelector('img');
     if (img) {
       img.alt = T('panel_shot_alt', '截取的图');
     } else if (lastOcr && lastOcr.direct && !srcBox.classList.contains('has-img')) {
       srcBox.textContent = directSrcNote();
-    }
-    if (!diagBox.hidden && diagBox.dataset.configId) {
-      const activeSlot = slotBy(diagBox.dataset.configId);
-      if (activeSlot && activeSlot.result) RTPanelCore.renderDiag(diagBox, buildDiag(activeSlot.result));
-      else if (lastDiagResult) showDiag(buildDiag(lastDiagResult));
-    } else if (lastDiagResult && slots.length <= 1) {
-      showDiag(buildDiag(lastDiagResult));
     }
   }
 

@@ -19,6 +19,7 @@ globalThis.chrome = {
 };
 
 const { tokenize, parseRequest, parseCurl, parseRawHttp, repairJsonBody } = await import('../lib/request-parser.js');
+const { inspectCode } = await import('../lib/code-syntax.js');
 const {
   renderTemplate, escapeJsonString, imageContentPart, targetCodeOf, TARGET_PRESETS,
   splitVarValues, modelCandidates, modelVarFor, firstModelVars, isSecretVar,
@@ -231,6 +232,50 @@ Content-Type: application/json
 {"a":1}`;
   const req = parseRawHttp(src);
   eq('不带 HTTP/1.1 版本号也能解析', req.method, 'POST');
+}
+
+/* ------------------------------------------------------------------ */
+
+section('代码编辑器的语义高亮');
+{
+  const inspect = (source, language) => {
+    const { ranges, issue } = inspectCode(source, language);
+    return { tokens: ranges.map(({ start, end, kind }) => [source.slice(start, end), kind]), issue };
+  };
+  const css = inspect('@media (width > 400px) { #abc:hover { color: #abc; opacity: .7; --gap: -2px; background: url("x}.svg"); } }', 'css');
+  eq('CSS 区分颜色和同名 ID 选择器', css.tokens.filter(([text]) => text === '#abc'), [
+    ['#abc', 'selector'], ['#abc', 'constant']
+  ]);
+  eq('CSS 识别数值、单位和自定义属性', css.tokens.filter(([text]) => ['400px', '.7', '--gap', '-2px'].includes(text)), [
+    ['400px', 'number'], ['.7', 'number'], ['--gap', 'property'], ['-2px', 'number']
+  ]);
+  check('CSS URL 内的括号不影响结构诊断',
+    !css.issue && css.tokens.some(([text, kind]) => text === 'url("x}.svg")' && kind === 'string'));
+  eq('CSS 未闭合的括号仍报告位置', inspectCode('.a { color: rgb(0, 0, 0', 'css').issue,
+    { at: 15, expected: ')' });
+
+  const svg = inspect('<svg viewBox="0 0 24 24"><path d="M0 0 > 1" /></svg>', 'svg');
+  eq('SVG 分开标记标签和属性名', svg.tokens.filter(([, kind]) => kind === 'tag' || kind === 'property'), [
+    ['svg', 'tag'], ['viewBox', 'property'], ['path', 'tag'], ['d', 'property'], ['svg', 'tag']
+  ]);
+  check('SVG 属性值中的大于号不关闭标签',
+    !svg.issue && svg.tokens.some(([text, kind]) => text === '"M0 0 > 1"' && kind === 'string'));
+  const brokenSvg = inspectCode('<svg><path></svg>', 'svg').issue;
+  check('SVG 继续报告闭合标签错配', brokenSvg?.expected === '</path>' && brokenSvg?.found === '</svg>');
+
+  const raw = inspect('POST https://example.test\nAuthorization: Bearer {{apiKey}}\n\n{"n":0.2,"stream":true,"text":{{text}}}', 'request');
+  eq('HTTP 方法、请求头和 JSON 字面量使用共用语义', raw.tokens.filter(([text]) =>
+    ['POST', 'Authorization:', '"n"', '0.2', 'true', '{{text}}'].includes(text)), [
+    ['POST', 'method'], ['Authorization:', 'property'], ['"n"', 'property'],
+    ['0.2', 'number'], ['true', 'keyword'], ['{{text}}', 'variable']
+  ]);
+  check('HTTP 保留对未加引号的模板占位符的诊断兼容', !raw.issue);
+  const curl = inspect("curl -XPOST -H'X-ID: test' --data='{\"text\":\"{{text}}\",\"n\":2}' https://example.test", 'request');
+  eq('curl 内嵌的请求头、JSON 键和数值仍映射回原文',
+    curl.tokens.filter(([text]) => ['POST', 'X-ID:', '"text"', '2'].includes(text)), [
+      ['POST', 'method'], ['X-ID:', 'property'], ['"text"', 'property'], ['2', 'number']
+    ]);
+  check('有效 curl 内嵌 JSON 没有语法警告', !curl.issue);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2215,9 +2260,9 @@ section('15f. 设置页的「图片配置」那条线也认后备');
      （kniph 2026-10-14：「『供应商』也改成『配置』」）。判据：HTML 里再没有这个词。 */
   check('OCR 列表和图片配置使用明确定义的标题',
     opt.includes("T('opt_ui_ocr_list'") && opt.includes("T('opt_img_configs'") && optHtml.includes('id="btn-ocr-new"'));
-  check('SVG 和 CSS 技术参考仍默认折叠，图片直传说明统一收敛至 Info（不再保留冗余可关闭底部提示）',
+  check('SVG 和 CSS 技术参考仍默认折叠，图片请求说明位于 Info 内',
     (optHtml.match(/<mdui-collapse-item value="open" class="help-details">/g) || []).length === 2 &&
-    /data-setting-help="opt_hint_ocr_direct"[^>]*>\s*<span data-i18n="opt_image_help"/.test(optHtml) &&
+    /data-setting-help="opt_image_request_help"[^>]*>\s*<span data-i18n="opt_image_request_title"/.test(optHtml) &&
     !optHtml.includes('id="imgcfg-foot"') &&
     !optHtml.includes('id="btn-dismiss-image-hint"') &&
     !optHtml.includes('id="btn-restore-hints"') &&
@@ -2698,8 +2743,9 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
       /\['auto', 'light', 'dark'\]\.includes\(settings\.theme\)/.test(ssrcCss));
     check('panelCss 有长度上限（防 20 万字符把面板卡死）',
       /panelCss.*\.slice\(0, 20000\)/.test(ssrcCss));
-    check('设置页有「填入示例」和「清空」两个按钮',
-      /btnPanelCssWarm\.addEventListener/.test(osrcCss) && /btnPanelCssClear\.addEventListener/.test(osrcCss));
+    check('CSS 示例菜单提供暖色和半透明示例，清空仍独立',
+      osrcCss.includes("['warm', PANEL_CSS_WARM]") && osrcCss.includes("['glass', PANEL_CSS_GLASS]") &&
+      /panelCssExamples\.addEventListener\('click'/.test(osrcCss) && /btnPanelCssClear\.addEventListener/.test(osrcCss));
     /* 内置的 warm 示例：只覆盖颜色变量、不碰布局，而且对比度得达标 */
     const warmBlock = (() => {
       const i = osrcCss.indexOf('const PANEL_CSS_WARM');
@@ -2787,23 +2833,20 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
   {
     /* 带分号的才是真声明（注释里那句没有分号，别被它蒙了） */
     /* 滚动条相关的断言原本读「content.js 内联那份」，CSS 合并后没有了 ——
-       改成读唯一真相源 PANEL_CSS。断言意图不变：钉住三个可滚动区都留了槽、
-       右内边距扣掉 8px、滚动条宽度仍是 8px。 */
+       结果区与原文区各留一个滚动条槽，内联请求详情共用结果区的槽位。 */
     /* PANEL_CSS 是 panel-core.js 里的一个变量，测试里没有（原来是悬空的引用，
        一跑就 ReferenceError）。直接从文件里抽出来。 */
     const coreSrc = read('../lib/panel-core.js');
     const m = coreSrc.match(/const PANEL_CSS = `([\s\S]*?)`;/);
     const cssInline = m ? m[1] : '';
     const gutters = (cssInline.match(/scrollbar-gutter: stable;/g) || []).length;
-    check("三个可滚动区都留了滚动条槽（.rt-out / .rt-src / .rt-diag）",
-      gutters === 3, gutters + " 处");
-    /* 判据改成「右侧确实用了 calc(... - 8px) 这个补偿」—— 上下留白是会调的
-       （kniph 反复调过），但「右边扣掉滚动条宽度」这条规则不能变。 */
-    check("右内边距扣掉了滚动条那 8px（左右才对称）",
-      /\.rt-out \{[^}]*padding(?:-inline)?:[^;]*calc\((?:\.7em|9px) - 8px\)/s.test(cssInline) &&
+    check("结果和原文保留滚动条槽，请求详情共用结果区的滚动条",
+      gutters === 2 && !/\.rt-diag \{[^}]*(?:max-height|overflow|scrollbar-gutter):/s.test(cssInline), gutters + " 处");
+    check("右内边距扣掉滚动条宽度，结果区外层保持全宽",
+      /\.rt-out \{[^}]*padding: 10px 0 6px;/s.test(cssInline) &&
         /\.rt-src \{[^}]*padding(?:-inline)?:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) &&
-        (/\.rt-diag \{[^}]*padding(?:-inline)?:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) ||
-          /\.rt-diag \{[^}]*padding: 10px 7px 10px 15px;/s.test(cssInline)));   // 15 - 8 = 7
+        /\.rt-slot-h, \.rt-slot-b \{ padding-inline: 16px 8px;/s.test(cssInline) &&
+        /\.rt-diag \{[^}]*padding-inline: 16px calc\(16px - 8px\);/s.test(cssInline));
     /* 滚动条宽度是这件事的前提：改宽了补偿值就得跟着改 */
     check("自绘滚动条仍是 8px（补偿值按它算的）",
       cssInline.includes("::-webkit-scrollbar { width: 8px; }"));
@@ -2966,6 +3009,8 @@ section('23. 框选截图：覆盖层不铺位图，滚动条只在裁的那一�
   check('有独立一层 .veil 铺满整屏接指针（不能只靠 box-shadow 那层）',
     src.includes('<div class="veil"></div>') && src.includes('.veil {') &&
     src.includes('position: fixed; inset: 0;') && src.includes('cursor: crosshair;'));
+  check('框选命中层接管触摸拖动，避免浏览器把它识别为页面滚动',
+    /\.veil\s*\{[^}]*touch-action:\s*none\s*;/.test(src));
   check('事件挂在 hostEl 上，不挂 shadow root（root 不是事件目标）',
     src.includes("hostEl.addEventListener('pointerdown'") &&
     !src.includes("root.addEventListener('pointerdown'"));
@@ -4921,14 +4966,43 @@ await (async () => {
 
   /* ---- 第七版 review 修完后的防回归断言 ---- */
 
-  /* showFailure 必须有 setStatus —— 上一轮重写时丢了，表现为状态栏停在「正在读取剪切板…」
-     而结果区已经写出错误（e2e 两条断言当场抓住）。 */
-  check('showFailure 里 setStatus / setDot / showDiag 三件套齐全',
-    (() => {
-      const s = contentSrc2.slice(contentSrc2.indexOf('function showFailure'));
-      const body = s.slice(0, s.indexOf('\n  }'));
-      return /setStatus\(why/.test(body) && /setDot\('err'\)/.test(body) && /showDiag\(/.test(body);
-    })());
+  {
+    const start = contentSrc2.indexOf('function showFailure');
+    const source = contentSrc2.slice(start, contentSrc2.indexOf('\n  }', start) + 4);
+    const exercise = new Function('slots', 'T', 'leaveBusy', 'renderSlots', 'setStatus', 'setDot', 'stopSpeaking', 'outBox',
+      source + '\nreturn showFailure;');
+    const fail = (message, options, slots = [{ state: 'busy' }]) => {
+      const observed = { slot: slots[0] };
+      const showFailure = exercise(slots, (_, fallback) => fallback,
+        () => { observed.settled = true; },
+        () => { observed.rendered = slots[0].state; },
+        (text, kind) => { observed.status = text; observed.kind = kind; },
+        (dot) => { observed.dot = dot; },
+        () => {},
+        { dataset: {}, classList: { add() {} } });
+      showFailure(message, options);
+      return observed;
+    };
+    const preflight = fail('剪切板里没有图片', { diagKey: '截图 OCR' });
+    check('截图前置失败显示在结果槽及诊断，状态栏不重复报错',
+      preflight.status === '' && preflight.kind === 'err' && preflight.dot === 'err' &&
+      preflight.settled && preflight.rendered === 'fail' && preflight.slot.diagnosticError?.k === '截图 OCR' &&
+      preflight.slot.error === '剪切板里没有图片' && preflight.slot.diagnosticError.v === preflight.slot.error);
+    const noSlot = fail('剪切板里没有图片', { diagKey: '截图 OCR' }, []);
+    check('没有结果槽时状态栏仍然提供失败原因', noSlot.status === '剪切板里没有图片' && noSlot.dot === 'err');
+    const completed = { state: 'done', text: '已有译文' };
+    const pending = { state: 'busy', result: { errorSummary: '上次请求失败' } };
+    const comparison = fail('截图识别失败', { diagKey: '截图 OCR' }, [completed, pending]);
+    check('对比中的新失败替换旧诊断并隐藏重复状态栏，已完成译文保留',
+      comparison.status === '' && completed.state === 'done' && completed.text === '已有译文' &&
+      pending.state === 'fail' && pending.result === null && pending.error === '截图识别失败');
+    const result = { error: 'HTTP 401 Unauthorized', errorSummary: 'HTTP 401 - Invalid key' };
+    const response = fail(result.error, { result });
+    const fatal = fail('请求失败');
+    check('请求失败及请求异常保持错误状态灯，完整请求错误仅保存在结果诊断中',
+      response.status === '' && response.dot === 'err' && response.slot.result === result &&
+      fatal.status === '' && fatal.dot === 'err' && fatal.slot.diagnosticError?.v === '请求失败');
+  }
 
   /* 图片模式的配置选择：单条一律 imageConfigId，多槽才用各自的 cid */
   const storeSrc7 = readFileSync(new URL('../lib/store.js', import.meta.url), 'utf8');
@@ -5668,7 +5742,7 @@ section('语言包下发 / 入口去重（2026-11-15 实测反馈）');
     return !/fetchAny|downloadPack|fetch\(/.test(body);
   })());
   check('Popup 设置入口位于顶栏快捷操作最右侧',
-    /<mdui-top-app-bar[\s\S]*class="popup-top-actions"[\s\S]*id="btn-ocr-clipboard"[\s\S]*id="btn-shot-translate"[\s\S]*id="link-options"[^>]*data-ui-icon="settings"[\s\S]*<\/mdui-top-app-bar>/.test(popupHtml2) &&
+    /<mdui-top-app-bar[\s\S]*class="popup-top-actions"[\s\S]*id="btn-file-translate"[\s\S]*id="btn-shot-translate"[\s\S]*id="link-options"[^>]*data-ui-icon="settings"[\s\S]*<\/mdui-top-app-bar>/.test(popupHtml2) &&
     !/class="selects"[\s\S]*id="link-options"/.test(popupHtml2));
   check('设置说明由 Info 按钮展示',
     /data-setting-help="opt_target_language_help"[^>\n]*>.*popup_lang_title/.test(optHtml2) &&
@@ -6132,7 +6206,7 @@ section('安全小项：background.js 全部 detail 出口在源头过 cleanDeta
   check('background.js 定义了 cleanDetail 统一入口',
     /function cleanDetail\(value\)\s*\{\s*return redactDetailText\(value\);\s*\}/.test(bg));
 
-  /* sendTabCommand 4 个 + 剪贴板 1 个 + 截图 4 个 = 9 个 detail 返回点 */
+  /* sendTabCommand 5 个 + 截图 4 个 = 9 个 detail 返回点 */
   const detailSites = (bg.match(/detail: cleanDetail\(/g) || []).length;
   check('全部 9 个 detail 返回点都包了 cleanDetail', detailSites === 9, '实际 ' + detailSites);
   check('不再有裸的 detail: detail || tabUrl 回传', !/detail:\s*detail\s*\|\|\s*tabUrl/.test(bg));
@@ -6143,10 +6217,10 @@ section('安全小项：background.js 全部 detail 出口在源头过 cleanDeta
     /type:\s*RTProtocol\.MSG\.SHOT_TRANSLATE,\s*error:\s*cleanDetail\(detail\)/.test(bg) &&
       globalThis.RTProtocol.MSG.SHOT_TRANSLATE === 'rt-shot-translate');
 
-  /* onMessage 两个 popup 快捷操作的 unexpected catch 兜底 */
+  /* onMessage 三个 popup 快捷操作的 unexpected catch 兜底 */
   const unexpectedSites = (bg.match(/reason:\s*RTProtocol\.REASON\.UNEXPECTED,\s*error:\s*cleanDetail\(/g) || []).length;
-  check('onMessage 两个 unexpected catch 的 error 都清洗',
-    unexpectedSites === 2 && globalThis.RTProtocol.REASON.UNEXPECTED === 'unexpected',
+  check('onMessage 三个 unexpected catch 的 error 都清洗',
+    unexpectedSites === 3 && globalThis.RTProtocol.REASON.UNEXPECTED === 'unexpected',
     '实际 ' + unexpectedSites);
 
   /* 端口 fatal / OCR catch / 翻译 fatal 的动态 message 都过 cleanDetail */
@@ -6274,6 +6348,7 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
     READY: 'ready', START: 'start', DELTA: 'delta', DONE: 'done', FATAL: 'fatal',
     OCR_STATUS: 'ocr-status', OCR_TEXT: 'ocr-text', OCR_ERROR: 'ocr-error', OCR_IMAGE: 'ocr-image',
     POPUP_OCR_CLIPBOARD: 'rt-popup-ocr-clipboard', POPUP_SHOT_TRANSLATE: 'rt-popup-shot-translate',
+    POPUP_UPLOAD_IMAGE: 'rt-popup-upload-image', TRANSLATE_IMAGE: 'rt-translate-image',
     STATE_WRITE: 'rt-state-write', CAPTURE: 'rt-capture', GET_ZOOM: 'rt-get-zoom', ZOOM: 'rt-zoom',
     HOTKEY_TRANSLATE: 'hotkey-translate', TRANSLATE_SELECTION: 'rt-translate-selection',
     OCR_CLIPBOARD: 'rt-ocr-clipboard', SHOT_TRANSLATE: 'rt-shot-translate',
@@ -6283,7 +6358,7 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
   const EXPECTED_REASON = {
     UNSUPPORTED_PAGE: 'unsupported-page', NEED_REFRESH: 'need-refresh', NO_TAB: 'no-tab',
     CAPTURE_FAILED: 'capture-failed', FORBIDDEN: 'forbidden', UNEXPECTED: 'unexpected',
-    UNAVAILABLE: 'unavailable', NO_IMAGE: 'no-image', NO_WINDOW: 'no window'
+    UNAVAILABLE: 'unavailable', INVALID_IMAGE: 'invalid-image', NO_IMAGE: 'no-image', NO_WINDOW: 'no window'
   };
   const sameTable = (actual, expected) => {
     const ak = Object.keys(actual);
@@ -6291,15 +6366,15 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
     return ak.length === ek.length && ek.every((k) => actual[k] === expected[k]) &&
       ak.every((k) => typeof actual[k] === 'string' && actual[k].length > 0);
   };
-  check('MSG 26 个字面值与线上协议逐字一致（无缺键/多键/空值）',
+  check('MSG 28 个字面值与线上协议逐字一致（无缺键/多键/空值）',
     sameTable(P.MSG, EXPECTED_MSG), { actual: P.MSG, expected: EXPECTED_MSG });
   check('CHANNEL 2 个通道名一致', sameTable(P.CHANNEL, EXPECTED_CHANNEL), P.CHANNEL);
-  check('REASON 9 个失败码一致', sameTable(P.REASON, EXPECTED_REASON), P.REASON);
+  check('REASON 10 个失败码一致', sameTable(P.REASON, EXPECTED_REASON), P.REASON);
 
   /* ---- 3) 叶子值无重复冲突（ERR 是别名，不重复计数） ---- */
   const allLeaves = [...Object.values(P.MSG), ...Object.values(P.CHANNEL), ...Object.values(P.REASON)];
   const duplicated = allLeaves.filter((v, i) => allLeaves.indexOf(v) !== i);
-  check('协议表 37 个叶子值全局唯一、无重复冲突', allLeaves.length === 37 && duplicated.length === 0,
+  check('协议表 40 个叶子值全局唯一、无重复冲突', allLeaves.length === 40 && duplicated.length === 0,
     { count: allLeaves.length, duplicated });
 
   /* ---- 4) 经典脚本形态 + background 副作用导入 ---- */

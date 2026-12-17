@@ -1257,9 +1257,9 @@ try {
     errors.slice(tipErrBefore).join(' | ')
   );
 
-  check('图片直传说明保留 Info 入口且不保留冗余可关闭提示',
+  check('图片请求保留 Info 入口且不保留冗余可关闭提示',
     await opt.locator('[data-hint]').count() === 0 &&
-    await opt.locator('#panel-ocr [data-setting-help="opt_hint_ocr_direct"]').count() === 1);
+    await opt.locator('#panel-ocr [data-setting-help="opt_image_request_help"]').count() === 1);
 
   /* 「新选配置放哪边」只在显示条数 > 1 时有意义（kniph 2026-10-17）——
      跟着「面板显示条数」联动显隐。 */
@@ -1280,26 +1280,31 @@ try {
      这条同时钉住三件事：① textarea 接到了 state.panelCss；② 预览注入了用户 CSS；
      ③ 注入位置在预设之后（否则会被预设盖住、颜色不变）。 */
   {
+    await opt.locator('.tab[data-tab="settings"]').click();
+    await opt.locator('#settings-categories [data-category="panel"]').click();
     const readCss = () =>
       opt.evaluate(() => {
-        document.querySelector('.tab[data-tab="settings"]')?.click();
         const host = document.getElementById('panel-preview');
-        // 预览面板现在是「点按钮才浮出来」的真面板（fixed）。没点开时 host 是 hidden，量到的宽高全是 0。
-        if (host.hidden) document.getElementById('btn-pv-open')?.click();
+        const toggle = document.getElementById('btn-pv-open');
+        if (host.hidden) toggle.click();
         const sh = host && host.shadowRoot;
         const p = sh && sh.querySelector('.rt-panel');
         const u = sh && sh.querySelector('#rt-user-css');
-        return {
+        const snapshot = {
           bgVar: p ? getComputedStyle(p).getPropertyValue('--rt-bg').trim() : '',
           hasUserCss: !!u,
           cssLen: u && u.textContent ? u.textContent.length : 0,
           panelId: p ? p.id : '',
           themeAttr: p ? (p.dataset.rtTheme || '') : '',
         };
+        // 收起预览，避免浮层覆盖后续要点击的 CSS 控件。
+        toggle.click();
+        return snapshot;
       });
 
     const b4 = await readCss();
-    await opt.evaluate(() => document.getElementById('btn-panelcss-warm')?.click());
+    await opt.locator('#btn-panelcss-examples').click();
+    await opt.locator('#panelcss-examples-menu mdui-menu-item[value="warm"]').click();
     await opt.waitForTimeout(450);
     const warm = await readCss();
     check('点「填入示例」→ 面板的 --rt-bg 真的变成暖色 #181713',
@@ -1310,7 +1315,7 @@ try {
       warm.panelId === 'rt-panel' && (warm.themeAttr === 'dark' || warm.themeAttr === 'light'),
       JSON.stringify(warm));
 
-    await opt.evaluate(() => document.getElementById('btn-panelcss-clear')?.click());
+    await opt.locator('#btn-panelcss-clear').click();
     await opt.waitForTimeout(450);
     const cleared = await readCss();
     /* 回到的是「预设在这个主题下的值」—— 别写死 #0f0f11：预览可能正处在浅色主题 */
@@ -1320,6 +1325,7 @@ try {
   }
   await opt.locator('.tab[data-tab="settings"]').click();
   await opt.locator('#settings-categories [data-category="selection"]').click();
+  await opt.locator('.set-group[data-category="panel"]').waitFor({state: 'hidden'});
   check('设置目录有六个分类，并同时显示一个分类详情',
     await opt.locator('#settings-categories .settings-entry').count() === 6 &&
     await opt.locator('.set-group:visible').count() === 1);
@@ -1367,6 +1373,7 @@ try {
       const grp = document.getElementById('panel-preview')?.closest('.set-group');
       if (grp) document.querySelector('#settings-categories [data-category="' + grp.dataset.category + '"]')?.click();
       const host = document.getElementById('panel-preview');
+      if (host.hidden) document.getElementById('btn-pv-open').click();
       const sh = host && host.shadowRoot;
       const panel = sh && sh.querySelector('.rt-panel');
       if (!panel) return null;
@@ -1568,13 +1575,17 @@ try {
   const keptHints = await opt.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.hiddenHints);
   check('冗余提示清理后兼容保留旧存档 hiddenHints 字段',
     keptHints.includes('set-maxh') && keptHints.includes('imgcfg-foot'), JSON.stringify(keptHints));
-  const ocrInfoBtn = opt.locator('#panel-ocr [data-setting-help="opt_hint_ocr_direct"] .setting-info');
+  const ocrInfoBtn = opt.locator('#panel-ocr [data-setting-help="opt_image_request_help"] .setting-info');
+  check('图片请求卡片标明主请求是测试来源',
+    await opt.locator('#image-request-source').textContent() === '主请求' &&
+    await opt.locator('#image-source-meta [slot=description]').textContent() === '测试请求来源');
   await ocrInfoBtn.click();
   const confirmDesc = opt.locator('#confirm-description');
   await confirmDesc.waitFor({ state: 'visible' });
   const ocrInfoText = await confirmDesc.textContent();
-  check('图片直传 Info 弹窗包含“配置页编辑图片请求模板”说明',
-    ocrInfoText.includes('配置') && ocrInfoText.includes('图片请求模板'), ocrInfoText);
+  check('图片请求 Info 弹窗说明主请求和后备请求均可设置图片模板',
+    await opt.locator('#confirm-title').textContent() === '图片请求' &&
+    /主请求或后备请求/.test(ocrInfoText) && !ocrInfoText.includes('列表为空'), ocrInfoText);
   await opt.locator('#confirm-cancel').click();
   await opt.locator('#confirm-action').waitFor({state: 'hidden'});
   await opt.evaluate(state => chrome.storage.local.set({state}), hintFixture);
@@ -2857,7 +2868,6 @@ try {
   const ocrShape = await opt.evaluate(() => ({
     rows: [...document.querySelectorAll('#ocr-list .cfg-row')].map((b) => b.dataset.id),
     active: ((document.querySelector('#ocr-list .cfg-row:has(> .cfg-item.is-active)') || { dataset: {} }).dataset.id || ''),
-    chipCount: document.querySelectorAll('#ocr-blocks .chips mdui-tooltip:not([hidden]) .chip').length,
     request: document.querySelector('#ocr-blocks .req-block .rb-request').value,
     preview: (document.querySelector('#o-preview') || {}).textContent || ''
   }));
@@ -2871,12 +2881,20 @@ try {
       ocrShape.request.includes('<image>\\nFree OCR.'),
     ocrShape.request.slice(0, 120)
   );
-  check('占位符标签四个（image / imageBase64 / imageUrlEncoded / apiKey）',
-    ocrShape.chipCount === 4, String(ocrShape.chipCount));
-
   await opt.locator('#ocr-blocks .req-block:first-child .request-modes mdui-segmented-button[value=advanced]').click();
   check('OCR 主模板默认可见并沿用代码编辑区域',
     await opt.locator('#ocr-blocks .req-block:first-child .code-box .rb-request').isVisible());
+  const ocrChips = opt.locator('#ocr-blocks .req-block:first-child .chips .chip');
+  const visibleOcrChips = await ocrChips.and(opt.locator(':visible')).evaluateAll((chips) =>
+    chips.map((chip) => chip.dataset.ins));
+  const expectedOcrChips = ['{{image}}', '{{imageBase64}}', '{{imageUrlEncoded}}', '{{apiKey}}'];
+  check('OCR 主模板默认显示四个占位符',
+    visibleOcrChips.length === expectedOcrChips.length &&
+      expectedOcrChips.every((chip) => visibleOcrChips.includes(chip)),
+    visibleOcrChips.join(', '));
+  const ocrModelChip = ocrChips.and(opt.locator('[data-ins="{{model}}"]'));
+  check('没有 model 变量时隐藏 OCR 的模型占位符',
+    await ocrModelChip.count() === 1 && await ocrModelChip.isHidden());
   const ocrEditorFold = opt.locator('#ocr-blocks .req-block:first-child .rb-fold');
   await ocrEditorFold.click();
   await waitCollapse('#ocr-blocks .req-block:first-child .rb-collapse', false);
@@ -3419,7 +3437,7 @@ try {
   check('左栏标题跟着换', imgCfgMode.title === '图片配置', imgCfgMode.title);
   check('「新建供应商」收起来（图片配置的增删改只在「配置」栏）',
     imgCfgMode.newHidden === true, String(imgCfgMode.newHidden));
-  check('图片直传说明与测试采用连续卡片，并隐藏外置 OCR 请求字段',
+  check('图片请求与测试采用连续卡片，并隐藏外置 OCR 请求字段',
     imgCfgMode.editorImgCfg && imgCfgMode.cardsGrouped && imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
     JSON.stringify(imgCfgMode));
   /* 标题文字只能有一个宿主：换模式若换成另一个元素，字体度量（letter-spacing / 基线行盒）必然细差，
@@ -3647,6 +3665,8 @@ try {
       })
     );
 
+  // 将设置页置于前台，让浏览器正常绘制拖动指示。
+  await opt.bringToFront();
   // 把最后一条拖到第一条上半区（dragTo 是第 7 节那套手势，这里复用）
   await opt.setViewportSize(narrowViewport);
   if (await opt.locator("#ocr-editor [data-list-back]").isVisible()) await opt.locator("#ocr-editor [data-list-back]").click();
@@ -3660,7 +3680,7 @@ try {
   await opt.waitForFunction(() =>
     Boolean(document.querySelector('#imgcfg-list .cfg-row.drop-before') &&
             document.querySelector('#imgcfg-list .cfg-row.dragging')),
-    { timeout: 1500 }
+    null, { timeout: 1500 }
   ).catch(() => {});
   const imgMark = await opt.evaluate(() => {
     const t = document.querySelector('#imgcfg-list .cfg-row.drop-before');
@@ -4238,8 +4258,7 @@ try {
         .waitForFunction(
           () => {
             const root = document.getElementById('request-translate-host')?.shadowRoot;
-            const t = root?.querySelector('.rt-msg')?.textContent || '';
-            return t && t !== '正在读取剪切板…';
+            return root?.querySelector('.rt-slot-b.err')?.textContent.includes('剪切板里没有图片');
           },
           null,
           { timeout: 15000 }
@@ -4249,14 +4268,14 @@ try {
       const noImg = await cpage.evaluate(() => {
         const root = document.getElementById('request-translate-host').shadowRoot;
         return {
-          msg: root.querySelector('.rt-msg').textContent,
-          cls: root.querySelector('.rt-msg').className,
+          msg: root.querySelector('.rt-slot-b.err')?.textContent || '',
+          footHidden: root.querySelector('.rt-foot').hidden,
           dot: root.querySelector('.rt-dot').className,
           out: root.querySelector('.rt-out').textContent
         };
       });
       check('剪切板里是文字时，明说「剪切板里没有图片」', noImg.msg.includes('剪切板里没有图片'), noImg.msg);
-      check('这句是红字的（err），不是普通提示', /err/.test(noImg.cls), noImg.cls);
+      check('失败原因已在结果槽标红时隐藏重复状态栏', noImg.footHidden);
       check('顶栏那盏灯也跟着变红', /(^|\s)err(\s|$)/.test(noImg.dot), noImg.dot);
       check('没有图片时不会瞎翻一段东西出来', !noImg.out.includes('本地假译文'), noImg.out);
       check('没图片时压根不会往 OCR 接口发请求', ocrHits === ocrHitsBeforeNoImg,
@@ -5089,7 +5108,7 @@ try {
         const msg = root?.querySelector('.rt-msg')?.textContent || '';
         const diag = root?.querySelector('.rt-diag')?.textContent || '';
         // 译文到位 **且** 状态栏已经脱离忙碌态 —— 后面那条断言读的就是状态栏。
-        // 请求详情是 done 消息里才由 showDiag(buildDiag(r)) 写的，比译文更晚；
+        // 请求详情在 done 消息到达后随结果渲染，比流式译文更晚；
         // 链式 npm test 里偶发读到空的 .rt-diag，所以把「截图 OCR 来源已写出」
         // 也纳入稳定态判据（断言内容与强度不变，只是不再提前读数）。
         return out.includes(needle) && !/请求中|正在识别/.test(msg) && diag.includes('截图 OCR');
@@ -5567,18 +5586,18 @@ try {
       body: getComputedStyle(document.body).scrollbarColor,
       out: cs('.rt-out'),
       src: cs('.rt-src'),
-      diag: cs('.rt-diag')
+      diagOverflow: getComputedStyle(root.querySelector('.rt-diag')).overflowY
     };
   });
 
   if (!sb.supported) {
     console.log('     跳过：这个 Edge 还不认 scrollbar-color');
   } else {
-    // 先证明陷阱真的架起来了，不然下面三条是空跑
+    // 先证明陷阱真的架起来了。
     check('测试页真把滚动条染成浅蓝了（陷阱生效）', /173,\s*216,\s*230/.test(sb.body || ''), sb.body);
     check('正文区不吃网页的滚动条配色（auto = 自绘规则生效）', sb.out === 'auto', sb.out);
     check('原文区不吃网页的滚动条配色', sb.src === 'auto', sb.src);
-    check('「…」诊断区不吃网页的滚动条配色', sb.diag === 'auto', sb.diag);
+    check('内联请求详情共用正文滚动区域', sb.diagOverflow === 'visible', sb.diagOverflow);
 
     // 光写回 auto 只是「不挡着」—— 真正画滚动条的还是下面这条自绘规则。
     // 两半缺一半都会退化（滑块变回系统灰、或干脆不生效），所以配对一起盯。
@@ -7439,14 +7458,17 @@ try {
   console.log('\n18. 旧语言包可以原地更新，Options 与 Popup 共用更新后的文案');
   const localeFiles = ['index.json', 'en.json', 'ja.json', 'zh-TW.json'];
   const languagePackRequests = [];
-  const languageRoute = /^https:\/\/raw\.githubusercontent\.com\/.*\/i18n\/(index|en|ja|zh-TW)\.json$/;
+  const languageRoute = /^https:\/\/(?:raw\.githubusercontent\.com|cdn\.jsdelivr\.net)\/.*\/i18n\/[^/]+\.json$/;
   await ctx.route(languageRoute, route => {
-    const url = route.request().url();
-    languagePackRequests.push(url);
+    const request = route.request();
+    const url = request.url();
+    const method = request.method();
+    languagePackRequests.push({url, method});
     const file = localeFiles.find(name => url.endsWith('/' + name));
-    if (!url.startsWith('https://raw.githubusercontent.com/KniphH/RequestTranslate/main/')) {
+    if (!file || !url.startsWith('https://raw.githubusercontent.com/KniphH/RequestTranslate/main/')) {
       return route.fulfill({status: 404});
     }
+    if (method === 'HEAD') return route.fulfill({status: 200});
     return route.fulfill({path: path.join(ROOT, 'i18n', file), contentType: 'application/json'});
   });
   const savedLanguageFixture = await sw.evaluate(async () => {
@@ -7477,12 +7499,15 @@ try {
       await localeOptions.locator('#ui-lang-toggle').click();
     }
     await language.locator('mdui-menu-item[value="en"]').waitFor({state: 'visible', timeout: 5000});
+    check('日文包探测使用本地 mock，语言菜单显示日文',
+      await language.locator('mdui-menu-item[value="ja"]').isVisible() &&
+      languagePackRequests.some(({url, method}) => method === 'HEAD' && url.endsWith('/ja.json')));
     await language.locator('mdui-menu-item[value="en"]').click();
     await localeOptions.waitForFunction(() =>
       document.querySelector('#panel-configs .request-heading')?.textContent === 'Requests');
     check('重新选 English 迁移旧包，配置测试文案同步切换',
       await localeOptions.locator('#test-text').getAttribute('placeholder') === 'Defaults to Hello, world!' &&
-      languagePackRequests.some(url => url.endsWith('/en.json')));
+      languagePackRequests.some(({url, method}) => method === 'GET' && url.endsWith('/en.json')));
     check('图片模板标记使用现有语言包的无障碍名称',
       await localeOptions.locator('#req-blocks .rb-badge').first().getAttribute('aria-label') === 'Image request template');
     const namesAfter = await sw.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.targetNames);

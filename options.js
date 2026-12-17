@@ -150,7 +150,8 @@ const els = {
   fileImport: $('#file-import'),
   chkEncrypt: $('#chk-encrypt'),
   panelCss: $('#s-panelcss'),
-  btnPanelCssWarm: $('#btn-panelcss-warm'),
+  panelCssExamples: $('#panelcss-examples'),
+  btnPanelCssExamples: $('#btn-panelcss-examples'),
   btnPvOpen: $('#btn-pv-open'),
   btnPanelCssClear: $('#btn-panelcss-clear'),
   passDialog: $('#pass-dialog'),
@@ -1959,12 +1960,12 @@ function summarizeUrl(text, empty) {
   return url.length > 40 ? url.slice(0, 40) + '…' : url;
 }
 
-function selectConfig(id) {
+function selectConfig(id, { makeActive = true } = {}) {
   const listScroll = window.scrollY;
   flushEditor();
   editingId = id;
-  state.activeConfigId = id;
-  refreshConfigViews();
+  if (makeActive) state.activeConfigId = id;
+  refreshConfigViews(makeActive);
   openOptionsDetail(els.editor.closest('.tabpanel'), listScroll);
 }
 
@@ -3380,7 +3381,7 @@ function renderImageConfigList() {
   const index = config.fallbacks.findIndex(fallback => fallback.id === item.id);
   const source = item.main ? T('opt_main_req', '主请求')
     : T('opt_ui_fallback_index', '后备 $1$', [String(index + 1)]);
-  $('#image-request-source').textContent = T('opt_source_image_template', '$1$ - 图片模板。', [source]);
+  $('#image-request-source').textContent = source;
   els.oName.value = imageName;
   const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
   const imgCompareSet = new Set(compareEnabled ? imgSlotConfigIds() : []);
@@ -3614,6 +3615,22 @@ function bindOcr() {
      它就是「先试哪条」之外的又一种表达；kniph 2026-10-14：三个部分复用同一套逻辑）。 */
   bindSortDrag(els.ocrList, moveOcrProvider);
 
+  const imageSource = $('#image-source-meta');
+  imageSource.addEventListener('click', () => {
+    const config = imageTestConfig();
+    if (!config) return;
+    activateTab('configs');
+    selectConfig(config.id, { makeActive: false });
+    if (!narrowOptions.matches) {
+      els.cfgList.querySelector('.cfg-item.is-active')?.scrollIntoView({ block: 'nearest' });
+    }
+  });
+  imageSource.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      imageSource.click();
+    }
+  });
   $('#image-config-select').addEventListener('change', event => {
     if (!keepSingleValue(event.target, state.ocr.imageConfigId)) return;
     toggleImgSlotConfig(event.target.value, {force: true, redraw: false});
@@ -4269,13 +4286,16 @@ function settingHelp(keys) {
   return (keys || '').split(' ').filter(Boolean).map(key => T(key, '').replace(/<\/?code>/gi, '')).join('\n');
 }
 
+function settingHelpLabel(label) {
+  if (label.dataset.settingHelpLabel) return T(label.dataset.settingHelpLabel, '');
+  return T('opt_setting_info_label', '查看「$1$」的说明', [label.firstElementChild.textContent.trim()]);
+}
+
 function updateSettingHelpLabels(root = document) {
   for (const label of root.querySelectorAll('.card-label[data-setting-help]')) {
     const button = label.querySelector('.setting-info');
     if (!button) continue;
-    const title = label.firstElementChild.textContent.trim();
-    const name = T('opt_setting_info_label', '查看「$1$」的说明', [title]);
-    setUiLabel(button, name);
+    setUiLabel(button, settingHelpLabel(label));
   }
   for (const field of root.querySelectorAll('mdui-text-field[type=number]')) {
     const label = field.id ? root.querySelector(`label[for="${field.id}"]`) : null;
@@ -4287,8 +4307,7 @@ function updateSettingHelpLabels(root = document) {
 
 function bindSettingHelp(root) {
   for (const label of root.querySelectorAll('.card-label[data-setting-help]')) {
-    const title = label.firstElementChild.textContent.trim();
-    const name = T('opt_setting_info_label', '查看「$1$」的说明', [title]);
+    const name = settingHelpLabel(label);
     const button = document.createElement('mdui-button-icon');
     button.variant = 'standard';
     button.className = 'setting-info';
@@ -5534,9 +5553,6 @@ function bindSettings() {
     });
   }
 
-  /* 「自定义面板样式」的两个按钮。示例直接内置在这儿：
-     它本质就是一组 CSS 变量覆盖，所以「预设」和「自定义」用的是同一套机制 ——
-     以后想加第四个配色，往这里加一段示例就行，不用再动主题逻辑。 */
   const PANEL_CSS_WARM = [
     '/* 护眼暖色 (参照 Gruvbox Dark 的暖褐基调；对比度已验过：正文 11.2、次要 6.7)',
     '   只覆盖颜色变量，不动布局 —— 想微调就改这里的值 */',
@@ -5555,12 +5571,188 @@ function bindSettings() {
     '  --rt-accent-text: #d9a95a;',
     '}',
   ].join('\n');
+  const PANEL_CSS_GLASS = `#rt-panel {
+  background: rgba(0, 0, 0, .70);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  border: 0;
+  box-shadow: none;
+  --rt-bg: transparent;
+  --rt-bg-head: transparent;
+  --rt-bg-sub: transparent;
+  --rt-bg-diag: transparent;
+  --rt-text: #ededed;
+  --rt-text-dim: #aaa;
+  --rt-text-out: #ccc;
+  --rt-text-foot: #aaa;
+  --rt-placeholder: #aaa;
+  --rt-border-soft: rgba(255, 255, 255, .12);
+  --rt-hover: rgba(255, 255, 255, .10);
+  --rt-glass-error: var(--m3-error);
+}
+
+#rt-panel[data-rt-theme="light"] {
+  --rt-glass-error: var(--m3-error-container);
+}
+
+#rt-panel .rt-src:not(.has-img) {
+  padding-right: 16px;
+}
+
+#rt-panel .rt-out,
+#rt-panel .rt-src {
+  scrollbar-width: none;
+}
+
+#rt-panel .rt-out::-webkit-scrollbar,
+#rt-panel .rt-src::-webkit-scrollbar {
+  display: none;
+}
+
+#rt-panel .rt-slot {
+  padding: 4px;
+  border-radius: 8px;
+}
+
+#rt-panel .rt-out > .rt-slot {
+  margin: 0;
+}
+
+#rt-panel .rt-diag,
+#rt-panel .rt-foot {
+  background: transparent;
+}
+
+#rt-panel .rt-select-button {
+  background: transparent;
+  border-color: transparent;
+  color: #ddd;
+}
+
+#rt-panel .rt-select-button:hover {
+  background: var(--rt-hover);
+}
+
+#rt-panel .rt-select-button[aria-expanded="true"] {
+  border-color: var(--rt-accent);
+  box-shadow: inset 0 0 0 1px var(--rt-accent);
+}
+
+.rt-select-menu {
+  background: rgba(0, 0, 0, .82);
+  border-color: rgba(255, 255, 255, .10);
+}
+
+.rt-select-option {
+  color: #ddd;
+}
+
+.rt-select-option:hover,
+.rt-select-option:focus-visible {
+  background: rgba(255, 255, 255, .10);
+  color: #fff;
+}
+
+#rt-panel :is(.rt-slot-b.err, .rt-slot-st.err, .rt-msg.err, .rt-diag .d-v.err),
+#rt-panel .rt-slot[data-state="fail"] .rt-detail[aria-expanded="false"] {
+  color: var(--rt-glass-error);
+}
+
+#rt-panel :is(.rt-head, .rt-acts, .rt-foot) {
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: max-height .3s cubic-bezier(.2, 0, 0, 1), opacity .2s;
+}
+
+#rt-panel :is(.rt-head, .rt-foot) {
+  padding-block: 0;
+}
+
+#rt-panel .rt-acts {
+  margin-top: 0;
+}
+
+#rt-panel:is(:focus-within, :has(.rt-select-button[aria-expanded="true"])) .rt-head {
+  max-height: 112px;
+  padding-block: 8px 6px;
+  opacity: 1;
+}
+
+#rt-panel .rt-slot:is(:focus-within, :has(> .rt-diag:not([hidden]))) .rt-acts {
+  max-height: 32px;
+  margin-top: .35em;
+  opacity: 1;
+}
+
+#rt-panel:focus-within .rt-foot {
+  max-height: 96px;
+  padding-block: 4px 8px;
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #rt-panel:hover .rt-head {
+    max-height: 112px;
+    padding-block: 8px 6px;
+    opacity: 1;
+  }
+
+  #rt-panel .rt-slot:hover .rt-acts {
+    max-height: 32px;
+    margin-top: .35em;
+    opacity: 1;
+  }
+
+  #rt-panel:hover .rt-foot {
+    max-height: 96px;
+    padding-block: 4px 8px;
+    opacity: 1;
+  }
+}
+
+@media (hover: none) or (pointer: coarse) {
+  #rt-panel:focus-within .rt-acts {
+    max-height: 32px;
+    margin-top: .35em;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #rt-panel :is(.rt-head, .rt-acts, .rt-foot) {
+    transition: none;
+  }
+}`;
 
   const setPanelCss = (value) => {
     els.panelCss.value = value;
     els.panelCss.dispatchEvent(new Event('input', { bubbles: true }));
   };
-  els.btnPanelCssWarm.addEventListener('click', () => setPanelCss(PANEL_CSS_WARM));
+  const panelCssExamples = new Map([
+    ['warm', PANEL_CSS_WARM],
+    ['glass', PANEL_CSS_GLASS]
+  ]);
+  for (const event of ['open', 'close']) {
+    els.panelCssExamples.addEventListener(event, (e) => {
+      if (e.target === els.panelCssExamples) {
+        els.btnPanelCssExamples.setAttribute('aria-expanded', String(event === 'open'));
+      }
+    });
+  }
+  els.panelCssExamples.addEventListener('click', async (e) => {
+    const css = panelCssExamples.get(e.target.closest('mdui-menu-item')?.value);
+    if (!css) return;
+    els.panelCssExamples.open = false;
+    const current = els.panelCss.value;
+    if (current === css) return;
+    if (current.trim() && !await confirmAction(
+      () => T('opt_panel_css_replace', '替换自定义面板样式？'),
+      () => T('opt_panel_css_replace_description', '插入示例会覆盖编辑器中已有的 CSS。'),
+      () => T('opt_panel_css_replace_action', '替换')
+    )) return;
+    if (els.panelCss.value === current) setPanelCss(css);
+  });
 
   /* 「显示面板」：把真面板浮出来 / 收回去。收起只是 hidden，位置和状态都留着。 */
   els.btnPvOpen.addEventListener('click', () => {

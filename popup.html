@@ -52,11 +52,24 @@
       <mdui-tab class="tab is-active" id="tab-text" inline value="text"><span slot="icon" data-ui-icon="translate"></span><h1 class="popup-title" data-i18n="popup_tab_text">文本翻译</h1></mdui-tab>
     </mdui-tabs>
     <div class="popup-top-actions">
-      <mdui-tooltip placement="bottom-end"><mdui-button-icon variant="standard" id="btn-ocr-clipboard" data-ui-icon="clipboardImage" data-ui-label="popup_clipboard_image" aria-label="剪贴板图片翻译"></mdui-button-icon></mdui-tooltip>
+      <mdui-dropdown id="popup-file-menu" placement="bottom-end">
+        <mdui-tooltip slot="trigger" placement="bottom-end"><mdui-button-icon variant="standard" id="btn-file-translate" data-ui-icon="file" data-ui-label="popup_file_translate" aria-label="文件翻译" aria-haspopup="menu" aria-expanded="false" aria-controls="popup-file-actions"></mdui-button-icon></mdui-tooltip>
+        <mdui-menu id="popup-file-actions" dense data-ui-label="popup_file_translate">
+          <mdui-menu-item id="btn-upload-image">
+            <span slot="icon" data-ui-icon="uploadImage" aria-hidden="true"></span>
+            <span data-i18n="popup_upload_image">上传图片翻译</span>
+          </mdui-menu-item>
+          <mdui-menu-item id="btn-ocr-clipboard">
+            <span slot="icon" data-ui-icon="clipboardImage" aria-hidden="true"></span>
+            <span data-i18n="popup_clipboard_image">剪贴板图片翻译</span>
+          </mdui-menu-item>
+        </mdui-menu>
+      </mdui-dropdown>
       <mdui-tooltip placement="bottom-end"><mdui-button-icon variant="standard" id="btn-shot-translate" data-ui-icon="screenshotRegion" data-ui-label="popup_region_translate" aria-label="框选翻译"></mdui-button-icon></mdui-tooltip>
       <mdui-tooltip placement="bottom-end"><mdui-button-icon variant="standard" id="link-options" data-ui-icon="settings" data-ui-label="popup_open_full_settings" aria-label="打开完整设置"></mdui-button-icon></mdui-tooltip>
     </div>
   </mdui-top-app-bar>
+  <input id="popup-image-file" type="file" accept=".jpg,.jpeg,.jfif,.png,.webp,image/jpeg,image/png,image/webp" hidden>
   <div class="popup" id="popup-panel-text">
     <mdui-card variant="filled" class="popup-card popup-compose" id="compose-card">
       <mdui-text-field id="txt" variant="outlined" rows="3" aria-labelledby="popup-source-label" placeholder="输入或粘贴原文" data-i18n-ph="popup_input_ph">

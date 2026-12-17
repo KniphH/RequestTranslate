@@ -5,8 +5,30 @@ import {join,resolve} from 'node:path';
 import http from 'node:http';
 import assert from 'node:assert/strict';
 let failAll=false;
+let emptyHttpError = false;
+let summaryFails = true;
+const summaryCredential = 'fixture-key-for-redaction';
 const providerCalls = [];
-const server=http.createServer((req,res)=>{if(req.url.startsWith('/fail') || (failAll && req.url.startsWith('/translate'))){setTimeout(()=>res.destroy(),failAll ? 400 : 0);} else if(req.url.startsWith('/translate')){res.writeHead(200,{'content-type':'application/json; charset=utf-8'});res.end(JSON.stringify({choices:[{message:{content:'我教授的课程'}}]}));} else {res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end('<style>*{color:red;scrollbar-color:red yellow} button{font-size:48px}</style><p id="sample">我教的课</p>');}});
+const server=http.createServer((req,res)=>{
+ if (emptyHttpError && req.url.startsWith('/translate')) {
+   res.writeHead(401, '', {'content-type':'application/json'});
+   res.end();
+ } else if (req.url === '/translate?summary-fail=1' && summaryFails) {
+   res.writeHead(401, {'content-type':'application/json; charset=utf-8'});
+   res.end(JSON.stringify({ error: {
+     message: 'Incorrect API key provided: ' + summaryCredential + ' ' + 'LongError'.repeat(45),
+     diagnostic: 'provider-debug-id'
+   }}));
+ } else if(req.url.startsWith('/fail') || (failAll && req.url.startsWith('/translate'))){
+   setTimeout(()=>res.destroy(),failAll ? 400 : 0);
+ } else if(req.url.startsWith('/translate')){
+   res.writeHead(200,{'content-type':'application/json; charset=utf-8'});
+   res.end(JSON.stringify({choices:[{message:{content:'我教授的课程'}}]}));
+ } else {
+   res.writeHead(200,{'content-type':'text/html; charset=utf-8'});
+   res.end('<style>*{color:red;scrollbar-color:red yellow} button{font-size:48px}</style><p id="sample">我教的课</p>');
+ }
+});
 await new Promise(r=>server.listen(0,'127.0.0.1',r)); const port=server.address().port, ext=resolve(process.argv[2] || '.');
 server.on('request', req => {
   if (req.url.startsWith('/translate?provider=')) providerCalls.push(req.url);
@@ -57,23 +79,111 @@ try {
  assert(await page.locator('.rt-pin').isEnabled()); assert(await page.locator('[data-act=src]').isEnabled()); assert(await page.locator('.rt-pin').isVisible()); assert(await page.locator('[data-act=src]').isVisible());
  await page.waitForFunction(()=>document.querySelector('#request-translate-host').shadowRoot.querySelector('.rt-slot')?.dataset.state==='fail');
  assert(await page.locator('.rt-slot-b.err').isVisible()); assert(await page.locator('[data-act=retry-one]').isEnabled()); assert(await page.locator('.rt-pin').isEnabled()); assert(await page.locator('[data-act=src]').isEnabled()); await page.locator('.rt-panel').screenshot({path:'test-results/panel/error.png'});
- failAll=false; await page.locator('[data-act=retry-one]').click(); await page.waitForFunction(()=>document.querySelector('#request-translate-host').shadowRoot.querySelector('.rt-slot')?.dataset.state==='done');
+ failAll = false;
+ emptyHttpError = true;
+ await page.locator('[data-act=retry-one]').click();
+ await page.locator('.rt-slot-b.err').filter({hasText: /^HTTP 401 - 未获取到具体错误信息$/}).waitFor();
+ await page.locator('[data-act=detail-one]').click();
+ assert.equal(await page.locator('.rt-diag:not([hidden]) .d-v.err').innerText(), '未获取到具体错误信息');
+ emptyHttpError = false;
+ await page.locator('[data-act=retry-one]').click();
+ await page.locator('.rt-slot[data-state=done]').waitFor();
  await opt.evaluate(async()=>{const {state}=await chrome.storage.local.get('state');state.settings.panelCss='.rt-cfg { border-color: rgb(1, 2, 3); }';await chrome.storage.local.set({state});});
  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#request-translate-host').shadowRoot.querySelector('.rt-select-button.rt-cfg')).borderTopColor==='rgb(1, 2, 3)');
- await opt.evaluate(async()=>{const {state}=await chrome.storage.local.get('state'); state.settings.panelCss=''; state.settings.panelSlots=2; state.settings.slotConfigs=['visual-fixture','long-name']; await chrome.storage.local.set({state});});
+ await opt.evaluate(async key=>{
+   const { state } = await chrome.storage.local.get('state');
+   state.settings.panelCss = '';
+   state.settings.panelSlots = 2;
+   state.settings.slotConfigs = ['visual-fixture','long-name'];
+   const failure = state.configs.find(config => config.id === 'long-name');
+   failure.fallbacks[0].request += `?summary-fail=1 -H 'Authorization: Bearer ${key}'`;
+   await chrome.storage.local.set({state});
+ }, summaryCredential);
  await page.reload(); await page.waitForSelector('#request-translate-host',{state:'attached'}); await page.waitForTimeout(500);
  await page.evaluate(()=>{const range=document.createRange();range.selectNodeContents(document.querySelector('#sample'));const sel=getSelection();sel.removeAllRanges();sel.addRange(range);const r=range.getBoundingClientRect();document.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,clientX:r.right-1,clientY:r.top+4}));});
  await page.locator('.rt-trigger').waitFor({state:'visible'}); await page.locator('.rt-trigger').click({force:true});
- await page.waitForFunction(()=>document.querySelector('#request-translate-host').shadowRoot.querySelectorAll('.rt-slot[data-state=done]').length===2);
+ const failedResult = page.locator('.rt-slot[data-cid="long-name"][data-state=fail]');
+ const successResult = page.locator('.rt-slot[data-cid="visual-fixture"][data-state=done]');
+ await failedResult.waitFor();
+ await successResult.waitFor();
+ const failureBody = failedResult.locator('.rt-slot-b');
+ const summary = await failureBody.innerText();
+ assert.match(summary, /^HTTP 401 - Incorrect API key provided:/);
+ assert(!summary.includes(summaryCredential));
+ assert(!summary.includes('{"error"'));
+ const clamp = await failureBody.evaluate(el => {
+   const css = getComputedStyle(el);
+   return { lines: css.webkitLineClamp, width: el.clientWidth, height: el.clientHeight,
+     lineHeight: parseFloat(css.lineHeight), scrollWidth: el.scrollWidth, scrollHeight: el.scrollHeight };
+ });
+ assert.equal(clamp.lines, '2');
+ assert(clamp.scrollWidth <= clamp.width && clamp.scrollHeight > clamp.height);
+ assert(clamp.height <= Math.ceil(clamp.lineHeight * 2));
  assert.equal(await page.locator('.rt-head .rt-actions [data-act=pin]').count(),1); assert.equal(await page.locator('.rt-head .rt-actions [data-act=src]').count(),1);
  assert.equal(await page.locator('.rt-slot [data-act=pin],.rt-slot [data-act=src]').count(),0); await page.locator('.rt-panel').screenshot({path:'test-results/panel/compare.png'});
  const secondResult = page.locator('.rt-slot[data-cid="long-name"]');
  assert.equal(await page.locator('.rt-slot [data-act=detail-one]:visible').count(), 2);
- await secondResult.locator('[data-act=detail-one]').click();
- assert(await page.locator('.rt-diag').isVisible());
- assert.equal(await page.locator('.rt-diag').getAttribute('data-config-id'), 'long-name');
+ const failureInfo = failedResult.locator('[data-act=detail-one]');
+ const successInfo = successResult.locator('[data-act=detail-one]');
+ async function roleColors(button) {
+   return button.evaluate(el => {
+     const css = getComputedStyle(el);
+     const color = token => {
+       const probe = document.createElement('i');
+       probe.style.color = `var(--m3-${token})`;
+       el.append(probe);
+       const value = getComputedStyle(probe).color;
+       probe.remove();
+       return value;
+     };
+     return { fg: css.color, bg: css.backgroundColor, error: color('error'),
+       onErrorContainer: color('on-error-container'), errorContainer: color('error-container') };
+   });
+ }
+ const openDetails = page.locator('.rt-diag:not([hidden])');
+ for (const theme of ['light', 'dark']) {
+   await opt.evaluate(async theme => {
+     const {state} = await chrome.storage.local.get('state');
+     state.settings.theme = theme;
+     await chrome.storage.local.set({state});
+   }, theme);
+   await page.locator(`.rt-panel[data-rt-theme="${theme}"]`).waitFor();
+   await successInfo.click();
+   assert.equal(await openDetails.getAttribute('data-config-id'), 'visual-fixture');
+   await page.waitForFunction(() => {
+     const root = document.querySelector('#request-translate-host').shadowRoot;
+     const button = root.querySelector('.rt-slot[data-state=fail] [data-act=detail-one]');
+     return getComputedStyle(button).color === getComputedStyle(root.querySelector('.rt-slot-b.err')).color;
+   });
+   const closed = await roleColors(failureInfo);
+   assert.equal(closed.fg, closed.error);
+   await failureInfo.click();
+   await failureInfo.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+   const expanded = await roleColors(failureInfo);
+   assert.equal(expanded.fg, expanded.onErrorContainer);
+   assert.equal(expanded.bg, expanded.errorContainer);
+   assert.equal(await openDetails.count(), 1);
+   assert.equal(await successInfo.getAttribute('aria-expanded'), 'false');
+   const error = await openDetails.locator('.d-v.err').innerText();
+   assert(error.includes('{"error"') && !error.includes(summaryCredential));
+   await failureInfo.click();
+   assert.equal(await openDetails.count(), 0);
+ }
+ summaryFails = false;
+ await failedResult.locator('[data-act=retry-one]').click();
+ await secondResult.and(page.locator('[data-state=done]')).waitFor();
+ assert.equal(await secondResult.locator('.rt-slot-b.err').count(), 0);
+ const recoveredInfo = secondResult.locator('[data-act=detail-one]');
+ await recoveredInfo.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+ const recovered = await roleColors(recoveredInfo);
+ assert.notEqual(recovered.fg, recovered.error);
+ await recoveredInfo.click();
+ assert.equal(await openDetails.count(), 1);
+ assert(await secondResult.locator('.rt-acts + .rt-diag:not([hidden])').isVisible());
+ assert.equal(await openDetails.getAttribute('data-config-id'), 'long-name');
  await secondResult.locator('.rt-slot-x').click();
  assert.equal(await page.locator('.rt-slot').count(), 1);
+ assert.equal(await openDetails.count(), 0);
  const singleDetail = page.locator('.rt-slot [data-act=detail-one]');
  assert(await singleDetail.isVisible());
  assert(await singleDetail.isEnabled());
@@ -136,6 +246,11 @@ try {
  await page.locator('.rt-slot[data-cid=builtin-bilibili][data-state=done]').waitFor();
  assert.deepEqual(providerCalls, ['/translate?provider=bilibili']);
  console.log('Single-result panel follows the saved configuration, including the request and displayed result.');
+ await page.locator('.rt-slot [data-act=detail-one]').click();
+ assert.equal(await openDetails.count(), 1);
+ await page.locator('.rt-head [data-act=close]').click();
+ assert.equal(await openDetails.count(), 0);
+ await page.locator('.rt-panel').waitFor({state:'hidden'});
 
  assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:'320px layout, single/multi unified slot actions, topbar controls, fallback diagnostics, host isolation',data,diag,fit320}));
 }finally{await ctx.close();server.close();}

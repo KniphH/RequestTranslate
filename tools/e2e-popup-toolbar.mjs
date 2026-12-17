@@ -141,7 +141,7 @@ try {
   async function checkLayout(state) {
     const geometry = await evaluate(`(() => {
       const rects = {};
-      for (const selector of ['html','body','.popup-frame','#popup-top-bar','#popup-tabs','#tab-text','.popup-top-actions','#btn-ocr-clipboard','#btn-shot-translate','#link-options','.popup','.popup-controls','#sel','#lang','#txt','#btn-go']) {
+      for (const selector of ['html','body','.popup-frame','#popup-top-bar','#popup-tabs','#tab-text','.popup-top-actions','#btn-file-translate','#btn-shot-translate','#link-options','.popup','.popup-controls','#sel','#lang','#txt','#btn-go']) {
         const element = document.querySelector(selector);
         const {x,y,width,height,right,bottom} = element.getBoundingClientRect();
         rects[selector] = {x,y,width,height,right,bottom,scrollWidth:element.scrollWidth};
@@ -165,8 +165,8 @@ try {
     assert.equal(r['#popup-top-bar'].width, geometry.width, `${state}: top bar must span popup width`);
     assert(r['.popup'].y >= r['#popup-top-bar'].bottom - 0.5, `${state}: popup body overlaps top bar`);
     assert(r['#popup-tabs'].right < r['.popup-top-actions'].x - 4, `${state}: tabs overlap right shortcut actions`);
-    assert(r['#btn-ocr-clipboard'].right <= r['#btn-shot-translate'].x + 0.5 && r['#btn-shot-translate'].right <= r['#link-options'].x + 0.5, `${state}: shortcut order mismatch`);
-    for (const id of ['#btn-ocr-clipboard', '#btn-shot-translate', '#link-options']) {
+    assert(r['#btn-file-translate'].right <= r['#btn-shot-translate'].x + 0.5 && r['#btn-shot-translate'].right <= r['#link-options'].x + 0.5, `${state}: shortcut order mismatch`);
+    for (const id of ['#btn-file-translate', '#btn-shot-translate', '#link-options']) {
       assert.equal(Math.round(r[id].width), 40, `${state}: ${id} width`);
       assert.equal(Math.round(r[id].height), 40, `${state}: ${id} height`);
       assert(Math.abs((r[id].y + r[id].height / 2) - (r['#popup-top-bar'].y + r['#popup-top-bar'].height / 2)) <= 2, `${state}: ${id} vertical alignment`);
@@ -418,7 +418,10 @@ try {
     await darkPop.evalPopup("document.querySelector('#btn-shot-translate').click()");
     await darkPop.waitPopup('#failure:not([hidden])');
     assert.match(await darkPop.evalPopup("document.querySelector('#error-message').textContent"), /受限页面|不支持|restricted page/);
-    await darkPop.evalPopup("document.querySelector('#btn-ocr-clipboard').click()");
+    await darkPop.evalPopup("document.querySelector('#btn-file-translate').click()");
+    await darkPop.waitPopup('#btn-ocr-clipboard');
+    // MDUI's .click() on an unfocused menu item is suppressed by its roving focus.
+    await darkPop.evalPopup("HTMLElement.prototype.click.call(document.querySelector('#btn-ocr-clipboard'))");
     await darkPop.waitPopup('#failure:not([hidden])');
     assert.deepEqual(popupErrors, [], `Popup runtime exceptions: ${popupErrors.join('; ')}`);
     await darkPop.evalPopup('setTimeout(() => window.close(), 0)').catch(() => {});
@@ -466,7 +469,9 @@ try {
     // 2. Clipboard image translate handoff: popup closes and webpage floating panel handles clipboard workflow.
     await webPage.bringToFront();
     const clipPop = await openFreshPopup();
-    await clipPop.evalPopup("document.querySelector('#btn-ocr-clipboard').click()");
+    await clipPop.evalPopup("document.querySelector('#btn-file-translate').click()");
+    await clipPop.waitPopup('#btn-ocr-clipboard');
+    await clipPop.evalPopup("HTMLElement.prototype.click.call(document.querySelector('#btn-ocr-clipboard'))");
     await waitTargetClosed(clipPop.targetId);
     await webPage.waitForFunction(() => {
       const h = document.getElementById('request-translate-host');

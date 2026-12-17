@@ -68,6 +68,16 @@ mdui-top-app-bar.popup-top > :not(:last-child) { margin-inline-end: 0; }
   gap: 2px;
   flex: none;
 }
+/* The slotted tooltip supplies the positioning box for the dropdown. */
+#popup-file-menu > mdui-tooltip { display: inline-flex; }
+#popup-file-actions mdui-menu-item::part(container) {
+  min-height: 32px;
+  padding-block: 0;
+}
+#popup-file-actions mdui-menu-item::part(label) {
+  font-size: 13.5px;
+  line-height: 20px;
+}
 mdui-tooltip::part(popup) {
   max-width: none;
   width: max-content;
@@ -171,7 +181,7 @@ mdui-card.popup-card {
 
 #txt {
   --popup-clear-size: 32px;
-  --popup-clear-inset: 10px;
+  --popup-clear-inset: 6px;
 }
 #txt::part(container) {
   align-items: flex-start;
@@ -216,7 +226,7 @@ mdui-card.popup-card {
 #txt::part(end-icon) {
   position: absolute;
   inset-block-start: 4px;
-  inset-inline-end: var(--popup-clear-inset);
+  inset-inline-end: max(var(--popup-clear-inset), var(--popup-source-scrollbar-width, 0px));
   margin: 0;
 }
 #btn-clear { width: var(--popup-clear-size); height: var(--popup-clear-size); }

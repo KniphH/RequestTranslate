@@ -48,7 +48,7 @@
     "opt_hint_imgcfg_foot": "Edit image request templates on the Configs tab.",
     "opt_hint_maxh": "Applies when the panel height is set to 0. A value of 1 vh equals 1% of the viewport height. Longer results scroll. Set this to 0 for unlimited height.",
     "opt_hint_src_maxh": "Applies when the panel height is set to 0. One vh equals 1% of the viewport height. Overflowing text or images can be viewed by scrolling. Set to 0 for no height limit.",
-    "opt_hint_ocr_direct": "Screenshots go to the selected image config. Edit image request templates on the Configs tab. If the image list is empty, screenshot translation uses the current translation config.",
+    "opt_image_request_help": "With external OCR disabled, screenshots are translated directly using an image request template. On the Configs tab, set an image request template for a main or fallback request.",
     "opt_hint_ocr_test": "With no file selected, the test reads the first image from the clipboard.",
     "opt_hint_panelcss": "The panel loads this CSS inside its Shadow DOM. Use <code>#rt-panel</code> for the panel and <code>[data-rt-theme=\"dark\"]</code> or <code>[data-rt-theme=\"light\"]</code> for a specific theme. Use these selectors for individual controls.<br><code>.rt-head</code> <code>.rt-cfg</code> <code>.rt-lang</code> <code>.rt-out</code> <code>.rt-src</code> <code>.rt-slot</code> <code>.rt-slot-h</code> <code>.rt-slot-name</code> <code>.rt-slot-b</code> <code>.rt-acts</code> <code>.rt-act</code> <code>.rt-foot</code> <code>.rt-msg</code> <code>.rt-more</code> <code>.rt-diag</code> <code>.d-k</code> <code>.d-v</code> <code>.rt-btn</code> <code>.rt-dot</code>.",
     "opt_hint_trigidle": "The countdown starts when the pointer stops moving and pauses over the button. Set this to 0 to turn off the timer.",
@@ -132,6 +132,8 @@
     "opt_set_052": "Translate screenshot region",
     "opt_set_053": "Translation",
     "opt_set_055": "Max characters per request",
+    "opt_unit_chars": "chars",
+    "opt_unit_history_entries": "entries",
     "opt_set_056": "Results in the panel",
     "opt_set_057": "1 result",
     "opt_set_058": "2 results",
@@ -166,7 +168,12 @@
     "opt_set_093": "Light",
     "opt_set_094": "Show source text",
     "opt_set_095": "Custom panel styles (CSS)",
-    "opt_set_096": "Insert warm color example",
+    "opt_panel_css_examples": "Insert example",
+    "opt_panel_css_example_warm": "Warm color example",
+    "opt_panel_css_example_glass": "Translucent panel",
+    "opt_panel_css_replace": "Replace custom panel styles?",
+    "opt_panel_css_replace_description": "Inserting the example will replace the CSS currently in the editor.",
+    "opt_panel_css_replace_action": "Replace",
     "opt_set_103": "Backup and restore",
     "opt_set_104": "Back up configuration",
     "opt_set_106": "Unencrypted backups contain plain-text API keys. Restoring an encrypted backup requires its passphrase.",
@@ -517,6 +524,16 @@
     "parse_upload": "-F / --form / -T need local files, which an extension does not support; this part was ignored",
     "parse_urlencode": "--data-urlencode values are not URL-encoded (curl would encode them; here they are sent as-is) — encode them yourself in the template if needed",
     "err_cancelled": "Cancelled",
+    "err_summary_missing_detail": "No specific error details received",
+    "err_summary_unknown": "Translation failed. No specific error details were received.",
+    "err_summary_no_url": "Could not find the request URL.",
+    "err_summary_send": "Failed to send the request.",
+    "err_summary_send_reason": "Failed to send the request: $1$",
+    "err_summary_no_extract": "The request succeeded, but no translation could be extracted.",
+    "bing_summary_parse_failed": "Could not parse Bing authentication parameters.",
+    "bing_summary_empty": "Bing returned an empty response.",
+    "bing_summary_not_json": "Bing returned a non-JSON response.",
+    "bing_summary_no_translation": "Bing returned no translation.",
     "err_send_failed": "Request failed: $1$ (check the URL, whether a proxy is blocking it, or whether the site allows extension access)",
     "err_no_extract": "Request succeeded but no translation was extracted. Structure: $1$",
     "err_read_failed": "Failed to read the response: $1$",
@@ -592,7 +609,10 @@
     "opt_ui_import_file": "Choose a backup to import",
     "opt_ui_pick_json": "Choose JSON file",
     "opt_ui_continue": "Continue",
-    "opt_image_help": "How direct image translation works",
+    "opt_image_request_title": "Image request",
+    "opt_image_request_info": "About image requests",
+    "opt_image_test_source": "Test request source",
+    "opt_image_edit_config": "Edit config",
     "opt_image_list_empty": "Add an image template to a main or fallback request on the Configs tab to list it here.",
     "opt_image_test_unavailable": "Add an image request template to run this test.",
     "opt_svg_help": "SVG tips",
@@ -646,7 +666,6 @@
     "opt_preview_masked": "Credentials are masked.",
     "opt_ui_bing_adapter": "Bing Translate",
     "opt_preview_masked_image": "The preview uses a sample image and masks credentials.",
-    "opt_source_image_template": "$1$ - Image template.",
     "opt_setting_info_label": "About $1$",
     "opt_setting_close": "Close",
     "opt_target_language_help": "The request template replaces {{target}} with the selected language’s display name.",
@@ -663,6 +682,9 @@
     "opt_palette_gray": "Neutral gray",
     "diag_request_source": "Request source",
     "popup_tab_text": "Text translation",
+    "popup_file_translate": "File translation",
+    "popup_upload_image": "Translate uploaded image",
+    "popup_invalid_image": "Could not read this image. Choose a valid JPEG, PNG, or WebP image.",
     "popup_clipboard_image": "Translate clipboard image",
     "popup_region_translate": "Region translation",
     "popup_page_unsupported": "This is a browser internal or restricted page where capture and script injection are blocked. Try on a regular web page.",
@@ -701,6 +723,7 @@
   "placeholders": {
     "opt_ui_detect_lang": { "1": { "content": "$1" } },
     "opt_ui_search_count": { "1": { "content": "$1" } },
+    "err_summary_send_reason": { "1": { "content": "$1" } },
     "opt_code_json": { "1": { "content": "$1" }, "2": { "content": "$2" } },
     "opt_code_mismatch": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } },
     "opt_code_unclosed": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
@@ -997,11 +1020,6 @@
         "content": "$1"
       }
     },
-    "opt_source_image_template": {
-      "1": {
-        "content": "$1"
-      }
-    },
     "opt_test_fail_chain_n": {
       "1": {
         "content": "$1"
@@ -1112,11 +1130,6 @@
       }
     },
     "opt_setting_info_label": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_source_image_template": {
       "1": {
         "content": "$1"
       }
