@@ -514,6 +514,14 @@ textarea:is(.native-outlined, .code-box textarea), .preview pre, .result-body pr
 .code-input.code-nowrap :is(textarea, .code-highlight) { white-space: pre; overflow-wrap: normal; }
 .code-input textarea { position: relative; }
 .code-highlight {
+  /* VS Code Light+/Dark+ syntax roles on the existing M3 editor surfaces. */
+  --code-property: #001080;
+  --code-tag: #800000;
+  --code-selector: #795e26;
+  --code-keyword: #8f2192;
+  --code-string: #a31515;
+  --code-number: #067256;
+  --code-comment: #006b00;
   display: none;
   position: absolute;
   inset: 0 auto auto 0;
@@ -523,6 +531,15 @@ textarea:is(.native-outlined, .code-box textarea), .preview pre, .result-body pr
   pointer-events: none;
   user-select: none;
 }
+:root[data-theme=dark] .code-highlight {
+  --code-property: #9cdcfe;
+  --code-tag: #78b6eb;
+  --code-selector: #d7ba7d;
+  --code-keyword: #c586c0;
+  --code-string: #ce9178;
+  --code-number: #b5cea8;
+  --code-comment: #80aa6e;
+}
 @media (forced-colors: none) {
   .code-painted:not(.code-composing) .code-highlight { display: block; }
   .rt .code-painted:not(.code-composing) textarea { color: transparent; }
@@ -531,36 +548,17 @@ textarea:is(.native-outlined, .code-box textarea), .preview pre, .result-body pr
     color: rgb(var(--mdui-color-on-secondary-container));
   }
 }
-.code-highlight [data-token="name"] { color: rgb(var(--mdui-color-primary)); }
-.code-highlight [data-token="string"] { color: var(--m3-on-secondary-container); }
-.code-highlight [data-token="literal"] { color: rgb(var(--mdui-color-primary)); }
-.code-highlight [data-token="comment"] { color: var(--field-hint); }
-.code-highlight [data-token="variable"] { color: var(--m3-on-primary-container); background: var(--m3-primary-container); }
-.code-box .code-highlight {
-  --request-code-name: #244e85;
-  --request-code-string: #824b00;
-  --request-code-literal: #7a3d88;
-}
-:root[data-theme=dark] .code-box .code-highlight {
-  --request-code-name: #9db8ff;
-  --request-code-string: #f2c078;
-  --request-code-literal: #d6a6f2;
-}
-.code-box .code-highlight [data-token="method"] { color: var(--ok); }
-.code-box .code-highlight [data-token="name"] {
-  color: var(--request-code-name);
-  color: color-mix(in srgb, var(--request-code-name) 85%, var(--m3-primary));
-}
-.code-box .code-highlight [data-token="string"] {
-  color: var(--request-code-string);
-  color: color-mix(in srgb, var(--request-code-string) 85%, var(--m3-primary));
-}
-.code-box .code-highlight [data-token="literal"] {
-  color: var(--request-code-literal);
-  color: color-mix(in srgb, var(--request-code-literal) 85%, var(--m3-primary));
-}
-.code-box .code-highlight [data-token="punctuation"] { color: var(--field-hint); }
-.code-box .code-highlight [data-token="variable"] {
+.code-highlight [data-token="property"] { color: var(--code-property); }
+.code-highlight [data-token="tag"] { color: var(--code-tag); }
+.code-highlight :is([data-token="selector"], [data-token="function"]) { color: var(--code-selector); }
+.code-highlight [data-token="keyword"] { color: var(--code-keyword); }
+.code-highlight :is([data-token="string"], [data-token="constant"]) { color: var(--code-string); }
+.code-highlight :is([data-token="number"], [data-token="method"]) { color: var(--code-number); }
+.code-highlight [data-token="comment"] { color: var(--code-comment); }
+.code-highlight [data-token="punctuation"] { color: var(--m3-on-surface-variant); }
+.code-highlight [data-token="variable"] {
+  color: var(--m3-on-primary-container);
+  background: var(--m3-primary-container);
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px var(--m3-outline-variant);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m3-primary) 45%, var(--m3-primary-container));
@@ -1382,15 +1380,6 @@ mdui-card.detail-card {
 .add-fallback::part(button) { width: 100%; height: 40px; min-height: 40px; }
 .request-modes { margin-bottom: 16px; }
 .request-modes:has(+ .request-mode-help:not([hidden])) { margin-bottom: 6px; }
-/* 切换高亮时淡入淡出，而不是硬切 —— 像顶栏页签那样有「切过去」的感觉 */
-.request-modes mdui-segmented-button {
-  transition: background-color .2s var(--mdui-motion-easing-standard, cubic-bezier(.2, 0, 0, 1)),
-              color .2s var(--mdui-motion-easing-standard, cubic-bezier(.2, 0, 0, 1)),
-              border-color .2s var(--mdui-motion-easing-standard, cubic-bezier(.2, 0, 0, 1));
-}
-/* 只保留切换高亮，不在选中的一段前面显示 MDUI 自带的打勾与缩进 */
-.request-modes mdui-segmented-button::part(selected-icon) { display: none; }
-.request-modes mdui-segmented-button::part(label) { padding-inline-start: 0; }
 .request-mode-help { margin: 0 0 16px; }
 
 .basic-fields {

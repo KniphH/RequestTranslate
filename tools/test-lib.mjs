@@ -19,6 +19,7 @@ globalThis.chrome = {
 };
 
 const { tokenize, parseRequest, parseCurl, parseRawHttp, repairJsonBody } = await import('../lib/request-parser.js');
+const { inspectCode } = await import('../lib/code-syntax.js');
 const {
   renderTemplate, escapeJsonString, imageContentPart, targetCodeOf, TARGET_PRESETS,
   splitVarValues, modelCandidates, modelVarFor, firstModelVars, isSecretVar,
@@ -231,6 +232,50 @@ Content-Type: application/json
 {"a":1}`;
   const req = parseRawHttp(src);
   eq('不带 HTTP/1.1 版本号也能解析', req.method, 'POST');
+}
+
+/* ------------------------------------------------------------------ */
+
+section('代码编辑器的语义高亮');
+{
+  const inspect = (source, language) => {
+    const { ranges, issue } = inspectCode(source, language);
+    return { tokens: ranges.map(({ start, end, kind }) => [source.slice(start, end), kind]), issue };
+  };
+  const css = inspect('@media (width > 400px) { #abc:hover { color: #abc; opacity: .7; --gap: -2px; background: url("x}.svg"); } }', 'css');
+  eq('CSS 区分颜色和同名 ID 选择器', css.tokens.filter(([text]) => text === '#abc'), [
+    ['#abc', 'selector'], ['#abc', 'constant']
+  ]);
+  eq('CSS 识别数值、单位和自定义属性', css.tokens.filter(([text]) => ['400px', '.7', '--gap', '-2px'].includes(text)), [
+    ['400px', 'number'], ['.7', 'number'], ['--gap', 'property'], ['-2px', 'number']
+  ]);
+  check('CSS URL 内的括号不影响结构诊断',
+    !css.issue && css.tokens.some(([text, kind]) => text === 'url("x}.svg")' && kind === 'string'));
+  eq('CSS 未闭合的括号仍报告位置', inspectCode('.a { color: rgb(0, 0, 0', 'css').issue,
+    { at: 15, expected: ')' });
+
+  const svg = inspect('<svg viewBox="0 0 24 24"><path d="M0 0 > 1" /></svg>', 'svg');
+  eq('SVG 分开标记标签和属性名', svg.tokens.filter(([, kind]) => kind === 'tag' || kind === 'property'), [
+    ['svg', 'tag'], ['viewBox', 'property'], ['path', 'tag'], ['d', 'property'], ['svg', 'tag']
+  ]);
+  check('SVG 属性值中的大于号不关闭标签',
+    !svg.issue && svg.tokens.some(([text, kind]) => text === '"M0 0 > 1"' && kind === 'string'));
+  const brokenSvg = inspectCode('<svg><path></svg>', 'svg').issue;
+  check('SVG 继续报告闭合标签错配', brokenSvg?.expected === '</path>' && brokenSvg?.found === '</svg>');
+
+  const raw = inspect('POST https://example.test\nAuthorization: Bearer {{apiKey}}\n\n{"n":0.2,"stream":true,"text":{{text}}}', 'request');
+  eq('HTTP 方法、请求头和 JSON 字面量使用共用语义', raw.tokens.filter(([text]) =>
+    ['POST', 'Authorization:', '"n"', '0.2', 'true', '{{text}}'].includes(text)), [
+    ['POST', 'method'], ['Authorization:', 'property'], ['"n"', 'property'],
+    ['0.2', 'number'], ['true', 'keyword'], ['{{text}}', 'variable']
+  ]);
+  check('HTTP 保留对未加引号的模板占位符的诊断兼容', !raw.issue);
+  const curl = inspect("curl -XPOST -H'X-ID: test' --data='{\"text\":\"{{text}}\",\"n\":2}' https://example.test", 'request');
+  eq('curl 内嵌的请求头、JSON 键和数值仍映射回原文',
+    curl.tokens.filter(([text]) => ['POST', 'X-ID:', '"text"', '2'].includes(text)), [
+      ['POST', 'method'], ['X-ID:', 'property'], ['"text"', 'property'], ['2', 'number']
+    ]);
+  check('有效 curl 内嵌 JSON 没有语法警告', !curl.issue);
 }
 
 /* ------------------------------------------------------------------ */
