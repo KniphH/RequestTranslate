@@ -43,6 +43,16 @@ try {
 }
 
 const toPosix = value => value.split('\\').join('/');
+const protocolExternal = {
+  name: 'external-protocol',
+  setup(builder) {
+    builder.onResolve({ filter: /(?:^|\/)protocol\.js$/ }, () => ({
+      path: './lib/protocol.js',
+      external: true
+    }));
+  }
+};
+
 const generatedIconsExternal = {
   name: 'external-generated-icons',
   setup(builder) {
@@ -71,7 +81,7 @@ const moduleResult = await build({
   write: true,
   allowOverwrite: true,
   metafile: true,
-  plugins: [generatedIconsExternal]
+  plugins: [protocolExternal, generatedIconsExternal]
 });
 
 const contentSource = CONTENT_PARTS.map(name => readFileSync(join(OUT, name), 'utf8')).join('\n');

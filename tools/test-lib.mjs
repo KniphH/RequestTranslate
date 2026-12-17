@@ -4396,8 +4396,10 @@ check('那条 text-align 写在 .rt-panel 里（不是写在别处白写）',
   const src = readFileSync(new URL('../lib/clipboard-read.js', import.meta.url), 'utf8');
   check('没有 clipboard API 时返回 undefined（让调用方走别的路，不是报错）',
     /if \(!navigator\.clipboard[\s\S]{0,80}return undefined/.test(src));
-  check('剪贴板里没有图片时返回 no-image（不是抛异常）', src.includes("reason: 'no-image'"));
-  check('读失败时返回 unavailable 并带上 errText', /reason: 'unavailable'/.test(src));
+  check('剪贴板里没有图片时返回 no-image 常量（不是抛异常）',
+    /reason:\s*PROTO_REASON\.NO_IMAGE/.test(src) && !src.includes("reason: 'no-image'"));
+  check('读失败时返回 unavailable 常量并带上 errText',
+    /reason:\s*PROTO_REASON\.UNAVAILABLE/.test(src) && !src.includes("reason: 'unavailable'"));
   /* MIME 判断在 lib/clipboard.js（clipboard-read 只是 import 它），所以查那个文件。
      用 startsWith 而不是 /^image\//i 是为了躲 addons-linter 的假报警（见那边的注释）。 */
   const cbSrc = readFileSync(new URL('../lib/clipboard.js', import.meta.url), 'utf8');
@@ -6357,6 +6359,27 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
     check('background ESM bundle 内联了 protocol（副作用 import 保留，线值在产物里）',
       bgCode.includes('RTProtocol') && bgCode.includes('rt-frame-sel') &&
       bgCode.includes('rt-popup-shot-translate') && bgCode.includes('unsupported-page'));
+
+    /* 10e. 非入口协议消费方同样走 RTProtocol，且打包脚本把 protocol 保持为独立外部文件，
+       避免 esbuild 拆出共享 chunk 时 protocol 初始化晚于业务 chunk。 */
+    const offSrc = readFileSync(new URL('../offscreen.js', import.meta.url), 'utf8');
+    const ocrSrc = readFileSync(new URL('../lib/ocr.js', import.meta.url), 'utf8');
+    const clipSrc = readFileSync(new URL('../lib/clipboard-read.js', import.meta.url), 'utf8');
+    const packSrc = readFileSync(new URL('./bundle-pack.mjs', import.meta.url), 'utf8');
+    check('offscreen.js 的 target/type/reason 全部引用 RTProtocol 常量',
+      /PROTO_CHANNEL\.OFFSCREEN_TARGET/.test(offSrc) && /PROTO_MSG\.OFFSCREEN_READ_IMAGE/.test(offSrc) &&
+      /PROTO_REASON\.UNAVAILABLE/.test(offSrc) && !offSrc.includes("'rt-offscreen'") &&
+      !offSrc.includes("'read-image'") && !offSrc.includes("'unavailable'"));
+    check('ocr.js 的两个菜单 ID 引用 RTProtocol.MSG',
+      /OCR_MENU_ID\s*=\s*RTProtocol\.MSG\.OCR_CLIPBOARD/.test(ocrSrc) &&
+      /SHOT_MENU_ID\s*=\s*RTProtocol\.MSG\.SHOT_TRANSLATE/.test(ocrSrc) &&
+      !ocrSrc.includes("'rt-ocr-clipboard'") && !ocrSrc.includes("'rt-shot-translate'"));
+    check('clipboard-read.js 的 reason 全部引用 PROTO_REASON 常量',
+      /PROTO_REASON\.NO_IMAGE/.test(clipSrc) && /PROTO_REASON\.UNAVAILABLE/.test(clipSrc) &&
+      !clipSrc.includes("reason: 'no-image'") && !clipSrc.includes("reason: 'unavailable'"));
+    check('bundle-pack 将 protocol.js 标为 external，不拆共享 chunk',
+      /name:\s*'external-protocol'/.test(packSrc) && /plugins:\s*\[protocolExternal/.test(packSrc) &&
+      /path:\s*'\.\/lib\/protocol\.js'/.test(packSrc));
   } finally {
     nodeFs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -8,17 +8,19 @@
  * 本身就有 DOM，跑的是同一份（见 background.js 里的 readClipboardImage）。
  * 这个文件只剩「转个话」这件事。
  */
+import './lib/protocol.js';
 import { readClipboardImage, errText } from './lib/clipboard-read.js';
 
-const TARGET = 'rt-offscreen';
+const { CHANNEL: PROTO_CHANNEL, MSG: PROTO_MSG, REASON: PROTO_REASON } = globalThis.RTProtocol;
+const TARGET = PROTO_CHANNEL.OFFSCREEN_TARGET;
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.target !== TARGET) return false;
 
-  if (msg.type === 'read-image') {
+  if (msg.type === PROTO_MSG.OFFSCREEN_READ_IMAGE) {
     readClipboardImage(document)
       .then(sendResponse)
-      .catch((err) => sendResponse({ ok: false, reason: 'unavailable', error: errText(err) }));
+      .catch((err) => sendResponse({ ok: false, reason: PROTO_REASON.UNAVAILABLE, error: errText(err) }));
     return true; // 异步回复
   }
   return false;

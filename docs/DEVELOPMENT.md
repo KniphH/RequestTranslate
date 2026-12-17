@@ -601,6 +601,7 @@ export PYTHONIOENCODING=utf-8
 - **`tools/verify-pack.py` 验四件事**：① 包内所有 `.js`（含 `lib/vendor`）全过 `node --check`；② 未压缩文件行数与仓库一致；③ **幂等** 且不含 `node_modules` / `@iconify` / `.map` / `.d.ts` / 在线字体与图标外链；④ 仓库源语言包（`_locales/zh_CN/messages.json`、`i18n/en.json`、`i18n/ja.json`、`i18n/zh-TW.json`、`i18n/index.json`）的键集与 `$N$` 占位符一致性（详见下文「语言包（i18n）流程」）。
   第三条是唯一站得住的「剥干净了」判据。**别用「仓库里有的字样包里也得有」**：注释里举的例子（`{{变量}}`、`https://x`）本来就该消失，这么判会误报一串（真踩过）。
 - 想看带注释的包：`npm run pack -- --no-strip`。
+- **`lib/protocol.js` 在发布包里必须保持独立外部文件**：`tools/bundle-pack.mjs` 的 `protocolExternal` 插件把它的 import 原样保留为 `./lib/protocol.js`（`RETAIN_FILES` 也保留该文件）。不要把它并回共享业务 chunk —— esbuild 会让共享 chunk 在 protocol 初始化之前执行，导致打包后设置页空列表、后台初始化失败；`tools/test-lib.mjs` 的 10e 段同时锁住协议消费者与这个 external 配置。
 
 ### 语言包（i18n）流程
 

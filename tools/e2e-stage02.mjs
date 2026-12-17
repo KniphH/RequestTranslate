@@ -306,7 +306,7 @@ try {
   await popup.locator('#btn-go').click();
   await popup.locator('#failure').waitFor();
   await capturePopup('P04', 400, 'dark');
-  await popup.locator('#diagnostic summary').click();
+  await popup.locator('#diagnostic .collapse-trigger').click();
   assert.match(await popup.locator('#diagnostic-text').textContent(), /401/);
   assert(!(await popup.locator('#diagnostic-text').textContent()).includes('fixture-secret'));
   reply = 'success';
