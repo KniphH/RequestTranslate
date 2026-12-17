@@ -7,6 +7,8 @@ import http from 'node:http';
 import { runRequest, extractModelName, maskDiagnosticText, readResponseBody } from '../lib/engine.js';
 import { setBingBase, resetBingSession } from '../lib/adapters.js';
 import { runOcr, runImageTranslate } from '../lib/ocr.js';
+import { localizePanelResult } from '../lib/localize.js';
+import { readFileSync } from 'node:fs';
 
 let passed = 0;
 let failed = 0;
@@ -29,6 +31,26 @@ const received = [];
 
 /** Bing 重试测试用：第一次翻译请求故意返回空响应 */
 let bingEmptyOnce = true;
+let bingPageStatus = 200;
+const summaryResponses = {
+  missing: [401, 'Unauthorized', 'application/json', JSON.stringify({ error: { message: "You didn't provide an API key." } })],
+  invalid: [401, 'Unauthorized', 'application/json', JSON.stringify({ error: 'Incorrect API key provided' })],
+  message: [429, 'Too Many Requests', 'application/json', JSON.stringify({ message: 'Rate limit exceeded' })],
+  detail: [429, 'Too Many Requests', 'application/json', JSON.stringify({ error: {}, detail: 'Wait until the quota resets.' })],
+  plain: [503, 'Service Unavailable', 'text/plain', 'The service is undergoing maintenance. Please retry later.'],
+  status: [401, 'Unauthorized', 'application/json', ''],
+  code: [401, '', 'application/json', ''],
+  html: [503, 'Service Unavailable', 'text/plain', '<html><body>Proxy error</body></html>'],
+  broken: [401, 'Unauthorized', 'text/plain', '{"error":{"message":"Partial error message'],
+  opaque: [401, 'Unauthorized', 'application/json', '{"error":[{"unknown":"text"}]}'],
+  invalidValues: [401, 'Unauthorized', 'application/json', '{"error":{"message":"[object Object]"},"message":"null","detail":"NaN"}'],
+  long: [401, 'Unauthorized', 'application/json', JSON.stringify({
+    metadata: 'x'.repeat(400),
+    error: { message: 'Invalid credential literal-secret-123; ' + 'a'.repeat(600) }
+  })],
+  events: [429, 'Too Many Requests', 'text/event-stream',
+    'data: {"error":{"message":"Capacity exhausted"}}\n\ndata: {"usage":{}}\n\ndata: [DONE]\n\n']
+};
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
@@ -37,6 +59,18 @@ const server = http.createServer(async (req, res) => {
   received.push({ path: url.pathname, search: url.search, method: req.method, headers: req.headers, body });
 
   const path = url.pathname;
+  if (path === '/summary') {
+    const [status, reason, type, payload] = summaryResponses[url.searchParams.get('case')];
+    res.writeHead(status, reason, { 'Content-Type': type });
+    res.end(payload);
+    return;
+  }
+  if (path === '/summary-read-error') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.write('{"message":');
+    setTimeout(() => res.destroy(), 30);
+    return;
+  }
 
   // 服务端把请求里的密钥回显到错误体：错误文案必须打码
   if (path === '/echo-key') {
@@ -101,8 +135,19 @@ const server = http.createServer(async (req, res) => {
 
   // ---- Bing 适配器用的假接口（正常版 bing.com 是两步：先页面后翻译）----
 
+  if (path === '/missing-auth/translator') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end('<html><body>No authentication parameters</body></html>');
+    return;
+  }
+
   // 翻译页：带鉴权参数
   if (path === '/translator') {
+    if (bingPageStatus !== 200) {
+      res.writeHead(bingPageStatus);
+      res.end();
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(
       '<!doctype html><html><head><script>var IG:"AABBCCDD11223344";</script></head>' +
@@ -117,6 +162,21 @@ const server = http.createServer(async (req, res) => {
   if (path === '/ttranslatev3') {
     const form = new URLSearchParams(body);
     const text = form.get('text') || '';
+    if (text === 'SUMMARY_HTTP') {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ detail: 'Token was rejected: ' + form.get('token') }));
+      return;
+    }
+    if (text === 'SUMMARY_CREDENTIAL_BOUNDARY') {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ message: 'x'.repeat(490) + ' credential-reflection-1234567890' }));
+      return;
+    }
+    if (text === 'SUMMARY_EMPTY' || text === 'SUMMARY_NO_TRANSLATION') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(text === 'SUMMARY_EMPTY' ? '' : '{"result":[]}');
+      return;
+    }
 
     if (text === 'SECRET_ERROR') {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -558,6 +618,94 @@ console.log('\n14.7 内置适配器错误回显');
     const r = await runRequest({ adapter: 'bing', vars: { text, apiKey: vars.apiKey } });
     check('适配器 ' + text + ' 的错误和参数不回显密钥', !JSON.stringify({error:r.error,params:r.errorParams,raw:r.raw}).includes(vars.apiKey));
   }
+  resetBingSession();
+}
+
+console.log('\n14.8 悬浮窗错误摘要与诊断');
+{
+  const translations = JSON.parse(readFileSync(new URL('../_locales/zh_CN/messages.json', import.meta.url), 'utf8'));
+  const t = (key, fallback, params = []) => (translations[key]?.message || fallback || '')
+    .replace(/\$(\d+)\$/g, (_, index) => params[Number(index) - 1] ?? '');
+  const cases = [
+    ['missing', "HTTP 401 - You didn't provide an API key."],
+    ['invalid', 'HTTP 401 - Incorrect API key provided'],
+    ['message', 'HTTP 429 - Rate limit exceeded'],
+    ['detail', 'HTTP 429 - Wait until the quota resets.'],
+    ['plain', 'HTTP 503 - The service is undergoing maintenance. Please retry later.'],
+    ['status', 'HTTP 401 Unauthorized'],
+    ['code', 'HTTP 401 - 未获取到具体错误信息'],
+    ['html', 'HTTP 503 Service Unavailable'],
+    ['broken', 'HTTP 401 Unauthorized'],
+    ['opaque', 'HTTP 401 Unauthorized'],
+    ['invalidValues', 'HTTP 401 Unauthorized'],
+    ['events', 'HTTP 429 - Capacity exhausted']
+  ];
+  for (const [scenario, expected] of cases) {
+    const requestText = `GET ${base}/summary?case=${scenario}`;
+    const result = await runRequest({ requestText, captureErrorSummary: true });
+    const panel = await localizePanelResult(result, t);
+    eq(scenario + ' 摘要', panel.errorSummary, expected);
+    check(scenario + ' 原错误保留，只向悬浮窗发送诊断字段',
+      panel.error === result.error && !('raw' in panel) && !panel.text);
+  }
+  const requestText = `curl '${base}/summary?case=long' -H 'Authorization: Bearer literal-secret-123'`;
+  const result = await runRequest({ requestText, captureErrorSummary: true });
+  const panel = await localizePanelResult(result, t);
+  check('截断诊断之前找到后置消息，摘要限长前脱敏',
+    !panel.error.includes('Invalid credential') && panel.errorSummary.startsWith('HTTP 401 - Invalid credential') &&
+    panel.errorSummary.length <= 512 && !JSON.stringify(panel).includes('literal-secret-123'));
+  const uncaptured = await runRequest({ requestText: `GET ${base}/summary?case=plain` });
+  check('普通引擎调用保留非 2xx 响应诊断，且不增加摘要字段',
+    uncaptured.status === 503 && !uncaptured.ok && !uncaptured.text && !!uncaptured.error && !('errorSummary' in uncaptured));
+
+  for (const [requestText, reason] of [
+    ['', '没有解析出请求 URL。'],
+    [`GET ${base}/json\n\n{}`, 'GET 请求带了 body'],
+    ['GET ftp://invalid.example/path', 'URL'],
+    ['GET http://127.0.0.1:1/', '请求发送失败：'],
+    [`GET ${base}/summary-read-error`, '读响应出错：'],
+    [`GET ${base}/weird`, '请求成功，但未提取到译文。']
+  ]) {
+    const panel = await localizePanelResult(await runRequest({ requestText, captureErrorSummary: true }), t);
+    check('内部错误摘要 ' + reason, panel.errorSummary.includes(reason) && !panel.errorSummary.includes('HTTP 200'),
+      panel.errorSummary);
+    check('内部错误保留完整诊断 ' + reason, !!panel.error);
+  }
+  const localized = await localizePanelResult({ error: null, status: 200 }, t);
+  eq('未知错误的通用兜底', localized.errorSummary, '翻译请求失败，未获取到具体错误信息。');
+  const canceled = await localizePanelResult({ errorCode: 'err_cancelled', errorSummary: '' }, t);
+  eq('主动取消不添加失败摘要', canceled.errorSummary, '');
+
+  setBingBase(base);
+  for (const [text, expected] of [
+    ['SUMMARY_EMPTY', 'Bing 返回了空响应。'],
+    ['SECRET_BADJSON', 'Bing 返回了非 JSON 响应。'],
+    ['SUMMARY_NO_TRANSLATION', 'Bing 未返回译文。'],
+    ['SUMMARY_HTTP', 'HTTP 403 - Token was rejected:']
+  ]) {
+    const result = await runRequest({ adapter: 'bing', vars: { text, apiKey: vars.apiKey }, captureErrorSummary: true });
+    const panel = await localizePanelResult(result, t);
+    check('Bing 摘要 ' + text, panel.errorSummary.startsWith(expected), panel.errorSummary);
+    check('Bing 诊断保留且用户密钥和会话 token 均脱敏 ' + text,
+      panel.error && !JSON.stringify(panel).includes('tokentokentoken') && !JSON.stringify(panel).includes(vars.apiKey));
+  }
+  resetBingSession();
+  const boundaryResult = await localizePanelResult(await runRequest({
+    adapter: 'bing', vars: { text: 'SUMMARY_CREDENTIAL_BOUNDARY', apiKey: 'credential-reflection-1234567890' },
+    captureErrorSummary: true
+  }), t);
+  check('Bing 的用户凭据在传输长度边界之前完整脱敏',
+    !boundaryResult.errorSummary.includes('credential-r') && boundaryResult.errorSummary.length <= 512);
+  bingPageStatus = 503;
+  resetBingSession();
+  const pageFailure = await localizePanelResult(await runRequest({ adapter: 'bing', vars, captureErrorSummary: true }), t);
+  check('Bing 页面失败保留实际状态和已有错误类型',
+    pageFailure.errorCode === 'bing_page_failed' && pageFailure.errorSummary.includes('503'), pageFailure);
+  bingPageStatus = 200;
+  setBingBase(base + '/missing-auth');
+  const authFailure = await localizePanelResult(await runRequest({ adapter: 'bing', vars, captureErrorSummary: true }), t);
+  eq('Bing 鉴权参数提取失败沿用已有分类', authFailure.errorSummary, '未能解析 Bing 鉴权参数。');
+  setBingBase(base);
   resetBingSession();
 }
 

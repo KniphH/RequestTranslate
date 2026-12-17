@@ -2775,23 +2775,20 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
   {
     /* 带分号的才是真声明（注释里那句没有分号，别被它蒙了） */
     /* 滚动条相关的断言原本读「content.js 内联那份」，CSS 合并后没有了 ——
-       改成读唯一真相源 PANEL_CSS。断言意图不变：钉住三个可滚动区都留了槽、
-       右内边距扣掉 8px、滚动条宽度仍是 8px。 */
+       结果区与原文区各留一个滚动条槽，内联请求详情共用结果区的槽位。 */
     /* PANEL_CSS 是 panel-core.js 里的一个变量，测试里没有（原来是悬空的引用，
        一跑就 ReferenceError）。直接从文件里抽出来。 */
     const coreSrc = read('../lib/panel-core.js');
     const m = coreSrc.match(/const PANEL_CSS = `([\s\S]*?)`;/);
     const cssInline = m ? m[1] : '';
     const gutters = (cssInline.match(/scrollbar-gutter: stable;/g) || []).length;
-    check("三个可滚动区都留了滚动条槽（.rt-out / .rt-src / .rt-diag）",
-      gutters === 3, gutters + " 处");
-    /* 判据改成「右侧确实用了 calc(... - 8px) 这个补偿」—— 上下留白是会调的
-       （kniph 反复调过），但「右边扣掉滚动条宽度」这条规则不能变。 */
-    check("右内边距扣掉了滚动条那 8px（左右才对称）",
-      /\.rt-out \{[^}]*padding(?:-inline)?:[^;]*calc\((?:\.7em|9px) - 8px\)/s.test(cssInline) &&
+    check("结果和原文保留滚动条槽，请求详情共用结果区的滚动条",
+      gutters === 2 && !/\.rt-diag \{[^}]*(?:max-height|overflow|scrollbar-gutter):/s.test(cssInline), gutters + " 处");
+    check("右内边距扣掉滚动条宽度，结果区外层保持全宽",
+      /\.rt-out \{[^}]*padding: 10px 0 6px;/s.test(cssInline) &&
         /\.rt-src \{[^}]*padding(?:-inline)?:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) &&
-        (/\.rt-diag \{[^}]*padding(?:-inline)?:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) ||
-          /\.rt-diag \{[^}]*padding: 10px 7px 10px 15px;/s.test(cssInline)));   // 15 - 8 = 7
+        /\.rt-slot-h, \.rt-slot-b \{ padding-inline: 16px 8px;/s.test(cssInline) &&
+        /\.rt-diag \{[^}]*padding-inline: 16px calc\(16px - 8px\);/s.test(cssInline));
     /* 滚动条宽度是这件事的前提：改宽了补偿值就得跟着改 */
     check("自绘滚动条仍是 8px（补偿值按它算的）",
       cssInline.includes("::-webkit-scrollbar { width: 8px; }"));
@@ -4874,14 +4871,43 @@ await (async () => {
 
   /* ---- 第七版 review 修完后的防回归断言 ---- */
 
-  /* showFailure 必须有 setStatus —— 上一轮重写时丢了，表现为状态栏停在「正在读取剪切板…」
-     而结果区已经写出错误（e2e 两条断言当场抓住）。 */
-  check('showFailure 里 setStatus / setDot / showDiag 三件套齐全',
-    (() => {
-      const s = contentSrc2.slice(contentSrc2.indexOf('function showFailure'));
-      const body = s.slice(0, s.indexOf('\n  }'));
-      return /setStatus\(why/.test(body) && /setDot\('err'\)/.test(body) && /showDiag\(/.test(body);
-    })());
+  {
+    const start = contentSrc2.indexOf('function showFailure');
+    const source = contentSrc2.slice(start, contentSrc2.indexOf('\n  }', start) + 4);
+    const exercise = new Function('slots', 'T', 'leaveBusy', 'renderSlots', 'setStatus', 'setDot', 'stopSpeaking', 'outBox',
+      source + '\nreturn showFailure;');
+    const fail = (message, options, slots = [{ state: 'busy' }]) => {
+      const observed = { slot: slots[0] };
+      const showFailure = exercise(slots, (_, fallback) => fallback,
+        () => { observed.settled = true; },
+        () => { observed.rendered = slots[0].state; },
+        (text, kind) => { observed.status = text; observed.kind = kind; },
+        (dot) => { observed.dot = dot; },
+        () => {},
+        { dataset: {}, classList: { add() {} } });
+      showFailure(message, options);
+      return observed;
+    };
+    const preflight = fail('剪切板里没有图片', { diagKey: '截图 OCR' });
+    check('截图前置失败显示在结果槽及诊断，状态栏不重复报错',
+      preflight.status === '' && preflight.kind === 'err' && preflight.dot === 'err' &&
+      preflight.settled && preflight.rendered === 'fail' && preflight.slot.diagnosticError?.k === '截图 OCR' &&
+      preflight.slot.error === '剪切板里没有图片' && preflight.slot.diagnosticError.v === preflight.slot.error);
+    const noSlot = fail('剪切板里没有图片', { diagKey: '截图 OCR' }, []);
+    check('没有结果槽时状态栏仍然提供失败原因', noSlot.status === '剪切板里没有图片' && noSlot.dot === 'err');
+    const completed = { state: 'done', text: '已有译文' };
+    const pending = { state: 'busy', result: { errorSummary: '上次请求失败' } };
+    const comparison = fail('截图识别失败', { diagKey: '截图 OCR' }, [completed, pending]);
+    check('对比中的新失败替换旧诊断并隐藏重复状态栏，已完成译文保留',
+      comparison.status === '' && completed.state === 'done' && completed.text === '已有译文' &&
+      pending.state === 'fail' && pending.result === null && pending.error === '截图识别失败');
+    const result = { error: 'HTTP 401 Unauthorized', errorSummary: 'HTTP 401 - Invalid key' };
+    const response = fail(result.error, { result });
+    const fatal = fail('请求失败');
+    check('请求失败及请求异常保持错误状态灯，完整请求错误仅保存在结果诊断中',
+      response.status === '' && response.dot === 'err' && response.slot.result === result &&
+      fatal.status === '' && fatal.dot === 'err' && fatal.slot.diagnosticError?.v === '请求失败');
+  }
 
   /* 图片模式的配置选择：单条一律 imageConfigId，多槽才用各自的 cid */
   const storeSrc7 = readFileSync(new URL('../lib/store.js', import.meta.url), 'utf8');

@@ -4046,8 +4046,7 @@ try {
         .waitForFunction(
           () => {
             const root = document.getElementById('request-translate-host')?.shadowRoot;
-            const t = root?.querySelector('.rt-msg')?.textContent || '';
-            return t && t !== '正在读取剪切板…';
+            return root?.querySelector('.rt-slot-b.err')?.textContent.includes('剪切板里没有图片');
           },
           null,
           { timeout: 15000 }
@@ -4057,14 +4056,14 @@ try {
       const noImg = await cpage.evaluate(() => {
         const root = document.getElementById('request-translate-host').shadowRoot;
         return {
-          msg: root.querySelector('.rt-msg').textContent,
-          cls: root.querySelector('.rt-msg').className,
+          msg: root.querySelector('.rt-slot-b.err')?.textContent || '',
+          footHidden: root.querySelector('.rt-foot').hidden,
           dot: root.querySelector('.rt-dot').className,
           out: root.querySelector('.rt-out').textContent
         };
       });
       check('剪切板里是文字时，明说「剪切板里没有图片」', noImg.msg.includes('剪切板里没有图片'), noImg.msg);
-      check('这句是红字的（err），不是普通提示', /err/.test(noImg.cls), noImg.cls);
+      check('失败原因已在结果槽标红时隐藏重复状态栏', noImg.footHidden);
       check('顶栏那盏灯也跟着变红', /(^|\s)err(\s|$)/.test(noImg.dot), noImg.dot);
       check('没有图片时不会瞎翻一段东西出来', !noImg.out.includes('本地假译文'), noImg.out);
       check('没图片时压根不会往 OCR 接口发请求', ocrHits === ocrHitsBeforeNoImg,
@@ -4897,7 +4896,7 @@ try {
         const msg = root?.querySelector('.rt-msg')?.textContent || '';
         const diag = root?.querySelector('.rt-diag')?.textContent || '';
         // 译文到位 **且** 状态栏已经脱离忙碌态 —— 后面那条断言读的就是状态栏。
-        // 请求详情是 done 消息里才由 showDiag(buildDiag(r)) 写的，比译文更晚；
+        // 请求详情在 done 消息到达后随结果渲染，比流式译文更晚；
         // 链式 npm test 里偶发读到空的 .rt-diag，所以把「截图 OCR 来源已写出」
         // 也纳入稳定态判据（断言内容与强度不变，只是不再提前读数）。
         return out.includes(needle) && !/请求中|正在识别/.test(msg) && diag.includes('截图 OCR');
@@ -5375,18 +5374,18 @@ try {
       body: getComputedStyle(document.body).scrollbarColor,
       out: cs('.rt-out'),
       src: cs('.rt-src'),
-      diag: cs('.rt-diag')
+      diagOverflow: getComputedStyle(root.querySelector('.rt-diag')).overflowY
     };
   });
 
   if (!sb.supported) {
     console.log('     跳过：这个 Edge 还不认 scrollbar-color');
   } else {
-    // 先证明陷阱真的架起来了，不然下面三条是空跑
+    // 先证明陷阱真的架起来了。
     check('测试页真把滚动条染成浅蓝了（陷阱生效）', /173,\s*216,\s*230/.test(sb.body || ''), sb.body);
     check('正文区不吃网页的滚动条配色（auto = 自绘规则生效）', sb.out === 'auto', sb.out);
     check('原文区不吃网页的滚动条配色', sb.src === 'auto', sb.src);
-    check('「…」诊断区不吃网页的滚动条配色', sb.diag === 'auto', sb.diag);
+    check('内联请求详情共用正文滚动区域', sb.diagOverflow === 'visible', sb.diagOverflow);
 
     // 光写回 auto 只是「不挡着」—— 真正画滚动条的还是下面这条自绘规则。
     // 两半缺一半都会退化（滑块变回系统灰、或干脆不生效），所以配对一起盯。

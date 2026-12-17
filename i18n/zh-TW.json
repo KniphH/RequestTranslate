@@ -695,7 +695,17 @@
     "opt_theme_dark": "主題：深色",
     "opt_theme_search_hint": "頂欄主題按鈕",
     "opt_preview_selection": "選取的文字",
-    "opt_preview_logo": "Logo"
+    "opt_preview_logo": "Logo",
+    "bing_summary_empty": "Bing 傳回空白回應。",
+    "bing_summary_no_translation": "Bing 未傳回譯文。",
+    "bing_summary_not_json": "Bing 傳回的回應不是 JSON。",
+    "bing_summary_parse_failed": "無法解析 Bing 驗證參數。",
+    "err_summary_missing_detail": "未取得具體錯誤資訊",
+    "err_summary_no_extract": "請求成功，但未擷取到譯文。",
+    "err_summary_no_url": "未能解析出請求 URL。",
+    "err_summary_send": "傳送請求失敗。",
+    "err_summary_send_reason": "傳送請求失敗：$1$",
+    "err_summary_unknown": "翻譯請求失敗，未取得具體錯誤資訊。"
   },
   "placeholders": {
     "opt_ui_detect_lang": { "1": { "content": "$1" } },
@@ -1159,6 +1169,7 @@
       "1": {
         "content": "$1"
       }
-    }
+    },
+    "err_summary_send_reason": { "1": { "content": "$1" } }
   }
 }

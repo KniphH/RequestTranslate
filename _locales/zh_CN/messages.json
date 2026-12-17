@@ -2140,6 +2140,41 @@
   "parse_urlencode": {
     "message": "--data-urlencode 的值没有做 URL 编码 (curl 会编，扩展按原样发)—— 需要编码请自己在模板里写好"
   },
+  "err_summary_missing_detail": {
+    "message": "未获取到具体错误信息"
+  },
+  "err_summary_unknown": {
+    "message": "翻译请求失败，未获取到具体错误信息。"
+  },
+  "err_summary_no_url": {
+    "message": "没有解析出请求 URL。"
+  },
+  "err_summary_send": {
+    "message": "请求发送失败。"
+  },
+  "err_summary_send_reason": {
+    "message": "请求发送失败：$1$",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
+  "err_summary_no_extract": {
+    "message": "请求成功，但未提取到译文。"
+  },
+  "bing_summary_parse_failed": {
+    "message": "未能解析 Bing 鉴权参数。"
+  },
+  "bing_summary_empty": {
+    "message": "Bing 返回了空响应。"
+  },
+  "bing_summary_not_json": {
+    "message": "Bing 返回了非 JSON 响应。"
+  },
+  "bing_summary_no_translation": {
+    "message": "Bing 未返回译文。"
+  },
   "err_cancelled": {
     "message": "已取消"
   },

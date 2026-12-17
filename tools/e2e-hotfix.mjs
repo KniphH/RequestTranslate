@@ -608,7 +608,8 @@ try {
       outScrollH: out.scrollHeight,
       outMaxH: getComputedStyle(out).maxHeight,
       diagHidden: diag.hidden,
-      diagBottom: Math.round(diag.getBoundingClientRect().bottom)
+      inlineDiag: diag.parentElement.matches('.rt-slot') && out.contains(diag),
+      diagOverflow: getComputedStyle(diag).overflowY
     };
   });
 
@@ -616,7 +617,7 @@ try {
   assert.equal(m640.outMaxH, 'none', 'panelMaxHeight=0 must still keep .rt-out max-height none');
   assert.ok(m640.panelTop >= 11, `panelTop (${m640.panelTop}) must respect EDGE at 640px height`);
   assert.ok(m640.panelBottom <= m640.vh - 11, `panelBottom (${m640.panelBottom}) overflowed viewport (${m640.vh}): ${JSON.stringify(m640)}`);
-  assert.ok(m640.diagHidden === false && m640.diagBottom <= m640.panelBottom + 1, 'Expanded .rt-diag must fit inside panel bounds');
+  assert.ok(!m640.diagHidden && m640.inlineDiag && m640.diagOverflow === 'visible', 'Expanded details must scroll with their result');
   assert.ok(m640.headH >= 32 && m640.actsH >= 28 && m640.footHidden === true, 'Header/slot actions must not be squished and empty foot stays hidden');
   assert.ok(m640.outScrollH > m640.outClientH, 'Overflowing translation must scroll inside .rt-out');
 

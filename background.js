@@ -28,7 +28,8 @@ import {
 } from './lib/ocr.js';
 import { readClipboardImage as readClipboardInPage, errText as clipErrText } from './lib/clipboard-read.js';
 import { msg as tMsg, invalidateI18nCache } from './lib/i18n-msg.js';
-import { localizeResult } from './lib/localize.js';
+import { localizePanelResult } from './lib/localize.js';
+import { redactErrorText } from './lib/redact.js';
 import { redactDetailText } from './lib/redact.js';
 // 顶栏那个「目标语言」下拉的候选。页面那边 import 不了模块，只能这样捎过去，
 // 免得在 content.js 里手抄一份 —— 加了语言两处就对不上了。
@@ -817,6 +818,7 @@ chrome.runtime.onConnect.addListener((port) => {
                   path: item.path,
                   responseMode: item.responseMode,
                   signal: ctrl.signal,
+                  captureErrorSummary: true,
                   onDelta: (current) => {
                     if (!alive()) return;
                     pendingDelta = current;
@@ -828,7 +830,9 @@ chrome.runtime.onConnect.addListener((port) => {
               }
             } catch (err) {
               if (!alive()) return;
-              safePost({ type: RTProtocol.MSG.FATAL, configId: wantId, message: cleanDetail(await localizeErr(err)) });
+              const message = redactErrorText(await localizeErr(err), runVars);
+              if (!alive()) return;
+              safePost({ type: RTProtocol.MSG.FATAL, configId: wantId, message: cleanDetail(message) });
               if (runCtrls.get(wantId) === ctrl) runCtrls.delete(wantId);
               return;
             }
@@ -874,10 +878,9 @@ chrome.runtime.onConnect.addListener((port) => {
            不在这里再判一次的话，一条过期的 done 会打进新一轮的界面里 ——
            并发 4 槽时这段窗口被 storage 排队进一步放大（第八版 §1 P1-3）。 */
         if (!alive()) return;
-
-        /* localizeResult 是异步的（可能读语言包/让出事件循环），期间用户可能已发起新批次。
+        /* localizePanelResult 是异步的（可能读语言包/让出事件循环），期间用户可能已发起新批次。
            先别摘 controller：alive() 还靠它判断「这条仍是当前请求」；等本地化完再判一次。 */
-        const wireResult = await localizeResult({ ...result, raw: undefined, request: undefined }, tMsg);
+        const wireResult = await localizePanelResult({ ...result, raw: undefined, request: undefined }, tMsg);
         if (!alive()) return;
         /* **只摘自己那个 controller**：同 wantId 可能已被新批次重建，
            无条件 delete 会把新批次刚建的摘掉，之后 abort 不到它。 */
