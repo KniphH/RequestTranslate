@@ -2561,6 +2561,18 @@ section('19. 导出 / 导入：换台设备能把配置原样搬过去');
   eq('只有 configs 也能导', minimal.configs.length, 1);
   eq('缺席的字段按默认值补（imageRequest）', minimal.configs[0].imageRequest, '');
   eq('缺席的设置按默认值补', minimal.settings.fontSize, DEFAULT_SETTINGS.fontSize);
+  eq('fontBold 默认关闭（旧存档/缺字段兼容）', minimal.settings.fontBold, false);
+  const boldImported = importState(JSON.stringify({
+    configs: [{ id: 'a', name: 'A', request: 'GET https://x' }],
+    settings: { fontBold: true }
+  }));
+  eq('导入保留 fontBold=true', boldImported.settings.fontBold, true);
+  eq('导出带上 fontBold', JSON.parse(exportState(boldImported)).settings.fontBold, true);
+  const boldCoerced = importState(JSON.stringify({
+    configs: [{ id: 'a', name: 'A', request: 'GET https://x' }],
+    settings: { fontBold: 'yes' }
+  }));
+  eq('导入非布尔 fontBold 归一化为 false', boldCoerced.settings.fontBold, false);
   eq('没有 exportedAt 就是空串', minimal.exportedAt, '');
 
   const boom = (name, input, re) => {
@@ -2801,9 +2813,12 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     /window\.top === window\) return/.test(bridge.slice(0, 1500)));
   check('协议两端对得上（rt-frame-sel 走 RTProtocol 常量，字面值钉在协议表）',
     globalThis.RTProtocol.MSG.FRAME_SELECTION === 'rt-frame-sel' &&
+    globalThis.RTProtocol.MSG.FRAME_DISMISS === 'rt-frame-dismiss' &&
     /type: RTProtocol\.MSG\.FRAME_SELECTION/.test(bridge) &&
     /m\.type !== RTProtocol\.MSG\.FRAME_SELECTION/.test(bridge) &&
-    content.includes('RTProtocol.MSG.FRAME_SELECTION'));
+    /type: RTProtocol\.MSG\.FRAME_DISMISS/.test(bridge) &&
+    content.includes('RTProtocol.MSG.FRAME_SELECTION') &&
+    content.includes('RTProtocol.MSG.FRAME_DISMISS'));
   check('顶层收消息有开关（prefs.frameBridge 关了就忽略）',
     /prefs\.frameBridge\) return/.test(content));
   check('桥在发送侧也读开关，未读存档前不泄露选区',
@@ -4987,6 +5002,24 @@ await (async () => {
       check(`prefs 初值 / ${k} 与 store 一致`, a === b, 'store=' + a + ' content=' + b);
     }
 
+  const boolKeys = ['fontBold'];
+    for (const k of boolKeys) {
+      const a = (storeSrc.match(new RegExp(k + ':\\s*(true|false)')) || [])[1];
+      const b = (contentSrcDefaults.match(new RegExp(k + ':\\s*(true|false)')) || [])[1];
+      check(`prefs 初值 / ${k} 与 store 一致`, a === b && a === 'false', 'store=' + a + ' content=' + b);
+    }
+    check('面板 CSS 根节点读取 --rt-fw（默认 400）',
+      /\.rt-panel\s*\{[\s\S]*?font-weight:\s*var\(--rt-fw,\s*400\)/.test(
+        readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8')));
+    check('applyFontSize 按 fontBold 写入 --rt-fw 700/400',
+      /panel\.style\.setProperty\('--rt-fw', prefs\.fontBold === true \? '700' : '400'\)/.test(contentSrcDefaults));
+    const panelCoreCss = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
+    check('面板高度过渡期间禁止正文 flex 收缩（防滚动条闪现）',
+      /\.rt-panel\.rt-height-anim\s+\.rt-body\s*\{[^}]*flex-shrink:\s*0/.test(panelCoreCss));
+    check('高度过渡动画在开始前切上 rt-height-anim',
+      /panel\.classList\.add\('rt-height-anim'\);[\s\S]{0,160}panel\.animate\(/.test(
+        readFileSync(new URL('../lib/content-dom.js', import.meta.url), 'utf8')));
+
   /* **shellHtml 的 div 必须闭合平衡** —— 第十版之后我加 ↻ 按钮时把
      `"</div></div>"` 那行覆盖掉了，结果 .rt-actions 一路吞到 .rt-body，
      顶栏从 65px 涨到 119px、e2e 三条高度断言当场红。
@@ -6212,7 +6245,7 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
     STATE_WRITE: 'rt-state-write', CAPTURE: 'rt-capture', GET_ZOOM: 'rt-get-zoom', ZOOM: 'rt-zoom',
     HOTKEY_TRANSLATE: 'hotkey-translate', TRANSLATE_SELECTION: 'rt-translate-selection',
     OCR_CLIPBOARD: 'rt-ocr-clipboard', SHOT_TRANSLATE: 'rt-shot-translate',
-    FRAME_SELECTION: 'rt-frame-sel', OFFSCREEN_READ_IMAGE: 'read-image'
+    FRAME_SELECTION: 'rt-frame-sel', FRAME_DISMISS: 'rt-frame-dismiss', OFFSCREEN_READ_IMAGE: 'read-image'
   };
   const EXPECTED_CHANNEL = { TRANSLATE_PORT: 'rt-translate', OFFSCREEN_TARGET: 'rt-offscreen' };
   const EXPECTED_REASON = {
@@ -6226,7 +6259,7 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
     return ak.length === ek.length && ek.every((k) => actual[k] === expected[k]) &&
       ak.every((k) => typeof actual[k] === 'string' && actual[k].length > 0);
   };
-  check('MSG 25 个字面值与线上协议逐字一致（无缺键/多键/空值）',
+  check('MSG 26 个字面值与线上协议逐字一致（无缺键/多键/空值）',
     sameTable(P.MSG, EXPECTED_MSG), { actual: P.MSG, expected: EXPECTED_MSG });
   check('CHANNEL 2 个通道名一致', sameTable(P.CHANNEL, EXPECTED_CHANNEL), P.CHANNEL);
   check('REASON 9 个失败码一致', sameTable(P.REASON, EXPECTED_REASON), P.REASON);
@@ -6234,7 +6267,7 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
   /* ---- 3) 叶子值无重复冲突（ERR 是别名，不重复计数） ---- */
   const allLeaves = [...Object.values(P.MSG), ...Object.values(P.CHANNEL), ...Object.values(P.REASON)];
   const duplicated = allLeaves.filter((v, i) => allLeaves.indexOf(v) !== i);
-  check('协议表 36 个叶子值全局唯一、无重复冲突', allLeaves.length === 36 && duplicated.length === 0,
+  check('协议表 37 个叶子值全局唯一、无重复冲突', allLeaves.length === 37 && duplicated.length === 0,
     { count: allLeaves.length, duplicated });
 
   /* ---- 4) 经典脚本形态 + background 副作用导入 ---- */
@@ -6281,21 +6314,22 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
   check('background 关键消息分支/原因/通道都引用 RTProtocol 常量',
     bgTokens.every((t) => bgSrc.includes('RTProtocol.' + t)),
     bgTokens.filter((t) => !bgSrc.includes('RTProtocol.' + t)));
-  check('frame-bridge 收发都引用 FRAME_SELECTION 常量',
+  check('frame-bridge 收发都引用 FRAME_SELECTION / FRAME_DISMISS 常量',
     /type: RTProtocol\.MSG\.FRAME_SELECTION/.test(bridgeSrc) &&
-    /m\.type !== RTProtocol\.MSG\.FRAME_SELECTION/.test(bridgeSrc));
+    /m\.type !== RTProtocol\.MSG\.FRAME_SELECTION/.test(bridgeSrc) &&
+    /type: RTProtocol\.MSG\.FRAME_DISMISS/.test(bridgeSrc));
   const contentTokens = [
     'MSG.HELLO', 'MSG.READY', 'MSG.START', 'MSG.DELTA', 'MSG.DONE', 'MSG.FATAL',
     'MSG.OCR_STATUS', 'MSG.OCR_TEXT', 'MSG.OCR_ERROR', 'MSG.OCR_IMAGE',
     'MSG.ABORT', 'MSG.OCR', 'MSG.STATE_WRITE', 'MSG.CAPTURE', 'MSG.GET_ZOOM', 'MSG.ZOOM',
     'MSG.HOTKEY_TRANSLATE', 'MSG.TRANSLATE_SELECTION', 'MSG.OCR_CLIPBOARD', 'MSG.SHOT_TRANSLATE',
-    'MSG.FRAME_SELECTION', 'CHANNEL.TRANSLATE_PORT'
+    'MSG.FRAME_SELECTION', 'MSG.FRAME_DISMISS', 'CHANNEL.TRANSLATE_PORT'
   ];
   check('content 侧关键路径都引用 RTProtocol 常量',
     contentTokens.every((t) => contentSrc.includes('RTProtocol.' + t)),
     contentTokens.filter((t) => !contentSrc.includes('RTProtocol.' + t)));
 
-  /* ---- 9) 不再有裸 .type 比较字面量（反向，覆盖全部 36 个叶子值） ---- */
+  /* ---- 9) 不再有裸 .type 比较字面量（反向，覆盖全部 37 个叶子值） ---- */
   const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const bareHits = [];
   for (const wire of allLeaves) {

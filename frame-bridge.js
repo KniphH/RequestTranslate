@@ -85,7 +85,10 @@
   };
 
   const onPointerDown = (e) => {
-    if (e.isPrimary) fromTouch = e.pointerType === 'touch';
+    if (!e.isPrimary) return;
+    fromTouch = e.pointerType === 'touch';
+    // 面板非固定时点击 iframe 也算「点击面板外」：往上发一个无 payload 的关闭信号。
+    send({ type: RTProtocol.MSG.FRAME_DISMISS });
   };
   const onKeyDown = () => { fromTouch = false; };
 
@@ -144,6 +147,17 @@
   const onMessage = (e) => {
     const m = e && e.data;
     if (!m || typeof m !== 'object' || Array.isArray(m)) return;
+    if (m.type === RTProtocol.MSG.FRAME_DISMISS) {
+      if (Object.keys(m).length !== 1) return;
+      let ok = false;
+      if (e.source && typeof e.source === 'object') {
+        for (const f of document.querySelectorAll('iframe, frame')) {
+          if (f.contentWindow === e.source) { ok = true; break; }
+        }
+      }
+      if (ok) send({ type: RTProtocol.MSG.FRAME_DISMISS });
+      return;
+    }
     if (m.type !== RTProtocol.MSG.FRAME_SELECTION) return;
     if (Object.keys(m).some((k) => MESSAGE_KEYS.indexOf(k) === -1)) return;
     if (typeof m.text !== 'string' || m.text.length > MAX_MESSAGE_TEXT) return;

@@ -1602,6 +1602,24 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   margin-inline-start: auto;
 }
 .numeric-row mdui-text-field[type=number] { width: 100%; min-width: 0; }
+.numeric-row.font-row > .card-control {
+  flex: 0 1 auto;
+  width: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.numeric-row.font-row > .card-control > mdui-text-field { width: var(--setting-number-width); flex: 0 0 auto; }
+.font-bold-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text);
+}
 .settings-detail mdui-text-field[type=number]::part(container) {
   height: var(--setting-control-height); min-height: var(--setting-control-height); padding: 0 12px;
 }

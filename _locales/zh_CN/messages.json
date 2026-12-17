@@ -1208,6 +1208,10 @@
     "message": "面板字号",
     "description": "设置页：set 区域"
   },
+  "opt_set_fontbold": {
+    "message": "粗体",
+    "description": "设置页：面板字号行内的粗体开关"
+  },
   "opt_set_090": {
     "message": "主题",
     "description": "设置页：set 区域"
@@ -1967,7 +1971,7 @@
     "description": "触发按钮预设的说明"
   },
   "trigger_hint_custom": {
-    "message": "没有底座，粘进来的 SVG 就是按钮本身",
+    "message": "没有底座；没填图标时显示默认翻译图标",
     "description": "触发按钮预设的说明"
   },
   "trigger_hint_globe": {
