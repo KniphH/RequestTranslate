@@ -93,9 +93,14 @@ try {
      await pickPaletteColor(page, color);
      await page.waitForFunction(c=>document.documentElement.style.getPropertyValue('--m3-primary')===window.RTM3Palettes[c][document.documentElement.dataset.theme].primary,color);
      await popup.waitForFunction(c=>document.documentElement.style.getPropertyValue('--m3-primary')===window.RTM3Palettes[c][document.documentElement.dataset.theme].primary,color);
-     const { primary, onPrimary } = await page.evaluate(() => {
+     const { primary, onPrimary, defaultPrimary, defaultOnPrimary } = await page.evaluate(() => {
        const { style } = document.documentElement;
-       return { primary: style.getPropertyValue('--m3-primary'), onPrimary: style.getPropertyValue('--m3-on-primary') };
+       return {
+         primary: style.getPropertyValue('--m3-primary'),
+         onPrimary: style.getPropertyValue('--m3-on-primary'),
+         defaultPrimary: style.getPropertyValue('--m3-default-primary'),
+         defaultOnPrimary: style.getPropertyValue('--m3-default-on-primary')
+       };
      });
      assert.equal(await page.locator('.brand .mark').evaluate(el => getComputedStyle(el).backgroundColor), rgb(primary));
      await web.waitForFunction(expected => document.querySelector('#request-translate-host').style.getPropertyValue('--m3-primary') === expected, primary);
@@ -106,8 +111,10 @@ try {
      }
      assert.deepEqual(await web.locator('.rt-trigger.s-badge').evaluate(triggerColors), expected, `web Logo, ${color}/${mode}`);
      const custom = page.locator('[data-preview-style=custom] .rt-trigger');
+     assert.equal(await custom.evaluate(el => el.classList.contains('default-icon')), true, `custom preview default-icon, ${color}/${mode}`);
+     assert.equal(await custom.locator('.rt-ico svg').count(), 1, `custom preview fallback svg, ${color}/${mode}`);
      assert.deepEqual(await custom.evaluate(triggerColors), [
-       'rgba(0, 0, 0, 0)', rgb(mode === 'light' ? '#6d28d9' : '#c084fc')
+       rgb(defaultPrimary), rgb(defaultOnPrimary)
      ], `custom preview, ${color}/${mode}`);
      await page.waitForFunction(c=>chrome.storage.local.get('state').then(x=>x.state.settings.themeColor===c),color);
      await page.screenshot({path:`test-results/m3/options-${color}-${mode}.png`});

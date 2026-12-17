@@ -61,6 +61,13 @@ async function triggerSelection(page) {
 }
 
 async function measureLayout(page) {
+  // 结果落定时面板会有一段 160ms 的高度过渡；布局断言量的是最终几何，
+  // 先等过渡结束，避免量到动画中间值。
+  await page.waitForFunction(() => {
+    const sr = document.getElementById('request-translate-host')?.shadowRoot;
+    const panel = sr?.querySelector('.rt-panel');
+    return !panel || !panel.classList.contains('rt-height-anim');
+  }, null, { timeout: 1500 }).catch(() => {});
   return page.evaluate(() => {
     const sr = document.getElementById('request-translate-host').shadowRoot;
     const panel = sr.querySelector('.rt-panel');

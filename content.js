@@ -124,7 +124,8 @@
     syncSrcBtn();
     applyAppearance();
     // P0-2：启动不再主动 syncZoom()（每页一次 rt-get-zoom 消息），
-    // 改到首次 showPanel 由 ensureZoomSynced() 发起；setZoom/syncZoom 函数保留。
+    // 改到首次需要界面（首次 showPanel / 首次划词显示触发按钮）由 ensureZoomSynced() 发起；
+    // setZoom/syncZoom 函数保留。
   }
 
   /* 设置页的效果预览通过 window.* 驱动这份真实 content 栈。源码加载时顶层函数声明

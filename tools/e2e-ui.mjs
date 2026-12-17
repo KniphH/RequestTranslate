@@ -636,6 +636,9 @@ try {
       const panel = q('.rt-panel');
       const trig = q('.rt-trigger');
       const iconPath = q('.rt-trigger .rt-ico svg path');
+      const srcEl = q('.rt-src');
+      const outEl = q('.rt-out');
+      const panelCs = panel ? getComputedStyle(panel) : null;
       return {
         trigger: box(trig),
         triggerCls: trig ? trig.className : '',
@@ -644,11 +647,15 @@ try {
         head: box(q('.rt-head')),
         foot: box(q('.rt-foot')),
         actions: box(q('.rt-slot .rt-acts')),
-        src: box(q('.rt-src')),
-        out: box(q('.rt-out')),
+        src: box(srcEl),
+        out: box(outEl),
         panel: box(panel),
         panelZs: panel ? panel.style.getPropertyValue('--rt-zs') : '',
         panelStyleW: panel ? panel.style.width : '',
+        panelFw: panelCs ? panelCs.fontWeight : '',
+        panelFwVar: panelCs ? panelCs.getPropertyValue('--rt-fw').trim() : '',
+        outFw: outEl ? getComputedStyle(outEl).fontWeight : '',
+        srcFw: srcEl ? getComputedStyle(srcEl).fontWeight : '',
         panelShown: panel ? panel.classList.contains('show') : false,
         light: panel ? panel.classList.contains('light') : false,
         selRect,
@@ -1066,6 +1073,41 @@ try {
   near('缩回 100% 后仍然贴鼠标', m4.trigger.x - sel4.mouseX, 14, 2, 'px');
 
   /* ------------------------------------------------------------------ */
+  /* 3.5 刷新后首次划词：还没打开过面板，触发按钮第一次显示就得按真实 zoom 算尺寸 */
+  /* ------------------------------------------------------------------ */
+
+  console.log('\n3.5 刷新后 150% 页面，第一次划词就量按钮');
+
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await sw.evaluate((id) => chrome.tabs.setZoom(id, 1.5), tabId);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => !!document.getElementById('request-translate-host'), null, { timeout: 10000 });
+  await page.waitForTimeout(600);
+
+  const selFirst = await selectText();
+  await page.waitForTimeout(400);
+  const mFirst = await measure();
+
+  check(
+    '刷新后缩放生效且面板从未打开',
+    mFirst.innerW !== m1.innerW && mFirst.panelShown === false,
+    `innerW=${fmt(mFirst.innerW)} panelShown=${mFirst.panelShown}`
+  );
+  check('刷新后第一次划词按钮正常出现', !!(mFirst.trigger && mFirst.trigger.display !== 'none'));
+  if (mFirst.trigger && mFirst.trigger.display !== 'none') {
+    near('刷新后第一次划词物理尺寸就是 28（不用等打开面板）',
+      phys(mFirst.trigger.w, 1.5), 28, 1.5, 'px');
+    near('刷新后第一次划词仍贴鼠标（物理 14px）',
+      (mFirst.trigger.x - selFirst.mouseX) * 1.5, 14, 3, 'px');
+  }
+
+  // 还原 100% 并重新加载，后面小节按正常页面状态继续
+  await sw.evaluate((id) => chrome.tabs.setZoom(id, 1), tabId);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => !!document.getElementById('request-translate-host'), null, { timeout: 10000 });
+  await page.waitForTimeout(600);
+
+  /* ------------------------------------------------------------------ */
   /* 4. 改字号，顶栏底栏应该等比跟着走（说明尺寸是按字号走的，不是写死的）  */
   /* ------------------------------------------------------------------ */
 
@@ -1124,6 +1166,33 @@ try {
 
   await setFontSize(20);
   await page.waitForTimeout(400);
+
+  /* 粗体开关：和字号同作用域（面板根节点 --rt-fw），译文/原文都真实变粗。 */
+  const setFontBold = (bold) =>
+    sw.evaluate(async (v) => {
+      const { state } = await chrome.storage.local.get('state');
+      state.settings = { ...(state.settings || {}), fontBold: v };
+      await chrome.storage.local.set({ state });
+      return true;
+    }, bold);
+
+  const mNormalWeight = await measure();
+  await setFontBold(true);
+  await page.waitForTimeout(400);
+  const mBoldWeight = await measure();
+  await setFontBold(false);
+  await page.waitForTimeout(400);
+  const mBackWeight = await measure();
+  check('默认（粗体关）面板文字 --rt-fw=400、译文/原文都是 400',
+    mNormalWeight.panelFwVar === '400' && mNormalWeight.outFw === '400' && mNormalWeight.srcFw === '400',
+    `${mNormalWeight.panelFwVar}｜out ${mNormalWeight.outFw}｜src ${mNormalWeight.srcFw}`);
+  check('打开粗体：面板根节点 --rt-fw=700，译文和原文都继承 700',
+    mBoldWeight.panelFwVar === '700' && mBoldWeight.panelFw === '700' &&
+      mBoldWeight.outFw === '700' && mBoldWeight.srcFw === '700',
+    `${mBoldWeight.panelFwVar}｜out ${mBoldWeight.outFw}｜src ${mBoldWeight.srcFw}`);
+  check('关闭粗体后恢复 400',
+    mBackWeight.panelFwVar === '400' && mBackWeight.outFw === '400' && mBackWeight.srcFw === '400',
+    `${mBackWeight.panelFwVar}｜out ${mBackWeight.outFw}｜src ${mBackWeight.srcFw}`);
 
   /* ------------------------------------------------------------------ */
   /* 5. 设置页：打得开、语言下拉是真的                                   */
@@ -1342,10 +1411,14 @@ try {
       const panel = host && host.shadowRoot && host.shadowRoot.querySelector('.rt-panel');
       if (!panel) return null;
       const cs = getComputedStyle(panel);
+      const out = panel.querySelector('.rt-out');
       return {
         w: Math.round(panel.getBoundingClientRect().width),
         h: Math.round(panel.getBoundingClientRect().height),
         fs: parseFloat(cs.getPropertyValue('--rt-fs')),
+        fw: cs.fontWeight,
+        fwVar: cs.getPropertyValue('--rt-fw').trim(),
+        outFw: out ? getComputedStyle(out).fontWeight : '',
         maxH: cs.maxHeight,
         outCap: cs.getPropertyValue('--rt-max-h').trim(),
         raw: panel.style.width
@@ -1372,6 +1445,39 @@ try {
   const f14 = await readPvPanel();
   check('改「字号」→ 真面板的 --rt-fs 跟着变',
     f30 && f14 && f30.fs === 30 && f14.fs === 14, (f30 && f30.fs) + 'px → ' + (f14 && f14.fs) + 'px');
+
+  /* 面板字号同一行的粗体开关：UI 同排、默认为关、切换立即驱动预览与存档。 */
+  const boldRow = await opt.evaluate(() => {
+    const font = document.getElementById('s-font').getBoundingClientRect();
+    const bold = document.getElementById('s-fontbold');
+    const br = bold.getBoundingClientRect();
+    const label = bold.closest('.font-bold-toggle');
+    return {
+      checked: !!bold.checked,
+      visible: !!(br.width && br.height),
+      sameRow: Math.abs((br.top + br.bottom) / 2 - (font.top + font.bottom) / 2) < 18,
+      label: label ? label.textContent.trim() : ''
+    };
+  });
+  check('粗体开关与面板字号在同一行，默认关闭', boldRow.visible && boldRow.checked === false && boldRow.sameRow, JSON.stringify(boldRow));
+  check('粗体开关带 i18n 文案「粗体」', boldRow.label === '粗体', boldRow.label);
+
+  await opt.locator('#s-fontbold').click();
+  await opt.waitForTimeout(1000);
+  const boldPreview = await readPvPanel();
+  const boldSaved = await opt.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.fontBold);
+  check('打开粗体：预览面板 --rt-fw=700 且译文 700',
+    boldPreview && boldPreview.fwVar === '700' && boldPreview.fw === '700' && boldPreview.outFw === '700' &&
+      boldSaved === true,
+    JSON.stringify({ fwVar: boldPreview && boldPreview.fwVar, outFw: boldPreview && boldPreview.outFw, saved: boldSaved }));
+
+  await opt.locator('#s-fontbold').click();
+  await opt.waitForTimeout(1000);
+  const normalPreview = await readPvPanel();
+  const normalSaved = await opt.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.fontBold);
+  check('关闭粗体：预览面板恢复 400 且存档为 false',
+    normalPreview && normalPreview.fwVar === '400' && normalPreview.outFw === '400' && normalSaved === false,
+    JSON.stringify({ fwVar: normalPreview && normalPreview.fwVar, outFw: normalPreview && normalPreview.outFw, saved: normalSaved }));
 
   // 面板高度：max-height（真面板就是这条），内容够长时高度真的变
   await setNum('#s-height', 0);
@@ -1630,6 +1736,53 @@ try {
     previewGeometry.length === 3 && previewGeometry.every(row =>
       Math.abs(row.x - row.nameX) <= 2 && Math.abs(row.width - row.nameWidth) <= 2 &&
       Math.abs(row.width - previewGeometry[0].width) <= 2 && row.iconWidth === 28));
+
+  /* 触发按钮预览也要跟真按钮一样做 1/zoom 补偿：设置页放大时物理尺寸保持不变。 */
+  {
+    const optTabIdForTrigger = await opt.evaluate(() =>
+      new Promise((res) => chrome.tabs.getCurrent((t) => res(t && t.id))));
+    await opt.mouse.move(1, 1);
+    await sw.evaluate((id) => chrome.tabs.setZoom(id, 1.5), optTabIdForTrigger);
+    await opt.waitForTimeout(600);
+    const zoomedPreview = await opt.evaluate(() => {
+      const cards = [...document.querySelectorAll('#trig-previews .setting-choice')];
+      return cards.map((card) => {
+        const hostEl = card.querySelector('.choice-trigger');
+        const el = hostEl.shadowRoot.querySelector('.rt-trigger');
+        const r = el.getBoundingClientRect();
+        return {
+          w: r.width,
+          h: r.height,
+          choiceSize: parseFloat(hostEl.style.getPropertyValue('--choice-trigger-size')),
+          sizeVar: parseFloat(el.style.getPropertyValue('--rt-tr-size')),
+          fontVar: parseFloat(el.style.getPropertyValue('--rt-tr-font'))
+        };
+      });
+    });
+    check('缩放 150% 后三张卡片都按 1/1.5 补偿按钮 CSS 尺寸',
+      zoomedPreview.length === 3 && zoomedPreview.every((row) =>
+        Math.abs(row.choiceSize - 28 / 1.5) <= 0.1 &&
+        Math.abs(row.sizeVar - 28 / 1.5) <= 0.1 &&
+        Math.abs(row.fontVar - (28 * 0.47) / 1.5) <= 0.1),
+      JSON.stringify(zoomedPreview));
+    check('缩放 150% 后按钮预览物理尺寸仍是 28px',
+      zoomedPreview.every((row) =>
+        Math.abs(row.w * 1.5 - 28) <= 1.5 && Math.abs(row.h * 1.5 - 28) <= 1.5),
+      JSON.stringify(zoomedPreview.map((row) => ({ w: row.w, h: row.h }))));
+    await sw.evaluate((id) => chrome.tabs.setZoom(id, 1), optTabIdForTrigger);
+    await opt.waitForTimeout(600);
+    await opt.mouse.move(1, 1);
+    const restoredPreview = await opt.evaluate(() => {
+      const el = document.querySelector('.choice-trigger[data-preview-style=badge]')
+        .shadowRoot.querySelector('.rt-trigger');
+      const r = el.getBoundingClientRect();
+      return { w: r.width, h: r.height };
+    });
+    check('设置页缩放还原后按钮预览回到 28px',
+      Math.abs(restoredPreview.w - 28) <= 1 && Math.abs(restoredPreview.h - 28) <= 1,
+      JSON.stringify(restoredPreview));
+  }
+
   await opt.locator('#trig-previews .setting-choice:has(input[value=globe])').click();
   await opt.waitForTimeout(1300);
 
@@ -1711,15 +1864,21 @@ try {
   await setTriggerSvg('<svg onload="alert(1)"></svg>');
   const badSvg = await opt.evaluate(() => {
     const root = document.querySelector('[data-preview-style=custom]').shadowRoot;
+    const el = root.querySelector('.rt-trigger');
+    const p = root.querySelector('.rt-trigger .rt-ico svg path');
     const msg = document.getElementById('s-trigsvg-msg');
     return {
       hidden: msg.hidden,
       text: msg.textContent.trim(),
-      empty: !root.querySelector('.rt-trigger .rt-ico svg')
+      defaultIcon: !!el && el.classList.contains('default-icon'),
+      pathD: p ? p.getAttribute('d') : '',
+      svg: !!root.querySelector('.rt-trigger .rt-ico svg')
     };
   });
   check('不合法时会给出提示', !badSvg.hidden && badSvg.text.includes('没用上'), badSvg.text);
-  check('不合法时「自定义」卡片空着（不拿示例图标冒名顶替）', badSvg.empty === true);
+  check('不合法时「自定义」卡片回退默认翻译图标（不拿示例图标冒名顶替）',
+    badSvg.svg && badSvg.defaultIcon && badSvg.pathD.startsWith('m15.075 18.95'),
+    JSON.stringify(badSvg));
 
   await setTriggerSvg(CUSTOM_SVG);
 
@@ -1742,7 +1901,7 @@ try {
   );
 
   /* 「自定义」预设：不给底座，整块就是自己那段 SVG。
-     两个分支都要走 —— 填了图标 / 没填图标（没填时样式卡空着，网页显示回退图标）。 */
+     两个分支都要走 —— 填了图标 / 没填图标（没填时样式卡回退显示默认翻译图标，和网页按钮一致）。 */
   await opt.locator('#trig-previews .setting-choice:has(input[value=custom])').click();
   await opt.waitForTimeout(1300);
 
@@ -1777,17 +1936,25 @@ try {
     const badgeRoot = document.querySelector('[data-preview-style=badge]').shadowRoot;
     const root = document.querySelector('[data-preview-style=custom]').shadowRoot;
     const el = root && root.querySelector('.rt-trigger');
+    const p = root.querySelector('.rt-trigger .rt-ico svg path');
     const msg = document.getElementById('s-trigsvg-msg');
     return {
       cls: el ? el.className : '',
       svg: !!root.querySelector('.rt-trigger .rt-ico svg'),
+      pathD: p ? p.getAttribute('d') : '',
+      defaultIcon: !!el && el.classList.contains('default-icon'),
+      bg: el ? getComputedStyle(el).backgroundColor : '',
       badgePathD: badgeRoot.querySelector('.rt-trigger .rt-ico svg path').getAttribute('d'),
       noteHidden: msg.hidden,
       noteCls: msg.className,
       note: msg.textContent.trim()
     };
   });
-  check('清空 SVG 后「自定义」样式卡仍为空', customEmpty.svg === false);
+  check('清空 SVG 后「自定义」样式卡回退显示默认翻译图标',
+    customEmpty.svg && customEmpty.defaultIcon && customEmpty.pathD.startsWith('m15.075 18.95'),
+    JSON.stringify(customEmpty));
+  check('清空 SVG 后默认图标与真按钮一致带默认底座',
+    customEmpty.bg !== 'rgba(0, 0, 0, 0)', customEmpty.bg);
   check('同一时刻 Logo 那张卡照旧是品牌标', customEmpty.badgePathD.startsWith('M4.4 6.5h7'), customEmpty.badgePathD);
   check(
     '而且会直说「还没填图标」（不做静默回退）',
@@ -1795,7 +1962,26 @@ try {
       customEmpty.note.includes('默认翻译图标'),
     `${customEmpty.noteCls}｜${customEmpty.note}`
   );
-  check('样式没变，只是卡片里没图标了', /s-custom/.test(customEmpty.cls), customEmpty.cls);
+  check('自定义样式保留 default-icon 状态', /s-custom/.test(customEmpty.cls) && /default-icon/.test(customEmpty.cls), customEmpty.cls);
+
+  // 同一状态下网页上的真实触发按钮也必须用同一套回退（预览与真按钮一致）
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await page.waitForTimeout(200);
+  await selectText();
+  await page.waitForTimeout(400);
+  const mCustomFallback = await measure();
+  check(
+    '网页真按钮在自定义空图标时同样回退默认翻译图标',
+    /s-custom/.test(mCustomFallback.triggerCls) && /default-icon/.test(mCustomFallback.triggerCls) &&
+      mCustomFallback.triggerHasSvg && mCustomFallback.triggerPathD.startsWith('m15.075 18.95'),
+    `${mCustomFallback.triggerCls}｜${mCustomFallback.triggerPathD}`
+  );
+  check(
+    '网页真按钮的回退默认底座也可见（不是透明残留）',
+    !!mCustomFallback.trigger && mCustomFallback.trigger.bg !== 'rgba(0, 0, 0, 0)',
+    mCustomFallback.trigger && mCustomFallback.trigger.bg
+  );
 
   await setTriggerSvg(CUSTOM_SVG);
   await page.keyboard.press('Escape');
@@ -2452,8 +2638,10 @@ try {
   const dragBy = async (dx, dy) => {
     const from = await page.evaluate(() => {
       const root = document.getElementById('request-translate-host').shadowRoot;
-      const r = root.querySelector('.rt-dot').getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      // 真正的拖动把手是顶栏 [data-drag]；点状态灯（.rt-dot 已隐藏）会落到 (0,0)
+      const head = root.querySelector('.rt-head');
+      const r = head.getBoundingClientRect();
+      return { x: r.left + Math.min(40, r.width / 4), y: r.top + 3 };
     });
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -2517,6 +2705,10 @@ try {
      单独放一节、前面不留状态，免得跟别的用例互相干扰。 */
 
   console.log('\n9. 刷新页面后：第一次划词、第一次开面板');
+
+  // 这一节要量高度过渡后的面板位置；前面打开过设置页把它挤到了后台，
+  // 后台页拿不到渲染帧，ResizeObserver 不会逐帧夹取 —— 拉回前台再测真实的可见行为。
+  await page.bringToFront();
 
   // 先把当前配置指到本地假接口：这一段要的是「面板真的开出来」，
   // 不能让它去够真实网络（挂在那儿 20 秒，测量也就没意义了）
@@ -5778,6 +5970,100 @@ try {
     }
   }
 
+  console.log('\n13c. 面板点外关闭：非固定关，固定后不关');
+
+  {
+    const isPanelShown = () => page.evaluate(() => {
+      const p = document.getElementById('request-translate-host')?.shadowRoot?.querySelector('.rt-panel');
+      return !!(p && p.classList.contains('show'));
+    });
+    const openPanel = async () => {
+      if (await isPanelShown()) return;
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await selectText();
+      await page.waitForTimeout(250);
+      await page.click('.rt-trigger', { force: true });
+      await settle();
+    };
+    const clickOutside = async () => {
+      await page.mouse.click(930, 45);
+      await page.waitForTimeout(260);
+    };
+
+    await page.bringToFront();
+    await openPanel();
+
+    // 点面板自身（底部空白处）不能触发点外关闭
+    const inside = await page.evaluate(() => {
+      const p = document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-panel');
+      const r = p.getBoundingClientRect();
+      return { x: r.left + Math.min(r.width / 2, 120), y: r.bottom - 6 };
+    });
+    await page.mouse.click(inside.x, inside.y);
+    await page.waitForTimeout(160);
+    check('点击面板内部不会触发点外关闭', await isPanelShown());
+
+    // 点页面空白
+    await clickOutside();
+    check('非固定面板：点击页面空白自动关闭', !(await isPanelShown()));
+
+    // 点面板外其他元素：既关闭面板，也不能吞掉页面本身的 click
+    await openPanel();
+    await page.evaluate(() => {
+      window.__outsideProbeClicks = 0;
+      const b = document.createElement('button');
+      b.id = 'outside-probe';
+      b.textContent = 'probe';
+      b.style.cssText = 'position:fixed;right:12px;top:24px;width:88px;height:32px;z-index:2';
+      b.addEventListener('click', () => { window.__outsideProbeClicks++; });
+      document.body.appendChild(b);
+    });
+    await page.click('#outside-probe');
+    await page.waitForTimeout(260);
+    const probeClick = await page.evaluate(() => window.__outsideProbeClicks);
+    check('非固定面板：点击面板外其他元素自动关闭且不吞事件',
+      !(await isPanelShown()) && probeClick === 1, `shown=${await isPanelShown()} clicks=${probeClick}`);
+    await page.evaluate(() => document.getElementById('outside-probe')?.remove());
+
+    // 固定后：点外不消失；取消固定后再点外才关
+    await openPanel();
+    await page.click('.rt-panel [data-act="pin"]', { force: true });
+    await page.waitForTimeout(260);
+    await clickOutside();
+    const pinnedAfterOutside = await page.evaluate(() => {
+      const p = document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-panel');
+      const pin = p.querySelector('[data-act="pin"]');
+      return { shown: p.classList.contains('show'), pinned: pin.classList.contains('on') };
+    });
+    check('固定面板后点击面板外不会消失', pinnedAfterOutside.shown && pinnedAfterOutside.pinned,
+      JSON.stringify(pinnedAfterOutside));
+
+    await page.click('.rt-panel [data-act="pin"]', { force: true });
+    await page.waitForTimeout(220);
+    check('取消固定后面板仍保持打开', await isPanelShown());
+    await clickOutside();
+    check('取消固定后点击面板外自动关闭', !(await isPanelShown()));
+
+    // iframe 区域：不是顶层 document 的 pointerdown，由 frame-bridge 传关闭信号
+    await openPanel();
+    await page.evaluate(() => {
+      const f = document.createElement('iframe');
+      f.id = 'rt-outside-frame';
+      f.style.cssText = 'position:fixed;left:16px;bottom:16px;width:180px;height:64px;border:1px solid #aaa;z-index:2';
+      f.srcdoc = '<button id="fb" style="width:100%;height:100%">frame click</button>';
+      document.body.appendChild(f);
+    });
+    await page.waitForFunction(() => {
+      const f = document.getElementById('rt-outside-frame');
+      try { return !!(f.contentDocument && f.contentDocument.getElementById('fb')); } catch { return false; }
+    });
+    await page.waitForTimeout(500); // 等子 frame 的桥接脚本就绪
+    await page.frameLocator('#rt-outside-frame').locator('#fb').click();
+    await page.waitForTimeout(360);
+    check('非固定面板：点击 iframe 区域自动关闭', !(await isPanelShown()));
+    await page.evaluate(() => document.getElementById('rt-outside-frame')?.remove());
+  }
+
   console.log('\n14. 顶栏直接换目标语言；流式输出时滚动条不跟着跑');
 
   await page.bringToFront();
@@ -5889,6 +6175,14 @@ try {
     textHits === reqLang2 + 1 && /tag=ZH-HANS/.test(lastPath),
     `textHits ${reqLang2} → ${textHits}｜${lastPath}`);
 
+  const lpShortShape = await page.evaluate(() => {
+    const out = document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-out');
+    return { clientH: out.clientHeight, scrollH: out.scrollHeight };
+  });
+  check('翻译结束后内容能装下就不显示滚动条（scrollHeight 不超出）',
+    lpShortShape.scrollH <= lpShortShape.clientH + 1,
+    `视口 ${lpShortShape.clientH} ｜ 内容 ${lpShortShape.scrollH}`);
+
   /* —— 流式输出：字一段段涌出来，滚动条不许被带着走 —— */
   await opt3.evaluate(async (u) => {
     const read = async () => (await chrome.storage.local.get('state')).state || null;
@@ -5906,6 +6200,92 @@ try {
   await page.waitForTimeout(700);
 
   const reqLong = textHits;
+  await page.bringToFront();
+  /* 全程逐帧采样滚动容器：过渡动画把外框压小时，.rt-out 不能因此被判定为溢出闪出滚动条；
+     只有内容本身超过 max-height 时才允许 overflow。 */
+  await page.evaluate(({ chunks, maxMs }) => {
+    const probe = {
+      done: false,
+      timedOut: false,
+      samples: 0,
+      belowCap: 0,
+      overflowBelowCap: 0,
+      maxOverflowBelowCap: 0,
+      atCap: 0,
+      atCapOverflow: 0
+    };
+    window.__rtScrollProbe = probe;
+    const root = document.getElementById('request-translate-host').shadowRoot;
+    const out = root.querySelector('.rt-out');
+    const t0 = performance.now();
+    let sawEnd = false;
+    let endAt = 0;
+    const tick = () => {
+      const cap = parseFloat(getComputedStyle(out).maxHeight);
+      const sh = out.scrollHeight;
+      const ch = out.clientHeight;
+      const overflowing = sh > ch + 1;
+      const overCap = Number.isFinite(cap) ? sh > cap + 2 : false;
+      probe.samples++;
+      if (!overCap) {
+        probe.belowCap++;
+        if (overflowing) {
+          probe.overflowBelowCap++;
+          probe.maxOverflowBelowCap = Math.max(probe.maxOverflowBelowCap, sh - ch);
+        }
+      } else {
+        probe.atCap++;
+        if (overflowing) probe.atCapOverflow++;
+      }
+      const txt = out.textContent || '';
+      if (!sawEnd && txt.includes(`第${chunks}段`)) { sawEnd = true; endAt = performance.now(); }
+      const now = performance.now();
+      if (sawEnd && now - endAt > 420) {
+        probe.done = true;
+        return;
+      }
+      if (now - t0 > maxMs) {
+        probe.timedOut = true;
+        probe.done = true;
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, { chunks: LONG_CHUNKS, maxMs: LONG_CHUNKS * LONG_GAP_MS + 6000 });
+  /* 流式增长时，面板高度应该是多帧平滑变化的，而不是每次 delta 一步跳过去。
+     从重新点 ↻ 之前就开始采样 —— 等文字超过 400 字时内容往往已经顶到 max-height，
+     面板高度不再变化，就采不到过渡动画了。 */
+  await page.evaluate(() => {
+    const root = document.getElementById('request-translate-host').shadowRoot;
+    const panel = root.querySelector('.rt-panel');
+    const probe = { done: false, frames: 0, changedFrames: 0, distinctHeights: 0, sawHeightAnim: false };
+    window.__rtMotionProbe = probe;
+    const heights = new Set();
+    let last = null;
+    const t0 = performance.now();
+    const hasHeightAnim = () => panel.getAnimations().some((a) => {
+      if (a.playState !== 'running') return false;
+      try { return (a.effect?.getKeyframes?.() || []).some((k) => 'height' in k); }
+      catch { return false; }
+    });
+    const tick = () => {
+      const h = panel.getBoundingClientRect().height;
+      probe.frames++;
+      heights.add(Math.round(h * 10) / 10);
+      probe.distinctHeights = heights.size;
+      if (last !== null && Math.abs(h - last) > 0.05) probe.changedFrames++;
+      last = h;
+      if (hasHeightAnim()) probe.sawHeightAnim = true;
+      const elapsed = performance.now() - t0;
+      if (elapsed < 520 && !(elapsed >= 300 && probe.sawHeightAnim && probe.changedFrames >= 10)) {
+        requestAnimationFrame(tick);
+      } else {
+        probe.done = true;
+      }
+    };
+    requestAnimationFrame(tick);
+  });
   await page.click('.rt-act[data-act="retry-one"]', { force: true });
   // 等它吐到「已经该出滚动条」的长度，量一次正在流的时候
   await page
@@ -5918,8 +6298,20 @@ try {
     )
     .catch(() => {});
   const midScroll = await langPanel();
-  await page.waitForTimeout(LONG_CHUNKS * LONG_GAP_MS + 1200);
+  await page.waitForFunction(() => window.__rtMotionProbe?.done === true, null, { timeout: 3000 }).catch(() => {});
+  const motionProbe = await page.evaluate(() => window.__rtMotionProbe);
+  await page.waitForFunction(() => window.__rtScrollProbe?.done === true, null, { timeout: 6000 }).catch(() => {});
+  const scrollProbe = await page.evaluate(() => window.__rtScrollProbe);
   const endScroll = await langPanel();
+
+  check('流式输出撑高面板时有高度过渡动画', motionProbe.sawHeightAnim, JSON.stringify(motionProbe));
+  check('高度过渡经过多帧中间值（不是一步跳过去）',
+    motionProbe.changedFrames >= 8 && motionProbe.distinctHeights >= 5, JSON.stringify(motionProbe));
+  check('流式过渡低于 max-height 时不会因动画压缩闪出滚动条',
+    scrollProbe.done && !scrollProbe.timedOut && scrollProbe.belowCap >= 5 && scrollProbe.overflowBelowCap === 0,
+    JSON.stringify(scrollProbe));
+  check('内容超过 max-height 后内部滚动条正常出现',
+    scrollProbe.atCap > 0 && scrollProbe.atCapOverflow > 0, JSON.stringify(scrollProbe));
 
   check('（脚手架）长流式接口从头吐到尾了',
     endScroll.out.includes(`第${LONG_CHUNKS}段`) && endScroll.out.length > 200,
@@ -5996,6 +6388,48 @@ try {
 
   // 拨回默认，别让后面收到一个「不限」的面板
   await setMaxH(46);
+
+  /* prefers-reduced-motion: reduce 下不能创建高度动画（高度更新仍要完成）。 */
+  await page.bringToFront();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForTimeout(150);
+  await page.click('.rt-act[data-act="retry-one"]', { force: true });
+  await page
+    .waitForFunction(
+      () => {
+        const out = document.getElementById('request-translate-host').shadowRoot.querySelector('.rt-out');
+        return out.textContent.includes('第2段') && !out.textContent.includes(`第${LONG_CHUNKS}段`);
+      },
+      null,
+      { timeout: 5000 }
+    )
+    .catch(() => {});
+  const reducedProbe = await page.evaluate(() => new Promise((resolve) => {
+    const root = document.getElementById('request-translate-host').shadowRoot;
+    const panel = root.querySelector('.rt-panel');
+    const heights = new Set();
+    let frames = 0;
+    let sawHeightAnim = false;
+    const t0 = performance.now();
+    const tick = () => {
+      frames++;
+      heights.add(Math.round(panel.getBoundingClientRect().height * 10) / 10);
+      if (panel.getAnimations().some((a) => {
+        if (a.playState !== 'running') return false;
+        try { return (a.effect?.getKeyframes?.() || []).some((k) => 'height' in k); }
+        catch { return false; }
+      })) sawHeightAnim = true;
+      if (performance.now() - t0 < 520) requestAnimationFrame(tick);
+      else resolve({ frames, distinctHeights: heights.size, sawHeightAnim });
+    };
+    requestAnimationFrame(tick);
+  }));
+  await page.waitForTimeout(LONG_CHUNKS * LONG_GAP_MS + 500);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  check('prefers-reduced-motion: reduce 下流式输出不创建高度动画',
+    reducedProbe.sawHeightAnim === false, JSON.stringify(reducedProbe));
+  check('（脚手架）reduce 下文字仍正常把面板撑高',
+    reducedProbe.frames > 20 && reducedProbe.distinctHeights >= 2, JSON.stringify(reducedProbe));
 
   /* ------------------------------------------------------------------ */
   /* 15. 按钮：贴鼠标 / 键盘贴光标 / 什么时候自己消失                       */

@@ -659,7 +659,7 @@ const SLOT_MAX = 4;
 const clampSlots = (v) => Math.min(SLOT_MAX, Math.max(SLOT_MIN, Math.round(Number(v)) || SLOT_MIN));
 
 /** 改这些设置会直接影响面板外观 → 触发预览重画 */
-const PREVIEW_KEYS = new Set(['fontSize', 'panelWidth', 'panelHeight', 'srcMaxHeight', 'panelMaxHeight', 'panelCss']);
+const PREVIEW_KEYS = new Set(['fontSize', 'fontBold', 'panelWidth', 'panelHeight', 'srcMaxHeight', 'panelMaxHeight', 'panelCss']);
 
 /**
  * 「配置变了」之后的统一收尾：重画左栏 + 重画编辑器 + 落盘。
@@ -4065,6 +4065,10 @@ const SETTING_MAP = [
     sel: '#s-font', key: 'fontSize', kind: 'number',
     load: (v) => v, save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.fontSize, 11, 48)
   },
+  {
+    sel: '#s-fontbold', key: 'fontBold', kind: 'checked',
+    load: (v) => v === true, save: (el) => !!el.checked
+  },
 
   {
     sel: '#s-showsrc', key: 'showOriginal', kind: 'checked',
@@ -4183,6 +4187,8 @@ function pvApplyZoom(next) {
   const z = Math.min(5, Math.max(0.25, Number(next) || 1));
   pvZoomFactor = z;
   if (typeof window.setZoom === "function") window.setZoom(z);
+  // 触发按钮样式卡片不是 content 栈里的真节点，得自己按同样的 1/zoom 重算尺寸。
+  renderPreview();
 }
 
 /** 拿当前设置页标签的 zoom，并订阅后续缩放变化；缩放补偿由真实 content-dom 的 setZoom 完成。 */
@@ -5248,25 +5254,28 @@ function renderPreview() {
   if (!state) return;
   const light = document.documentElement.dataset.theme === 'light';
   const size = clampTriggerSize(state.settings.triggerSize);
-  // 非法的那段会被 parseTriggerSvg 拦成空串，于是自定义卡片空着、页面按钮回落到预设
+  // 和真实 content-dom 的 applyZoom() 一样按 1/zoom 反向补偿：设置页被放大时
+  // 卡片里的按钮物理尺寸保持不变，而不是跟着页面一起变大变小。
+  const z = Math.min(5, Math.max(0.25, Number(pvZoomFactor) || 1));
+  const k = 1 / z;
+  // 非法 / 空输入会被 parseTriggerSvg 拦成空串；此时和网页上的真按钮一样，
+  // resolveTriggerAppearance 给回默认翻译图标（defaultIcon=true），预览必须照实画出来。
   const customSvg = parseTriggerSvg(state.settings.triggerSvg).svg;
   for (const preview of document.querySelectorAll('.choice-trigger')) {
-    preview.style.setProperty('--choice-trigger-size', size + 'px');
+    preview.style.setProperty('--choice-trigger-size', (size * k).toFixed(2) + 'px');
     const preset = preview.dataset.previewStyle;
     const { id, markup, defaultIcon, followsPalette } = resolveTriggerAppearance(
       preset || state.settings.triggerStyle, customSvg, state.settings.triggerSvgFollowPalette
     );
-    // 自定义样式卡留空，划词行为预览展示网页实际使用的回退图标。
-    const empty = Boolean(preset && defaultIcon);
     const root = ensurePreviewRoot(preview);
     const el = root.querySelector('.rt-trigger');
     el.className = 'rt-trigger s-' + id + (light ? ' light' : '');
-    el.classList.toggle('default-icon', defaultIcon && !empty);
-    el.classList.toggle('follows-palette', followsPalette && !empty);
-    el.style.setProperty('--rt-tr-size', size + 'px');
-    el.style.setProperty('--rt-tr-radius', id === 'badge' ? (size * 0.29).toFixed(2) + 'px' : '50%');
-    el.style.setProperty('--rt-tr-font', (size * 0.47).toFixed(2) + 'px');
-    const icon = empty ? '' : markup;
+    el.classList.toggle('default-icon', defaultIcon);
+    el.classList.toggle('follows-palette', followsPalette);
+    el.style.setProperty('--rt-tr-size', (size * k).toFixed(2) + 'px');
+    el.style.setProperty('--rt-tr-radius', id === 'badge' ? (size * 0.29 * k).toFixed(2) + 'px' : '50%');
+    el.style.setProperty('--rt-tr-font', (size * 0.47 * k).toFixed(2) + 'px');
+    const icon = markup;
     const holder = root.querySelector('.rt-ico');
     if (holder.__markup !== icon) {
       holder.innerHTML = icon;
