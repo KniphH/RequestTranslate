@@ -1630,6 +1630,30 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   font-size: 13px;
   color: var(--text);
 }
+.typography-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+}
+.typo-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.typo-field > .card-label {
+  min-height: 32px;
+  display: flex;
+  align-items: flex-end;
+  font-size: 13px;
+  color: var(--text);
+}
+.typo-field > .card-control { justify-self: start; justify-items: start; }
+.typo-field > .card-control > mdui-text-field {
+  width: var(--setting-number-width);
+  max-width: 100%;
+}
+.typo-bold { min-height: var(--setting-control-height); align-self: flex-end; }
 .settings-detail mdui-text-field[type=number]::part(container) {
   height: var(--setting-control-height); min-height: var(--setting-control-height); padding: 0 12px;
 }

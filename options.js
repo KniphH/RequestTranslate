@@ -659,7 +659,7 @@ const SLOT_MAX = 4;
 const clampSlots = (v) => Math.min(SLOT_MAX, Math.max(SLOT_MIN, Math.round(Number(v)) || SLOT_MIN));
 
 /** 改这些设置会直接影响面板外观 → 触发预览重画 */
-const PREVIEW_KEYS = new Set(['fontSize', 'fontBold', 'panelWidth', 'panelHeight', 'srcMaxHeight', 'panelMaxHeight', 'panelCss']);
+const PREVIEW_KEYS = new Set(['fontSize', 'fontBold', 'letterSpacing', 'lineHeight', 'panelWidth', 'panelHeight', 'srcMaxHeight', 'panelMaxHeight', 'panelCss']);
 
 /**
  * 「配置变了」之后的统一收尾：重画左栏 + 重画编辑器 + 落盘。
@@ -4066,6 +4066,16 @@ const SETTING_MAP = [
     load: (v) => v, save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.fontSize, 11, 48)
   },
   {
+    sel: '#s-letterspacing', key: 'letterSpacing', kind: 'number',
+    load: (v) => v ?? DEFAULT_SETTINGS.letterSpacing,
+    save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.letterSpacing, -2, 10, 1)
+  },
+  {
+    sel: '#s-lineheight', key: 'lineHeight', kind: 'number',
+    load: (v) => v ?? DEFAULT_SETTINGS.lineHeight,
+    save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.lineHeight, 1, 3, 2)
+  },
+  {
     sel: '#s-fontbold', key: 'fontBold', kind: 'checked',
     load: (v) => v === true, save: (el) => !!el.checked
   },
@@ -6741,11 +6751,12 @@ function moveLang(code, delta) {
 const LOOKS_LIKE_CODE = /^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$/;
 
 /** 数字输入按 HTML 的 min/max 钳制；清空时用调用方给的默认值。 */
-function clampInputNumber(el, fallback, min, max) {
+function clampInputNumber(el, fallback, min, max, decimals = 0) {
   const raw = String(el.value ?? '').trim();
   const n = Number(raw);
   if (!raw || !Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(n)));
+  const factor = 10 ** decimals;
+  return Math.min(max, Math.max(min, Math.round(n * factor) / factor));
 }
 
 async function addLangRow(rawCode, rawName) {

@@ -1418,7 +1418,12 @@ try {
         fs: parseFloat(cs.getPropertyValue('--rt-fs')),
         fw: cs.fontWeight,
         fwVar: cs.getPropertyValue('--rt-fw').trim(),
+        lsVar: cs.getPropertyValue('--rt-ls').trim(),
+        lhVar: cs.getPropertyValue('--rt-lh').trim(),
         outFw: out ? getComputedStyle(out).fontWeight : '',
+        outLs: out ? getComputedStyle(out).letterSpacing : '',
+        outLh: out ? getComputedStyle(out).lineHeight : '',
+        outFs: out ? getComputedStyle(out).fontSize : '',
         maxH: cs.maxHeight,
         outCap: cs.getPropertyValue('--rt-max-h').trim(),
         raw: panel.style.width
@@ -1445,6 +1450,20 @@ try {
   const f14 = await readPvPanel();
   check('改「字号」→ 真面板的 --rt-fs 跟着变',
     f30 && f14 && f30.fs === 30 && f14.fs === 14, (f30 && f30.fs) + 'px → ' + (f14 && f14.fs) + 'px');
+
+  // 字间距 / 行距：和字号同排，改完立即驱动真面板正文排版
+  await setNum('#s-letterspacing', 2);
+  await setNum('#s-lineheight', 2.1);
+  await opt.waitForTimeout(250);
+  const typo = await readPvPanel();
+  const typoRatio = typo && parseFloat(typo.outFs) ? parseFloat(typo.outLh) / parseFloat(typo.outFs) : 0;
+  check('改「字间距」「行距」→ --rt-ls / --rt-lh 与译文实际排版跟着变',
+    typo && typo.lsVar === '2px' && typo.lhVar === '2.1' &&
+      typo.outLs === '2px' && Math.abs(typoRatio - 2.1) < 0.03,
+    JSON.stringify({ lsVar: typo && typo.lsVar, lhVar: typo && typo.lhVar, outLs: typo && typo.outLs, outLh: typo && typo.outLh, outFs: typo && typo.outFs }));
+  await setNum('#s-letterspacing', 0);
+  await setNum('#s-lineheight', 1.6);
+  await opt.waitForTimeout(200);
 
   /* 面板字号同一行的粗体开关：UI 同排、默认为关、切换立即驱动预览与存档。 */
   const boldRow = await opt.evaluate(() => {

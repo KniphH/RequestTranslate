@@ -2607,6 +2607,19 @@ section('19. 导出 / 导入：换台设备能把配置原样搬过去');
   eq('缺席的字段按默认值补（imageRequest）', minimal.configs[0].imageRequest, '');
   eq('缺席的设置按默认值补', minimal.settings.fontSize, DEFAULT_SETTINGS.fontSize);
   eq('fontBold 默认关闭（旧存档/缺字段兼容）', minimal.settings.fontBold, false);
+  eq('字间距默认 0px', minimal.settings.letterSpacing, 0);
+  eq('行距默认 1.6 倍', minimal.settings.lineHeight, 1.6);
+  const spacingImported = importState(JSON.stringify({
+    configs: [{ id: 'a', name: 'A', request: 'GET https://x' }],
+    settings: { letterSpacing: 1.25, lineHeight: 1.85 }
+  }));
+  eq('导入保留字间距与行距', [spacingImported.settings.letterSpacing, spacingImported.settings.lineHeight], [1.3, 1.85]);
+  const spacingCoerced = importState(JSON.stringify({
+    configs: [{ id: 'a', name: 'A', request: 'GET https://x' }],
+    settings: { letterSpacing: 'wide', lineHeight: 0.2 }
+  }));
+  eq('非法字间距/过小行距按安全范围归一化',
+    [spacingCoerced.settings.letterSpacing, spacingCoerced.settings.lineHeight], [0, 1]);
   const boldImported = importState(JSON.stringify({
     configs: [{ id: 'a', name: 'A', request: 'GET https://x' }],
     settings: { fontBold: true }
@@ -5101,7 +5114,7 @@ await (async () => {
   {
     const storeSrc = readFileSync(new URL('../lib/store.js', import.meta.url), 'utf8');
     const contentSrcDefaults = readContentSrc();
-    const numKeys = ['triggerSize', 'triggerIdleSec', 'triggerLeaveSec', 'panelWidth', 'srcMaxHeight', 'panelMaxHeight', 'fontSize', 'maxChars'];
+    const numKeys = ['triggerSize', 'triggerIdleSec', 'triggerLeaveSec', 'panelWidth', 'srcMaxHeight', 'panelMaxHeight', 'fontSize', 'maxChars', 'letterSpacing', 'lineHeight'];
     for (const k of numKeys) {
       const a = (storeSrc.match(new RegExp(k + ':\\s*([\\d.]+)')) || [])[1];
       const b = (contentSrcDefaults.match(new RegExp(k + ':\\s*([\\d.]+)')) || [])[1];
@@ -5130,6 +5143,24 @@ await (async () => {
         readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8')));
     check('applyFontSize 按 fontBold 写入 --rt-fw 700/400',
       /panel\.style\.setProperty\('--rt-fw', prefs\.fontBold === true \? '700' : '400'\)/.test(contentSrcDefaults));
+    {
+      const optHtml = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
+      const panelCoreCss2 = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
+      check('设置页在字号旁提供字间距与行距输入框',
+        /<mdui-text-field id="s-letterspacing"[^>]*suffix="px"/.test(optHtml) &&
+        /<mdui-text-field id="s-lineheight"/.test(optHtml) &&
+        /id="s-letterspacing"[\s\S]{0,500}id="s-lineheight"/.test(optHtml));
+      check('applyFontSize 写入 --rt-ls / --rt-lh',
+        /setProperty\('--rt-ls'/.test(contentSrcDefaults) && /setProperty\('--rt-lh'/.test(contentSrcDefaults));
+      check('原文与译文正文使用 --rt-lh / --rt-ls', /\.rt-out\s*\{[^}]*line-height:\s*var\(--rt-lh,\s*1\.6\)/.test(panelCoreCss2) &&
+        /\.rt-out\s*\{[^}]*letter-spacing:\s*var\(--rt-ls,\s*0px\)/.test(panelCoreCss2) &&
+        /\.rt-src\s*\{[^}]*line-height:\s*var\(--rt-lh,\s*1\.6\)/.test(panelCoreCss2) &&
+        /\.rt-src\s*\{[^}]*letter-spacing:\s*var\(--rt-ls,\s*0px\)/.test(panelCoreCss2));
+      check('Options 设置映射包含字间距/行距并触发预览',
+        /sel:\s*'#s-letterspacing',\s*key:\s*'letterSpacing'/.test(readFileSync(new URL('../options.js', import.meta.url), 'utf8')) &&
+        /sel:\s*'#s-lineheight',\s*key:\s*'lineHeight'/.test(readFileSync(new URL('../options.js', import.meta.url), 'utf8')) &&
+        /PREVIEW_KEYS = new Set\(\[[^\]]*'letterSpacing',\s*'lineHeight'/.test(readFileSync(new URL('../options.js', import.meta.url), 'utf8')));
+    }
     const panelCoreCss = readFileSync(new URL('../lib/panel-core.js', import.meta.url), 'utf8');
     check('面板高度过渡期间禁止正文 flex 收缩（防滚动条闪现）',
       /\.rt-panel\.rt-height-anim\s+\.rt-body\s*\{[^}]*flex-shrink:\s*0/.test(panelCoreCss));

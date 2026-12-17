@@ -1220,6 +1220,18 @@
     "message": "粗体",
     "description": "设置页：面板字号行内的粗体开关"
   },
+  "opt_set_typography": {
+    "message": "文字排版",
+    "description": "设置页：面板文字排版分组（字号、字间距、行距）"
+  },
+  "opt_set_letterspacing": {
+    "message": "字间距",
+    "description": "设置页：面板正文的字间距"
+  },
+  "opt_set_lineheight": {
+    "message": "行距",
+    "description": "设置页：面板正文的行距"
+  },
   "opt_set_090": {
     "message": "主题",
     "description": "设置页：set 区域"
