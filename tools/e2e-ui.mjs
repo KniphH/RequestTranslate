@@ -6389,7 +6389,8 @@ try {
   // 拨回默认，别让后面收到一个「不限」的面板
   await setMaxH(46);
 
-  /* prefers-reduced-motion: reduce 下不能创建高度动画（高度更新仍要完成）。 */
+  /* 系统关闭动画（prefers-reduced-motion: reduce）时仍要保留高度过渡：
+     Windows 关闭「显示动画」会触发该媒体特性，这里若跳过，真实浏览器里就完全看不到动画。 */
   await page.bringToFront();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForTimeout(150);
@@ -6426,8 +6427,8 @@ try {
   }));
   await page.waitForTimeout(LONG_CHUNKS * LONG_GAP_MS + 500);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  check('prefers-reduced-motion: reduce 下流式输出不创建高度动画',
-    reducedProbe.sawHeightAnim === false, JSON.stringify(reducedProbe));
+  check('prefers-reduced-motion: reduce 下流式输出仍创建高度动画',
+    reducedProbe.sawHeightAnim === true, JSON.stringify(reducedProbe));
   check('（脚手架）reduce 下文字仍正常把面板撑高',
     reducedProbe.frames > 20 && reducedProbe.distinctHeights >= 2, JSON.stringify(reducedProbe));
 
