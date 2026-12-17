@@ -1388,6 +1388,44 @@ try {
     c10 && c50 && c10.outCap === '10vh' && c50.outCap === '50vh',
     (c10 && c10.outCap) + ' → ' + (c50 && c50.outCap));
 
+  /* 预览面板的页面缩放补偿（和网页上真面板同一套）：在设置页 Ctrl+滚轮 / Ctrl± 缩放页面时，
+     预览面板的视觉（物理）尺寸必须保持不变，--rt-zs = 1/zoom、--rt-zoom = zoom。 */
+  {
+    const readPvBox = () => opt.evaluate(() => {
+      document.querySelector('.tab[data-tab="settings"]')?.click();
+      const panel = document.getElementById('panel-preview')?.shadowRoot?.querySelector('.rt-panel');
+      if (!panel) return null;
+      const r = panel.getBoundingClientRect();
+      const head = panel.querySelector('.rt-head').getBoundingClientRect();
+      return {
+        w: r.width,
+        h: r.height,
+        headH: head.height,
+        zs: parseFloat(panel.style.getPropertyValue('--rt-zs')),
+        zt: parseFloat(panel.style.getPropertyValue('--rt-zoom')),
+        maxH: parseFloat(getComputedStyle(panel).maxHeight),
+        iw: innerWidth
+      };
+    });
+    const optTabId = await opt.evaluate(() => new Promise((res) => chrome.tabs.getCurrent((t) => res(t && t.id))));
+    const z0 = await readPvBox();
+    await sw.evaluate((id) => chrome.tabs.setZoom(id, 1.5), optTabId);
+    await opt.waitForTimeout(600);
+    const z1 = await readPvBox();
+    check('预览面板缩放后拿到 1/1.5 补偿系数',
+      !!z1 && Math.abs(z1.zs - 1 / 1.5) < 0.01 && Math.abs(z1.zt - 1.5) < 0.01 && z1.iw !== z0.iw,
+      JSON.stringify({ zs: z1 && z1.zs, zt: z1 && z1.zt, iw: z1 && z1.iw }));
+    near('预览面板缩放后物理宽度不变', (z1 && z1.w) * 1.5, z0.w, 3, 'px');
+    near('预览面板缩放后顶栏物理高度不变', (z1 && z1.headH) * 1.5, z0.headH, 2, 'px');
+    check('预览面板缩放后高度上限（物理）不变',
+      !!z1 && Math.abs(z1.maxH - z0.maxH) <= 2, `${z0.maxH} → ${z1 && z1.maxH}`);
+    await sw.evaluate((id) => chrome.tabs.setZoom(id, 1), optTabId);
+    await opt.waitForTimeout(500);
+    const z2 = await readPvBox();
+    check('预览面板缩放还原后补偿系数回到 1',
+      !!z2 && Math.abs(z2.zs - 1) < 0.01 && Math.abs(z2.zt - 1) < 0.01, JSON.stringify(z2));
+  }
+
   // 还原默认，别影响后面用例
   await setNum('#s-width', 320);
   await setNum('#s-font', 20);
@@ -2064,6 +2102,40 @@ try {
   check('图片模板默认是空的（老配置读出来就是空串）', tplSwitched.imgVal === '',
     JSON.stringify(tplSwitched.imgVal));
 
+  /* 「基础配置 / 高级配置」是二选一的切换：再点一次已经高亮的那项，必须保持高亮、
+     内容不变，不能把两个都点灭（MDUI selects="single" 原生会取消选中）。 */
+  const modeReclick = await opt.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const b = document.querySelector('#req-blocks .req-block:first-child');
+    const modes = b.querySelector('.request-modes');
+    const sel = () => [...modes.querySelectorAll('mdui-segmented-button')].filter(x => x.selected).map(x => x.value);
+    const adv = modes.querySelector('mdui-segmented-button[value=advanced]');
+    const basic = modes.querySelector('mdui-segmented-button[value=basic]');
+    adv.click(); await wait(250);
+    const afterAdv = sel();
+    adv.click(); await wait(250);
+    const afterAdvRepeat = sel();
+    const valueAfterRepeat = modes.value;
+    basic.click(); await wait(250);
+    const afterBasic = sel();
+    basic.click(); await wait(250);
+    const afterBasicRepeat = sel();
+    adv.click(); await wait(250);
+    return {
+      afterAdv, afterAdvRepeat, valueAfterRepeat, afterBasic, afterBasicRepeat,
+      final: sel(),
+      basicHidden: b.querySelector('.rb-basic').hidden,
+      advHidden: b.querySelector('.rb-advanced').hidden
+    };
+  });
+  check('再次点击「高级配置」仍保持高亮，内容不切走',
+    modeReclick.afterAdv.join() === 'advanced' && modeReclick.afterAdvRepeat.join() === 'advanced' &&
+    modeReclick.valueAfterRepeat === 'advanced' &&
+    modeReclick.advHidden === false && modeReclick.basicHidden === true, JSON.stringify(modeReclick));
+  check('再次点击「基础配置」仍保持高亮，之后还能切回高级配置',
+    modeReclick.afterBasic.join() === 'basic' && modeReclick.afterBasicRepeat.join() === 'basic' &&
+    modeReclick.final.join() === 'advanced', JSON.stringify(modeReclick));
+
   /* ---- 两段模板共用一套骨架（kniph 2026-10-14：「完全是两套布局结构，也有小差别」）----
      结构、字号、行高、内边距、圆角、最小高度、标题栏 —— 一项一项量，别靠「看着差不多」。 */
   const templateGeometry = await opt.evaluate(() => {
@@ -2593,7 +2665,7 @@ try {
   const ocrShape = await opt.evaluate(() => ({
     rows: [...document.querySelectorAll('#ocr-list .cfg-row')].map((b) => b.dataset.id),
     active: ((document.querySelector('#ocr-list .cfg-row:has(> .cfg-item.is-active)') || { dataset: {} }).dataset.id || ''),
-    chipCount: document.querySelectorAll('#ocr-blocks .chips .chip').length,
+    chipCount: document.querySelectorAll('#ocr-blocks .chips mdui-tooltip:not([hidden]) .chip').length,
     request: document.querySelector('#ocr-blocks .req-block .rb-request').value,
     preview: (document.querySelector('#o-preview') || {}).textContent || ''
   }));
@@ -3391,6 +3463,13 @@ try {
   let iDst = ib[0];
   await dragTo(iSrc, iDst.top + 2);
 
+  // 拖动指示在 pointermove 的下一帧才落 DOM（rAF 合并高频率移动）；等它出现再断言，
+  // 避免测试机负载高时固定 120ms 内还没绘制就被误判成「没有反馈」。
+  await opt.waitForFunction(() =>
+    Boolean(document.querySelector('#imgcfg-list .cfg-row.drop-before') &&
+            document.querySelector('#imgcfg-list .cfg-row.dragging')),
+    { timeout: 1500 }
+  ).catch(() => {});
   const imgMark = await opt.evaluate(() => {
     const t = document.querySelector('#imgcfg-list .cfg-row.drop-before');
     const h = document.querySelector('#imgcfg-list .cfg-row.dragging');
@@ -6924,9 +7003,9 @@ try {
   await opt5.close();
 
   console.log('\n18. 旧语言包可以原地更新，Options 与 Popup 共用更新后的文案');
-  const localeFiles = ['index.json', 'en.json'];
+  const localeFiles = ['index.json', 'en.json', 'ja.json', 'zh-TW.json'];
   const languagePackRequests = [];
-  const languageRoute = /^https:\/\/raw\.githubusercontent\.com\/.*\/i18n\/(index|en)\.json$/;
+  const languageRoute = /^https:\/\/raw\.githubusercontent\.com\/.*\/i18n\/(index|en|ja|zh-TW)\.json$/;
   await ctx.route(languageRoute, route => {
     const url = route.request().url();
     languagePackRequests.push(url);

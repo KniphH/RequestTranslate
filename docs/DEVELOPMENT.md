@@ -162,6 +162,8 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 
 成本正比于「渲染次数 × 译文长度」，所以 `RENDER_INTERVAL`（默认 50ms，约 20fps）对流式输出做时间节流。分片间隔超过 50ms 时每个分片都立即渲染，和没节流一样；只有分片涌进来（本地模型、开思考的模型）才触发。请求结束时 `done` 立刻写入最终文本，尾巴上不会少字。
 
+在此之上还有一层**自适应节流**（`currentRenderInterval`）：记录 `applyDelta` 每次重画的实际耗时（含它触发的强制排版，EMA），超过 2ms 就把间隔按 `cost × 10` 放大（上限 200ms）。短文本 / 快机器上 EMA 不到 2ms，完全维持 50ms 原节奏；只有长文本每次重排都在毫秒级时才会自动放慢——目标是把重画压到主线程的 ~10% 以内。另外 `applyDelta` 只调 `renderSlots()`（它末尾已带一次 `keepPanelInView`），**不要**再手动补一次——那会多一次白读 `offsetWidth/offsetHeight` 的强制排版。
+
 流式吐字时**不自动跟随滚动**（`.rt-out` 全程不碰 `scrollTop`）—— 视口被一路拉着往下跑就没法从头读。
 
 ### 小圆点的定位
@@ -436,25 +438,35 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 
 ## 性能
 
-`npm run perf` 会用系统 Edge 真加载扩展，量主线程的实际任务时间。实测：
+`npm run perf` 会用系统 Edge 真加载扩展，量主线程的实际任务时间。实测（2026-12-16，Edge 150，优化前 → 优化后）：
 
-| 场景 | 主线程占空比 |
-|---|---|
-| 空闲（页面静止，无选区无面板） | **0.0%**（5 秒内共 2ms） |
-| 连续滚动 3 秒 | 0.9% |
-| 连续划词 40 次 | 3.0%（每次约 0.7ms） |
-| 流式翻译：800 字 / 100 分片 | 3.4% |
-| 流式翻译：8000 字 / 500 分片 | 4.0% |
+| 场景 | 主线程（优化前 → 后） | 占空比（后） |
+|---|---|---|
+| 空闲（页面静止，无选区无面板） | 2ms → 2ms | **0.0%**（5 秒内共 2ms） |
+| 连续滚动 3 秒 | 32ms → 28ms | 0.9% |
+| 连续划词 40 次 | 67ms → 62ms | 2.3% |
+| 流式翻译 A：800 字 / 100 分片 | 138ms → 105ms | 4.3% |
+| 流式翻译 B：8000 字 / 20 分片 | 53ms → 38ms | 3.1% |
+| 流式翻译 C：1000 字 / 500 分片 | 482ms → 334ms | 3.7% |
+| 流式翻译 D：8000 字 / 500 分片 | 602ms → 469ms | 5.2% |
 
 **空闲零消耗。** 没有 `setInterval`、没有 `MutationObserver`、没有常驻动画，只在划词和点按钮的时刻干活。
 
 **唯一真正花钱的是流式渲染**（理由和节流做法见上）。
 
-| 负载 | 节流前 | 节流后 |
-|---|---|---|
-| 800 字 / 100 分片 | 52ms | **37ms** |
-| 1000 字 / 500 分片 | 115ms | **45ms** |
-| 8000 字 / 500 分片 | 435ms | **142ms** |
+2026-12-16 这轮无损优化的三处（`lib/panel-core.js` `patchSlot` + `lib/content-panel.js` `applyDelta` / `queueDelta`）：
+1. `applyDelta` 里去掉重复的那次 `keepPanelInView()`（`renderSlots` 末尾已经调过）—— 少一次强制排版，布局耗时约减半（D 档 180→130ms）；
+2. `patchSlot` 槽内子元素引用用 `WeakMap` 缓存（每帧省 9 次 `querySelector`），所有属性/标题/类名写入先比值，没变不碰 DOM（脚本 90→65ms）；
+3. 自适应节流（见上），重画次数 D 档 171→146。
+试验记录：把正文改成文本节点 `appendData` 增量追加**实测更慢**（脚本 65→126ms），已回退；`RENDER_INTERVAL` 固定调大能再省但不做——那是牺牲流式观感换的。
+
+| 负载 | 50ms 节流（历史） | 本轮优化前 | 本轮优化后 |
+|---|---|---|---|
+| 800 字 / 100 分片 | 52ms | 138ms | **105ms** |
+| 1000 字 / 500 分片 | 115ms | 482ms | **334ms** |
+| 8000 字 / 500 分片 | 435ms | 602ms | **469ms** |
+
+（「本轮优化前」是同一台机器、同一场景序列跑 `npm run perf` 的对照数据；不同机器的数字不可直接比。）
 
 试过但**实测无效**的做法：把两次强制布局减为一次、用 `requestAnimationFrame` 合并、原地改写文本节点 —— 都在噪声内（±3%）。因为分片间隔本来就接近刷新率，合并不了多少。唯一有效的杠杆是「少渲染几次」。
 
@@ -586,9 +598,53 @@ export PYTHONIOENCODING=utf-8
   `check-globals.mjs` 里也有一个词法器，但那个把**字符串内容也抹了**（它只想看代码结构），打包不能用。
 - esbuild 压缩后**行号不再守恒**；发布包还会把模块入口分包、将 content 侧 7 份脚本合并为 `content.js`——线上排查请按函数名/字符串定位，或对照仓库源码。只剥注释那一步仍保留换行，行号守恒。
 - **剥完当场验语法**：每个 `.js` 都过一遍 `node --check`，剥坏了直接退出非零 —— 装上才发现面板打不开就晚了。
-- **`tools/verify-pack.py` 验三件事**：① 包内所有 `.js`（含 `lib/vendor`）全过 `node --check`；② 未压缩文件行数与仓库一致；③ **幂等** 且不含 `node_modules` / `@iconify` / `.map` / `.d.ts` / 在线字体与图标外链。
+- **`tools/verify-pack.py` 验四件事**：① 包内所有 `.js`（含 `lib/vendor`）全过 `node --check`；② 未压缩文件行数与仓库一致；③ **幂等** 且不含 `node_modules` / `@iconify` / `.map` / `.d.ts` / 在线字体与图标外链；④ 仓库源语言包（`_locales/zh_CN/messages.json`、`i18n/en.json`、`i18n/ja.json`、`i18n/zh-TW.json`、`i18n/index.json`）的键集与 `$N$` 占位符一致性（详见下文「语言包（i18n）流程」）。
   第三条是唯一站得住的「剥干净了」判据。**别用「仓库里有的字样包里也得有」**：注释里举的例子（`{{变量}}`、`https://x`）本来就该消失，这么判会误报一串（真踩过）。
 - 想看带注释的包：`npm run pack -- --no-strip`。
+
+### 语言包（i18n）流程
+
+仓库里有**三套**语言文件，职责不同，别混着改：
+
+| 文件 | 格式 / 角色 | 进不进扩展包 |
+| --- | --- | --- |
+| `_locales/zh_CN/messages.json` | Chrome 内置中文包（`{key: {message, description?, placeholders?}}`），`manifest.json` 的 `default_locale` 指向它；是 `chrome.i18n.getMessage` 的数据源，也是所有下载包的**基准键集** | 进。`pack.py` 的 `slim_messages()` 只剥掉给人看的 `description`，保留 `message` 与 `placeholders` |
+| `i18n/en.json`、`i18n/ja.json`、`i18n/zh-TW.json` | 可下载语言包（`{lang, name, strings: {key: 文案}, placeholders: {key: {"1": {content: "$1"}}}}`），`lib/i18n.js` 的 `downloadPack()` 从 GitHub raw / jsDelivr 镜像拉取后存进 storage。`zh-TW.json` 是繁体中文（台湾用语，如 設定/檔案/網路/匯入/匯出/紀錄/範本/快取/偵錯）包，键集与 `en.json` 完全一致 | **不进包**（`pack.py` 的 `DIRS` 只有 `lib/`、`_locales/`、`icons/`），随仓库发布、用户用时才下载 |
+| `i18n/index.json` | 可下载语言清单：`{代码: {name, file, progress, minVersion}}`；`$schema` 这类 `$` 开头的键跳过。`verifyIndex()` 会对每个 `file` 发 HEAD 探活，探不到的静默剔除 | 不进包 |
+
+运行时查表顺序（`lib/i18n.js` 的 `t()`）：**已下载 / 导入的语言包 `strings` → `chrome.i18n`（按 `default_locale` 回落 zh_CN）→ 调用方给的 fallback → key 本身**，任何一步都不返回 `undefined`。占位符统一写 Chrome 形态 `$1$`（`substitute()` 同时兼容裸 `$1`，但新文案一律写 `$1$`）。
+
+浏览器语言探测（`lib/i18n.js` 的 `mapBrowserLanguage(tag)` 与 `detectLanguage()`，均挂在 `RTI18n` 上，纯本地字符串处理、不发网络请求）：
+
+- `mapBrowserLanguage(tag)` 返回 `{ tag, code }`：`tag` 是**原始浏览器标签**（`null` / `undefined` 归一为空串，不做改写），`code` 是映射后的仓库语言码。比较前先把 `_` 换成 `-` 并转小写：`zh-TW` / `zh-HK` / `zh-MO` 精确命中、或 `zh-Hant*` 前缀（如 `zh-Hant-TW`）→ `'zh-TW'`；其他 `zh*`（含 `zh-CN` / `zh-Hans`）→ `'zh'`；`en*` → `'en'`；`ja*` → `'ja'`；其他语言只取语言主码（`fr-FR` → `fr`，主码须匹配 `^[a-z]{2,3}$`，异常标签给空串 `''`）。
+- `detectLanguage()` 优先取 `chrome.i18n.getUILanguage()`（扩展上下文里与浏览器界面语言一致，最准）；该 API 不可用、抛错或返回空串时，回退 `navigator.language`，再不行取 `navigator.languages[0]`；全部拿不到时返回 `{ tag: '', code: '' }`。设置页语言菜单可用它提示「检测到你的浏览器语言是 $1$」（`opt_ui_detect_lang`）并引导用户下载对应语言包。
+
+**新增 / 更新一门语言**：
+
+1. **改内置中文**：直接改 `_locales/zh_CN/messages.json`。新增 key 时同步写 `placeholders`（`{"1": {"content": "$1"}}`），`$N$` 编号从 1 开始、与 `message` 里实际用到的一一对应；`extName` / `extDesc` 是 manifest 专用键，不要求出现在下载包里。
+2. **新增一门可下载语言**：复制 `i18n/en.json` 为 `i18n/<code>.json`，保留 `lang` / `name` / `strings` / `placeholders` 结构。键集必须覆盖 zh_CN 除 `extName` / `extDesc` 外的全部运行时键（允许比中文多、不允许少）；共享键的 `$N$` 编号必须与中文一致；顶层 `placeholders` 元数据与文案双向一致。然后在 `i18n/index.json` 加一条 `{name, file, progress, minVersion}`，`file` 必须与实际文件名一致（`verifyIndex()` 探活与 `verify-pack.py` 都会查）。`zh-TW` 包即按此流程落地，清单条目为 `"zh-TW": { "name": "繁體中文", "file": "zh-TW.json", "progress": 1, "minVersion": "1.3.4" }`（`minVersion` 不得高于当前扩展版本 1.3.4）。
+3. **更新 en / ja / zh-TW**：`i18n/ja.json` 与 `i18n/en.json` 的键集合必须完全相同、共享键占位符编号一致、`placeholders` 元数据逐字相同（`tools/test-lib.mjs` 有断言）；`i18n/zh-TW.json` 同样必须与 `en.json` 键集**完全相等**（不允许缺键或多键）、共享键 `$N$` 编号逐键一致、顶层 `placeholders` 元数据与 `en.json` 相同（由 `tools/verify-pack.py` 的 `check_i18n_packs()` 断言；`test-lib.mjs` 目前只对 ja 做专项断言，zh-TW 走 verify-pack 口径）。改完务必跑下面的校验。
+
+**`validatePack()` 规则**（`lib/i18n.js`，下载 / 导入包入库前的最后一道闸；校验失败时保留旧包不动，不会把界面切到坏包）：
+
+- **结构与体量**：必须是对象且有非空 `strings`；1–2000 个键、键名加文案的 JS 字符串长度合计 ≤ 512×1024、单条 ≤ 2000 字符、值必须是非空字符串。
+- **标签白名单**：文案里只允许 `<b>` `<strong>` `<code>` `<br>` `<i>` `<em>`（`PACK_TAG_OK`）；`<script>`、带 `onclick` 等属性的标签整包拒绝。渲染侧 `sanitizeInlineHtml()` 是第二道闸。
+- **占位符**：① 文案中每个 `$...$` 的编号必须是正整数，`$0$`、`$abc$`、`$-1$`、`$1.5$` 都拒；② 顶层 `placeholders` 存在时，元数据里不许出现 `strings` 中没有的 key；③ 文案用到的编号必须声明、声明的编号必须在文案里用到（双向一致）；④ 声明编号本身也必须是正整数。**没有 `placeholders` 字段时不做交叉校验**——`{strings: 拍平的 zh_CN}` 这类输入的逐键声明在 `messages.json` 里，拍平时已丢掉。
+- **维护注意（抽取约束）**：`tools/test-lib.mjs` 用字符串切片从 `const PACK_MAX_KEYS` 抽到函数体第一个 `\n  }`，再 `new Function` 抽取 `validatePack`。新逻辑必须写在函数体内、只依赖切片内的常量（`PACK_MAX_KEYS` / `PACK_MAX_BYTES` / `PACK_MAX_VALUE` / `PACK_TAG_OK`），不要把辅助逻辑放到函数外或引用外层变量，否则切片抽取会失败。
+
+**相关校验命令**：
+
+```bash
+npm run check            # 静态检查（check-globals / check-dom / 图标 / MDUI 同步），不含 i18n 键齐
+npm run test:lib         # 含 i18n 断言：zh/en/ja 键齐、$N$ 占位符、en/ja 元数据一致、validatePack 拒绝用例
+node tools/test-lib.mjs  # 同上，直接跑（不经过 npm）
+python tools/verify-pack.py          # 验 dist 包；同时跑仓库源语言包一致性（zh/en/ja/zh-TW + index.json）
+npm run verify:pack                  # 同上的 npm 别名
+node tools/test-pack-fixture.mjs     # 验 verify-pack.py 自身：旧夹具包必须报红、且报红来自同源检查
+npm run pack            # 全量测试 → 剥注释打包 → verify-pack（含语言包检查）
+```
+
+`verify-pack.py` 的语言包检查口径与 `test-lib.mjs` 对齐（zh 为基准、en 覆盖 zh、ja 与 zh-TW 均与 en 键集全等且共享键占位符 / 顶层 `placeholders` 元数据一致；`index.json` 里 en / ja / zh-TW 每个条目指向的文件都必须真实存在），它读的是**工作区源文件**，与 dist 包里有没有 `i18n/` 无关；改了语言文件即使没重新出包，也可以先单独跑 `python tools/verify-pack.py` 看一致性（注意：工作区有未提交改动时，同源检查会因「源码改过但没重新打包」报红，那是预期行为，与语言包检查无关；只想看语言包结论可在 Python 里 `import` 后调用 `check_i18n_packs(ROOT)`，返回 `(problems, summary)`，`problems` 为空即通过）。
 
 ---
 
@@ -684,3 +740,12 @@ export PYTHONIOENCODING=utf-8
 - **`manifest.json` 的 `proxy` 权限已经整块删掉**（原先只为「临时直连」服务）。别再捡回来 —— 代理分流应该在代理软件里按规则做，加这个权限会让 Edge 显示「读取和更改您的代理设置」。
 - Bing 通道**代理开启时必然空 body**。首选在代理客户端加 `DOMAIN-SUFFIX,bing.com,DIRECT`；插件侧不再有任何兜底手段。
 - API key 明文存 `chrome.storage.local`。**勾了「加密导出」的配置文件除外**（口令派生密钥，PBKDF2 60 万次 + AES-GCM，见 `lib/crypto.js`）——这是可选功能，不勾就还是泄 key。
+- **翻译历史的静态加密**（可选，`settings.historyEncryption` 默认 `false`，见 `lib/history-vault.js`）：
+  - 密钥：AES-GCM 256 不可导出 `CryptoKey`，存扩展源 IndexedDB（库 `rt-history-vault` / 仓库 `keys` / 键 `history-v1`），
+    不写 `chrome.storage`、不硬编码、不用 `runtime.id` 派生；AAD 固定为 `rt-history-vault:history-v1`。
+  - 落盘：仅在 `lib/store.js` 的唯一写入边界 `enqueueLocalStateOperation` 中把内存明文 `history` 编码成密文信封
+    `{ __rtEnc: 1, iv, ct }`，`loadState` 读回后解码；导入、导出、同步、清理与 append/update 写路径均走同一咽喉。
+  - 威胁模型：防其他扩展 / 配置备份 / 存储导出 / 直接读磁盘看到历史明文；**不能**防已完全攻陷本扩展或已解锁浏览器的恶意软件。
+  - 故障与恢复：密钥暂时不可用时开启失败并降级按明文保存（不丢记录，`getHistoryEncryptionStatus().lastError` 记录原因）；
+    清除浏览器站点数据会删除密钥，旧密文**不删除**，设置页将其渲染为「无法解密」占位行而非普通记录。
+  - 导出：配置文件导出仍为明文，且不含翻译历史；设置页开关在开启前调用 `getOrCreateHistoryKey()` 预检。

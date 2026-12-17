@@ -21,7 +21,8 @@ globalThis.chrome = {
 const { tokenize, parseRequest, parseCurl, parseRawHttp, repairJsonBody } = await import('../lib/request-parser.js');
 const {
   renderTemplate, escapeJsonString, imageContentPart, targetCodeOf, TARGET_PRESETS,
-  splitVarValues, modelCandidates, modelVarFor, firstModelVars, isSecretVar
+  splitVarValues, modelCandidates, modelVarFor, firstModelVars, isSecretVar,
+  stripDataUrl, extractLangMap
 } = await import('../lib/template.js');
 const { parsePath, extractContent, describeShape } = await import('../lib/extract.js');
 const {
@@ -922,6 +923,10 @@ section('12. 自定义 SVG：该放行的放行，该拦的拦住');
   bad('<svg><image src="x"/></svg>');
   bad('<svg onload="alert(1)"></svg>');
   bad('<svg ONLOAD="alert(1)"></svg>');              // 大小写绕过
+  bad('<svg><svg/onload="alert(1)"></svg>');         // 斜杠分隔绕过
+  bad('<svg><g/onload="alert(1)"></g></svg>');       // 子标签斜杠分隔
+  bad('<svg><g\tONMOUSEOVER ="alert(1)"></g></svg>'); // 空白 + 大小写 + 空格等号
+  bad('<!DOCTYPE svg><svg><path/></svg>');
   bad('<svg><a href="javascript:alert(1)">x</a></svg>');
 
   const r = parseTriggerSvg('<div></div>');
@@ -1992,7 +1997,7 @@ section('15e. 后备请求：一个配置里挂几条请求，主请求挂了往
     bgSrc.includes('adapter: item.adapter') && bgSrc.includes('path: item.path') &&
     bgSrc.includes('responseMode: item.responseMode'));
   check('这条请求拿到译文就跳出外层（不再试后面的后备）',
-    /for \(let i = 0; i < attempts\.length[\s\S]{0,4000}?if \(result && result\.text\) break;\s*\}\s*\n\s*\/\/[^\n]*\n\s*if \(result && result\.text\) break;/.test(bgSrc),
+    /for \(let i = 0; i < attempts\.length[\s\S]{0,4000}?if \(result && result\.ok && result\.text\) break;\s*\}\s*\n\s*\/\/[^\n]*\n\s*if \(result && result\.ok && result\.text\) break;/.test(bgSrc),
     '外层那个 break 或者它的注释没了');
   check('状态行只在后备那几条上带名字（主请求还是老样子「请求中…（model）」）',
     bgSrc.includes("const label = item.main ? '' : (item.name || '');") &&
@@ -2417,7 +2422,7 @@ section('18. 目标语言：下拉挑语言，接口要的代码自动转');
   check('流式输出不把滚动条带着跑（没有「跟到尾部」的赋值）',
     !/outBox\.scrollTop\s*=\s*[^=]*scrollHeight/.test(panelJs));
   check('重画之后会把滚动位置还回去（多条对比时不被弹回顶部）',
-    /const keepTop = outBox\.scrollTop/.test(panelJs) &&
+    /keepTop = outBox\.scrollTop/.test(panelJs) &&
       /outBox\.scrollTop = keepTop/.test(panelJs));
 
   const deeplCfg = DEFAULT_CONFIGS.find((c) => c.id === 'builtin-deepl');
@@ -2664,14 +2669,18 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     const ssrcCss = readFileSync(new URL('../lib/store.js', import.meta.url), 'utf8');
     check('真面板把用户 CSS 追加到 shadow root 末尾',
       /userCssEl\.id = 'rt-user-css'/.test(csrcCss) && /shadow\.appendChild\(userCssEl\)/.test(csrcCss));
-    check('设置页预览也注入同一份（否则「预览和实际不一致」）',
-      /rt-user-css/.test(osrcCss) && /sh\.appendChild\(ucss\)/.test(osrcCss));
+    check('设置页预览直接加载真实 content 脚本栈（不再复制面板实现）',
+      /src="lib\/content-dom\.js"/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')) &&
+        /src="content\.js"/.test(readFileSync(new URL('../options.html', import.meta.url), 'utf8')) &&
+        /previewHost/.test(csrcCss) && /window\.applyState\(/.test(osrcCss) &&
+        /window\.previewShowSample\(/.test(osrcCss) && !/rt-user-css/.test(osrcCss));
     check('面板有稳定 id #rt-panel（用户能吃到 id 优先级）',
       /panel\.id = 'rt-panel'/.test(csrcCss));
     check('面板有 data-rt-theme（按主题分别写的钩子）',
       /host\.dataset\.rtTheme = mode;[\s\S]{0,80}panel\.dataset\.rtTheme = mode;/.test(csrcCss));
-    check('预览面板也有同样的 id + data-rt-theme',
-      /panel\.id = "rt-panel"/.test(osrcCss) && /panel\.dataset\.rtTheme/.test(osrcCss));
+    check('预览面板复用真面板的 id + data-rt-theme（没有另建副本）',
+      /panel\.id = 'rt-panel'/.test(csrcCss) && /panel\.dataset\.rtTheme = mode;/.test(csrcCss) &&
+        !/panel\.id = "rt-panel"/.test(osrcCss) && !/panel\.dataset\.rtTheme/.test(osrcCss));
     check('theme 有白名单校验（原来是任意字符串照收）',
       /\['auto', 'light', 'dark'\]\.includes\(settings\.theme\)/.test(ssrcCss));
     check('panelCss 有长度上限（防 20 万字符把面板卡死）',
@@ -2778,9 +2787,9 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     /* 判据改成「右侧确实用了 calc(... - 8px) 这个补偿」—— 上下留白是会调的
        （kniph 反复调过），但「右边扣掉滚动条宽度」这条规则不能变。 */
     check("右内边距扣掉了滚动条那 8px（左右才对称）",
-      /\.rt-out \{[^}]*padding:[^;]*calc\((?:\.7em|9px) - 8px\)/s.test(cssInline) &&
-        /\.rt-src \{[^}]*padding:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) &&
-        (/\.rt-diag \{[^}]*padding:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) ||
+      /\.rt-out \{[^}]*padding(?:-inline)?:[^;]*calc\((?:\.7em|9px) - 8px\)/s.test(cssInline) &&
+        /\.rt-src \{[^}]*padding(?:-inline)?:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) &&
+        (/\.rt-diag \{[^}]*padding(?:-inline)?:[^;]*calc\((?:\.7em|16px) - 8px\)/s.test(cssInline) ||
           /\.rt-diag \{[^}]*padding: 10px 7px 10px 15px;/s.test(cssInline)));   // 15 - 8 = 7
     /* 滚动条宽度是这件事的前提：改宽了补偿值就得跟着改 */
     check("自绘滚动条仍是 8px（补偿值按它算的）",
@@ -2789,15 +2798,19 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
   const bridge = read('../frame-bridge.js');
   check('桥在非顶层才干活（window.top 自检在最先）',
     /window\.top === window\) return/.test(bridge.slice(0, 1500)));
-  check('协议两端对得上（rt-frame-sel）',
-    'rt-frame-sel'.length > 0 && bridge.includes('rt-frame-sel') && content.includes('rt-frame-sel'));
+  check('协议两端对得上（rt-frame-sel 走 RTProtocol 常量，字面值钉在协议表）',
+    globalThis.RTProtocol.MSG.FRAME_SELECTION === 'rt-frame-sel' &&
+    /type: RTProtocol\.MSG\.FRAME_SELECTION/.test(bridge) &&
+    /m\.type !== RTProtocol\.MSG\.FRAME_SELECTION/.test(bridge) &&
+    content.includes('RTProtocol.MSG.FRAME_SELECTION'));
   check('顶层收消息有开关（prefs.frameBridge 关了就忽略）',
     /prefs\.frameBridge\) return/.test(content));
   check('桥在发送侧也读开关，未读存档前不泄露选区',
     bridge.includes("chrome.storage.local.get('state')") &&
       /let bridgeEnabled = false/.test(bridge) && /if \(!bridgeEnabled\) return/.test(bridge));
   check('iframe 内滚动会重报当前选区坐标',
-    /addEventListener\('scroll'[\s\S]*?rectOf\(sel\)[\s\S]*?true\)/.test(bridge));
+    /window\.addEventListener\('scroll',\s*onScroll,\s*true\)/.test(bridge) &&
+      /const onScroll = \(\) => \{[\s\S]*?rectOf\(sel\)/.test(bridge));
   check('manifest 声明三条快捷键：翻译选区默认 Alt+T，两条截图默认不设键',
     manifest.commands && manifest.commands['translate-selection'] &&
       manifest.commands['translate-selection'].suggested_key.default === 'Alt+T' &&
@@ -2806,12 +2819,13 @@ section('20. 「临时直连」已彻底移除：权限 / 模块 / 调用点都�
     JSON.stringify(manifest.commands));
   check('后台把指令转发给活动页签（选区在页面那边）',
     /chrome\.commands\.onCommand\.addListener/.test(background) &&
-      /hotkey-translate/.test(background));
+      /type: RTProtocol\.MSG\.HOTKEY_TRANSLATE/.test(background) &&
+      globalThis.RTProtocol.MSG.HOTKEY_TRANSLATE === 'hotkey-translate');
   check('content 接住快捷键并走现有选区翻译入口',
-    /msg\.type === 'hotkey-translate'/.test(content) &&
+    /msg\.type === RTProtocol\.MSG\.HOTKEY_TRANSLATE/.test(content) &&
       /readSelection\(\)/.test(content.slice(
-        Math.max(0, content.indexOf('hotkey-translate') - 200),
-        content.indexOf('hotkey-translate') + 300
+        Math.max(0, content.indexOf('msg.type === RTProtocol.MSG.HOTKEY_TRANSLATE') - 200),
+        content.indexOf('msg.type === RTProtocol.MSG.HOTKEY_TRANSLATE') + 300
       )));
 
   check('导入导出挪进设置页签（顶部那排不再占配置区空间）',
@@ -2955,7 +2969,8 @@ section('23. 框选截图：覆盖层不铺位图，滚动条只在裁的那一�
   check('cropShot 是异步的（返回 Promise，不阻塞覆盖层拆除）',
     src.includes('function cropShot(dataUrl, rect)') && src.includes('return new Promise((resolve) =>'));
   check('裁不出来时返回 null（上层转成 ocr-error，不炸）',
-    src.includes('img.onerror = () => resolve(null);'));
+    src.includes('img.onerror = () => done(null);') &&
+    src.includes('setTimeout(() => done(null), 15000)'));
 
   /* 照抄一遍算式，把「没有滚动条时切 0」这条不变量钉死。
      数字来自实机探针（Win11 + Edge + 真 captureVisibleTab）：
@@ -3134,13 +3149,14 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
     /export async function runRequest/.test(engine) &&
     !/for \(let i = 0; i < attempts\.length/.test(engine));
   check('成功判据只有「拿到译文」一处',
-    bg.includes('if (result && result.text) break;'));
+    bg.includes('if (result && result.ok && result.text) break;'));
   check('本次请求已作废（abort）时立刻退出循环，不继续试（否则白费请求）',
     bg.includes("if (result && result.error === '已取消') return;"));
   check('覆盖的是**命中的那个键名**，不是写死的 model',
     bg.includes('{ ...vars, [mkey]: model }') && !bg.includes('{ ...vars, model }'));
   check('每次开始试一个都把 model 名带给面板（statusText）',
-    bg.includes('statusText') && bg.includes('type: \'start\''));
+    bg.includes('statusText') && bg.includes('type: RTProtocol.MSG.START') &&
+      globalThis.RTProtocol.MSG.START === 'start');
   /* 底栏那条「请求中…」已经退役（kniph 2026-12-09：配置名旁边本来就写着同一件事）。
      statusText 改由**槽位标题**接住 —— 断言跟着搬到 slotStatus，别让这个能力
      随底栏一起被删掉。 */
@@ -3370,8 +3386,8 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
   check('postOrFail：完全没有端口时同样走 portGone',
     postOrFail(null, { type: 'z' }) === false && goneHits === 2, 'gone=' + goneHits);
   /* 同一个文件里另外两处裸 postMessage 也必须是包住的（作者原来就包了，别改回去） */
-  const bareSends = [...csrcForPof.matchAll(/port\.postMessage\(\{ type: 'abort' \}\)/g)].length;
-  const guardedSends = [...csrcForPof.matchAll(/try \{\s*\n\s*port\.postMessage\(\{ type: 'abort' \}\)/g)].length;
+  const bareSends = [...csrcForPof.matchAll(/port\.postMessage\(\{ type: RTProtocol\.MSG\.ABORT \}\)/g)].length;
+  const guardedSends = [...csrcForPof.matchAll(/try \{\s*\n\s*port\.postMessage\(\{ type: RTProtocol\.MSG\.ABORT \}\)/g)].length;
   check('两处 abort 的 postMessage 都还在 try/catch 里', bareSends === 2 && guardedSends === 2,
     'abort 发送点 ' + bareSends + ' 处，包住的 ' + guardedSends + ' 处');
   /* ---- background 的并发/生命周期（kniph 2026-10-18 第 3 轮通读）---- */
@@ -3396,7 +3412,7 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
   check('新形状存档仍然逐字段覆盖内置',
     newShape.request === 'curl https://mine' && newShape.name === '改过的');
   check('整批 abort 递增 runBatch；单条 abort 只中止指定 configId',
-    /if \(msg\.type === 'abort'\)[\s\S]*?const onlyId = msg\.configId/.test(bgSrc)
+    /if \(msg\.type === RTProtocol\.MSG\.ABORT\)[\s\S]*?const onlyId = msg\.configId/.test(bgSrc)
       && /runVersions\.set\(onlyId/.test(bgSrc)
       && /runBatch \+= 1;[\s\S]*?ocrSeq \+= 1/.test(bgSrc));
   check('单条 abort 不碰 OCR（只有整批 abort 才递增 ocrSeq）',
@@ -3421,7 +3437,8 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     src.includes('lastOcr.direct && lastOcr.image') &&
     src.includes("translate('', '', { direct: true, image: lastOcr.image, bytes: lastOcr.bytes })"));
   check('OCR 那两条路发 reuse，让后台接着用上一次那张',
-    src.includes("{ type: 'ocr', reuse: true }"));
+    src.includes('{ type: RTProtocol.MSG.OCR, reuse: true }') &&
+      globalThis.RTProtocol.MSG.OCR === 'ocr');
 
   check('后台记着上一次真正用过的截图', /let lastShot = null;/.test(bg));
   check('后台认 reuse（优先用记着的那张，其次才去读剪切板）',
@@ -3575,6 +3592,8 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     JSON.stringify(warnOf('curl https://x -d @body.json')));
   check('curl 的 --data-binary @file 同样给提示',
     warnOf('curl https://x --data-binary @b.json').some((w) => /@文件/.test((w && w.text) || w)));
+  check('curl 的 --data-raw @ 是普通文本，不误报读文件',
+    warnOf('curl https://x --data-raw @literal').length === 0);
   check('curl 的 -F / --form / -T 给「不支持上传文件」的提示',
     warnOf('curl https://x -F a=@b.png').some((w) => /不支持/.test((w && w.text) || w)) &&
       warnOf('curl https://x -T ./a.json').some((w) => /不支持/.test((w && w.text) || w)) &&
@@ -3872,7 +3891,8 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
   }
 
   check('后台接收 rt-state-write 并走同一串行队列',
-    /msg\.type === 'rt-state-write'/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')) &&
+    /msg\.type === RTProtocol\.MSG\.STATE_WRITE/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')) &&
+    globalThis.RTProtocol.MSG.STATE_WRITE === 'rt-state-write' &&
     /commitStateOperation\(msg\.operation, \{ localOnly: true \}\)/.test(readFileSync(new URL('../background.js', import.meta.url), 'utf8')));
   check('面板不再直接读改写 state，只提交补丁',
     /operation: \{ type: 'patch', patch \}/.test(readContentSrc()) &&
@@ -3898,7 +3918,8 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     check('queueDelta 不碰任何槽位的文本（只负责排重画）',
       !/slots\[0\]/.test(qFn) && !/\.text\s*=/.test(qFn));
     check('delta 消息仍然用 slotForMsg 定位槽位（别改成写死 slots[0]）',
-      /msg\.type === 'delta'[\s\S]{0,220}slotForMsg\(msg\)/.test(csrcQ));
+      /msg\.type === RTProtocol\.MSG\.DELTA[\s\S]{0,220}slotForMsg\(msg\)/.test(csrcQ) &&
+      globalThis.RTProtocol.MSG.DELTA === 'delta');
     check('queueDelta 全文件只有一个调用点、且不传参',
       (csrcQ.match(/queueDelta\(/g) || []).length === 2 &&
         !/queueDelta\([^)]/.test(csrcQ.replace('function queueDelta(', '')),
@@ -5200,13 +5221,13 @@ await (async () => {
   {
     const optSrc = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
     const optHtmlSrc = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
+    const domSrc = readFileSync(new URL('../lib/content-dom.js', import.meta.url), 'utf8');
     check('预览宽度兜底走 DEFAULT_SETTINGS（不写死 460）',
       !/Number\(s\.panelWidth\) \|\| 460/.test(optSrc) &&
-        /Number\(s\.panelWidth\) \|\| DEFAULT_SETTINGS\.panelWidth/.test(optSrc));
+        /Number\(prefs\.panelWidth\) \|\| 320/.test(domSrc));
     check('预览与表单支持原文区和结果区任意整数高度且不把 0 吞成默认值',
-      !/Number\(s\.panelMaxHeight\) \|\| (?:46|50)/.test(optSrc) &&
-        /Number\.isFinite\(smhRaw\)/.test(optSrc) &&
-        /Number\.isFinite\(mhRaw\)/.test(optSrc) &&
+      /Number\.isFinite\(v\) \? Math\.min\(100, Math\.max\(0, Math\.round\(v\)\)\) : 33/.test(domSrc) &&
+        /Number\.isFinite\(v\) \? Math\.min\(100, Math\.max\(0, Math\.round\(v\)\)\) : 50/.test(domSrc) &&
         /id="s-src-maxh"[^>]*step="1"/.test(optHtmlSrc) &&
         /id="s-maxh"[^>]*step="1"/.test(optHtmlSrc));
   }
@@ -5423,10 +5444,14 @@ section('批次 A 闭环：用户可见修复的行为断言');
     }
   }
 
-  /* 设置页预览的语言下拉必须走共享名字表，不再直接显示代码。 */
+  /* 设置页预览直接跑真实 content 面板，语言候选也来自同一份 renderLangOptions。 */
   const optNowAll = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
-  check('效果预览的语言候选走 currentLangMap()/targetDisplayOf',
-    /const rows = currentLangMap\(\)/.test(optNowAll) && /o\.textContent = row\.name \|\| row\.code/.test(optNowAll));
+  const slotsNow = readFileSync(new URL('../lib/content-slots.js', import.meta.url), 'utf8');
+  check('效果预览的语言候选走真面板的 orderedLangCodes()/langDisplayOf()',
+    /function renderLangOptions\(/.test(slotsNow) &&
+      /orderedLangCodes\(prefs\.langOrder, targetLangs\)/.test(slotsNow) &&
+      /o\.textContent = langDisplayOf\(code\)/.test(slotsNow) &&
+      /window\.previewShowSample\(/.test(optNowAll));
   check('目标语言或显示名变化会重绘效果预览',
     /state\.settings\.targetLang = value;[\s\S]{0,220}renderPanelPreview\(\)/.test(optNowAll) &&
       /delete state\.settings\.targetNames\[code\];[\s\S]{0,80}renderPanelPreview\(\)/.test(optNowAll));
@@ -5608,7 +5633,9 @@ section('变异测试补盲（2026-11-16，注入 bug 实测的 9 个漏网）')
 
   check('pack.py 白名单只有 lib/_locales/icons（docs 不许进包）',
     /DIRS\s*=\s*\["lib",\s*"_locales",\s*"icons"\]/.test(packPy2));
-  check('done 回包必须用 wantId', /type: 'done',\s*configId: wantId/.test(bgSrc2));
+  check('done 回包必须用 wantId',
+    /type: RTProtocol\.MSG\.DONE,\s*configId: wantId/.test(bgSrc2) &&
+      globalThis.RTProtocol.MSG.DONE === 'done');
   {
     const r = await localizeResult({
       error: 'old', errorCode: 'fallback', errorParams: [],
@@ -5713,12 +5740,14 @@ section('批次 D 闭环：隐私、跨浏览器边界与文档一致性');
     ctD.includes("window.addEventListener('scroll', onShotScroll, true)")
       && ctD.includes("window.removeEventListener('scroll', onShotScroll, true)")
       && ctD.includes('shotBitmapAtRelease(dataUrl, scrolled)')
-      && /msg.type === 'rt-capture'/.test(bgD)
-      && /captureVisibleTab\(windowId/.test(bgD), String(bgD.includes('rt-capture')));
+      && /msg\.type === RTProtocol\.MSG\.CAPTURE/.test(bgD)
+      && /captureVisibleTab\(windowId/.test(bgD)
+      && globalThis.RTProtocol.MSG.CAPTURE === 'rt-capture',
+    String(bgD.includes('RTProtocol.MSG.CAPTURE')));
   check('删槽后仍有在途配置：保留 busy，不读旧缓存、不清成空闲',
     /const stillBusy = slots\.filter\([\s\S]*?if \(stillBusy\.length\)/.test(ctD)
       && ctD.includes('resultCache.delete(configId)')
-      && ctD.includes("port.postMessage({ type: 'abort', configId })"));
+      && ctD.includes('port.postMessage({ type: RTProtocol.MSG.ABORT, configId })'));
   check('单条重试 / 新增配置走 partial，后台按 configId 中止而不整批作废',
     ctD.includes('partial: !!(opts && opts.partial)')
       && ctD.includes('{ keepTop: keepScrollRef, partial: true }')
@@ -5877,6 +5906,462 @@ section('请求字段：内置模板的严格识别与定点编辑');
   }
 }
 
+console.log('\n优化回归：转义快路径 / 路径下标 / CRLF / 密钥识别 / 上限');
+{
+  eq('escapeJsonString 快路径无变化', escapeJsonString('plain/base64+/='), 'plain/base64+/=');
+  eq('escapeJsonString 仍转义引号/反斜杠/控制字符',
+    escapeJsonString('a"b\\c\n\t\u0001'), 'a\\"b\\\\c\\n\\t\\u0001');
+  eq('stripDataUrl 普通含逗号文本不截断', stripDataUrl('hello,world'), 'hello,world');
+  eq('stripDataUrl 正常剥离 data URL', stripDataUrl('data:image/png;base64,AAAA'), 'AAAA');
+  eq('extractContent 支持负数数组下标',
+    extractContent({ a: ['x', 'y'] }, 'a[-1]').text, 'y');
+  const crlfMap = extractLangMap('#@lang\r\n# EN = English\r\n\r\nbody');
+  eq('extractLangMap 兼容 CRLF', crlfMap && crlfMap.map.EN, 'English');
+  check('isSecretVar 覆盖 token/secret/password', isSecretVar('accessToken') && isSecretVar('clientSecret') && isSecretVar('password'));
+  check('isSecretVar 不误伤普通变量', !isSecretVar('model') && !isSecretVar('target'));
+  eq('normalizeMaxTokens 超大值钳制', normalizeMaxTokens(1e308), 1000000);
+  eq('parsePath 未闭合括号不返回残缺路径', parsePath('choices[0.message'), []);
+  eq('extractContent 兼容对象数字键', extractContent({ a: { '0': 'x' } }, 'a[0]').text, 'x');
+  const maskedHeaders = maskRequest({
+    url: 'https://x', headers: { 'x-api-key': 'sk-secret-123456', 'x-auth-token': 'tok-abcdef' }, body: ''
+  }, {}).headers;
+  check('非标准鉴权头也整体打码',
+    maskedHeaders['x-api-key'].includes('已隐藏') && maskedHeaders['x-auth-token'].includes('已隐藏'),
+    maskedHeaders);
+  const phState = importState(JSON.stringify({ configs: DEFAULT_CONFIGS, settings: { panelHeight: 99999 } }));
+  check('panelHeight 导入时被钳制在合法范围', phState.settings.panelHeight === 2000, phState.settings.panelHeight);
+}
+
+/* ============================================================================
+ * 安全小项（2026-12-17）：后台 detail 源头清洗 + redact 结构兜底 + 引擎/适配器错误边界。
+ * background.js 顶部有 chrome.* 副作用，node 不能直接 import，所以纯函数放在
+ * lib/redact.js 导出、background 调用，这里直接 import 测；background 侧用源码正则钉死。
+ * ========================================================================== */
+section('安全小项：后台 detail 源头清洗与凭据结构兜底（2026-12-17）');
+{
+  const redact = await import('../lib/redact.js');
+  const {
+    redactDetailText, redactUrlQuery, redactUrlUserInfo, redactUrlFragment,
+    redactBareCredentialPairs, redactBearerTokens, diagnosticVarsForRequest, maskRequest,
+    maskSecret, redactErrorText, maskDiagnosticText
+  } = redact;
+
+  /* 任务点名主用例：带 ?token=...&a=1 的 URL detail 洗成 ?token=***&a=1，路径保留 */
+  const urlDetail = 'https://example.com/some/path?token=abc123secret&a=1';
+  check('redactUrlQuery 把 query token 打成 *** 且保留后续参数',
+    redactUrlQuery(urlDetail) === 'https://example.com/some/path?token=***&a=1',
+    redactUrlQuery(urlDetail));
+  check('redactDetailText 同样清洗 URL detail 并保留域名+路径',
+    redactDetailText(urlDetail) === 'https://example.com/some/path?token=***&a=1',
+    redactDetailText(urlDetail));
+
+  const longUrl = 'https://api.example.com/v1/chat/completions?token=sk-abcdef123456&model=gpt';
+  check('保留域名与路径，只遮 token 值',
+    redactDetailText(longUrl) === 'https://api.example.com/v1/chat/completions?token=***&model=gpt',
+    redactDetailText(longUrl));
+
+  /* 普通错误消息原样（英文 / 中文），不许过度打码 */
+  const enErr = 'Could not establish connection. Receiving end does not exist.';
+  check('普通英文错误消息不变', redactDetailText(enErr) === enErr);
+  const cnErr = '当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。';
+  check('普通中文错误消息不变', redactDetailText(cnErr) === cnErr);
+
+  /* 真实形态：浏览器错误文案后面拼了带 token 的 URL */
+  const realDetail = redactDetailText(
+    'Could not establish connection. Receiving end does not exist. (https://example.com/page?token=tok123456&a=1)');
+  check('错误文案 + 带 token 的 URL 一起洗，文案与路径保留',
+    realDetail.includes('Receiving end does not exist') &&
+    realDetail.includes('https://example.com/page?token=***&a=1') &&
+    !realDetail.includes('tok123456'), realDetail);
+
+  /* URL userinfo：https://user:pass@host */
+  const ui = redactDetailText('https://alice:pass123456@example.com/secret/path');
+  check('userinfo 密码被遮、用户名/域名/路径保留',
+    ui === 'https://alice:***@example.com/secret/path' && !ui.includes('pass123456'), ui);
+  check('redactUrlUserInfo 单独导出可用',
+    redactUrlUserInfo('https://u:p@h/x') === 'https://u:***@h/x');
+  check('无密码段的 user@host 不误伤',
+    redactDetailText('https://alice@example.com/path') === 'https://alice@example.com/path');
+
+  /* URL fragment：#access_token=...（OAuth 隐式流） */
+  const frag = redactDetailText('https://example.com/cb#access_token=fragsecret123&token_type=bearer');
+  check('fragment 里的 access_token 被遮、其它 fragment 参数保留',
+    frag === 'https://example.com/cb#access_token=***&token_type=bearer' &&
+    !frag.includes('fragsecret123'), frag);
+  check('redactUrlFragment 单独导出可用',
+    redactUrlFragment('#token=abc12345&a=1') === '#token=***&a=1');
+
+  /* 裸 name=value：错误消息把凭据对拼进文本（没有 ?/& 前缀） */
+  const bare = redactDetailText('Error: fetch failed token=baresecret123 now');
+  check('裸写 token=value 也被遮', bare === 'Error: fetch failed token=*** now', bare);
+  const xkey = redactDetailText('header x-api-key=sk-abcdef123456 rejected');
+  check('x-api-key 这类带前缀的名字也覆盖', xkey === 'header x-api-key=*** rejected', xkey);
+  check('redactBareCredentialPairs 单独导出可用',
+    redactBareCredentialPairs('session=abc12345') === 'session=***');
+  check('monkey= 里的 key 后缀不误伤（不过度打码）',
+    redactDetailText('monkey=abc12345 is fine') === 'monkey=abc12345 is fine');
+
+  /* Authorization 方案凭据：Bearer / Basic 令牌本体 */
+  check('Bearer 令牌在任意文本里被遮、方案名保留',
+    redactDetailText('Authorization: Bearer sk-abcdef123456') === 'Authorization: Bearer ***',
+    redactDetailText('Authorization: Bearer sk-abcdef123456'));
+  check('redactBearerTokens 单独导出可用',
+    redactBearerTokens('Basic dXNlcjpwYXNzMTIz') === 'Basic ***');
+  check('短 Bearer 片段不误伤普通英文',
+    redactDetailText('the Bearer token expired') === 'the Bearer token expired');
+
+  /* session / auth / cookie 查询参数 */
+  const sess = redactDetailText('https://h/p?session=abc12345&auth=xyz98765&cookie=ck123456&a=1');
+  check('session/auth/cookie 查询参数都遮',
+    sess === 'https://h/p?session=***&auth=***&cookie=***&a=1', sess);
+
+  /* 幂等 + 空值安全 + 非字符串归一 */
+  const once = redactDetailText('https://h/p?token=secret123&a=1#access_token=frag123456');
+  check('清洗幂等（洗两遍结果一致）', redactDetailText(once) === once, once);
+  check('空串 / null / undefined 不抛且返回空串',
+    redactDetailText('') === '' && redactDetailText(null) === '' && redactDetailText(undefined) === '');
+  check('非字符串入参被 String 归一', redactDetailText(12345) === '12345');
+
+  /* maskSecret 旧口径钉死：前 6 字符 + 标记；≤6 字符整体 ***；空值占位 */
+  check('maskSecret 旧口径不变（前 6 字符 + … (已隐藏)）',
+    maskSecret('abcdefghijkl') === 'abcdef… (已隐藏)', maskSecret('abcdefghijkl'));
+  check('maskSecret 短值整体 ***', maskSecret('ab') === '***' && maskSecret('abcdef') === '***');
+  check('maskSecret 空值占位不变', maskSecret('') === '(还没填)' && maskSecret(null) === '(还没填)');
+
+  /* diagnosticVarsForRequest 覆盖 userinfo 密码与 fragment token */
+  const diag = diagnosticVarsForRequest({}, {
+    url: 'https://alice:pass123456@h/p?token=tok123456#access_token=frag123456'
+  });
+  check('diagnosticVars 补 userinfo 密码', Object.values(diag).includes('pass123456'), JSON.stringify(diag));
+  check('diagnosticVars 补 fragment token', Object.values(diag).includes('frag123456'), JSON.stringify(diag));
+  check('diagnosticVars 仍补 query token（回归）', Object.values(diag).includes('tok123456'));
+  const maskedUrl = maskRequest({
+    url: 'https://alice:pass123456@h/p?token=tok123456#access_token=frag123456'
+  }, {}).url;
+  check('maskRequest 盖住 userinfo/fragment 且保留用户名/域名/路径',
+    !maskedUrl.includes('pass123456') && !maskedUrl.includes('frag123456') &&
+    maskedUrl.includes('alice:') && maskedUrl.includes('@h/p'), maskedUrl);
+
+  /* redactErrorText / maskDiagnosticText 的结构兜底：写死在错误文案里、没走 vars 的凭据 */
+  const hardcodedErr = '请求失败 https://h/p?token=hardcodedtoken123';
+  check('redactErrorText 兜住写死在错误文案里的 query token',
+    redactErrorText(hardcodedErr, {}).includes('token=***') &&
+    !redactErrorText(hardcodedErr, {}).includes('hardcodedtoken123'));
+  check('maskDiagnosticText 同样有结构兜底',
+    !maskDiagnosticText('raw token=diagsecret123', {}).includes('diagsecret123'));
+  const known = redactErrorText('bad key=sk-test-123456', { apiKey: 'sk-test-123456' });
+  check('已知变量值仍保留 maskSecret 标记口径',
+    known.includes('已隐藏') && !known.includes('sk-test-123456'), known);
+}
+
+section('安全小项：background.js 全部 detail 出口在源头过 cleanDetail（源码钉死）');
+{
+  const bg = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
+
+  check('background.js 从 lib/redact.js 导入 redactDetailText',
+    /import\s*\{[^}]*redactDetailText[^}]*\}\s*from\s*'\.\/lib\/redact\.js'/.test(bg));
+  check('background.js 定义了 cleanDetail 统一入口',
+    /function cleanDetail\(value\)\s*\{\s*return redactDetailText\(value\);\s*\}/.test(bg));
+
+  /* sendTabCommand 4 个 + 剪贴板 1 个 + 截图 4 个 = 9 个 detail 返回点 */
+  const detailSites = (bg.match(/detail: cleanDetail\(/g) || []).length;
+  check('全部 9 个 detail 返回点都包了 cleanDetail', detailSites === 9, '实际 ' + detailSites);
+  check('不再有裸的 detail: detail || tabUrl 回传', !/detail:\s*detail\s*\|\|\s*tabUrl/.test(bg));
+  check('不再有裸的 detail: tabUrl || 回传', !/detail:\s*tabUrl\s*\|\|/.test(bg));
+
+  /* 截图失败转发给 content 面板的 error 也先洗（content 会拼进状态栏） */
+  check('截图失败转发 content 的 error 先清洗',
+    /type:\s*RTProtocol\.MSG\.SHOT_TRANSLATE,\s*error:\s*cleanDetail\(detail\)/.test(bg) &&
+      globalThis.RTProtocol.MSG.SHOT_TRANSLATE === 'rt-shot-translate');
+
+  /* onMessage 两个 popup 快捷操作的 unexpected catch 兜底 */
+  const unexpectedSites = (bg.match(/reason:\s*RTProtocol\.REASON\.UNEXPECTED,\s*error:\s*cleanDetail\(/g) || []).length;
+  check('onMessage 两个 unexpected catch 的 error 都清洗',
+    unexpectedSites === 2 && globalThis.RTProtocol.REASON.UNEXPECTED === 'unexpected',
+    '实际 ' + unexpectedSites);
+
+  /* 端口 fatal / OCR catch / 翻译 fatal 的动态 message 都过 cleanDetail */
+  const messageSites = (bg.match(/message:\s*cleanDetail\(/g) || []).length;
+  check('端口/OCR/翻译 fatal 的动态 message 都过 cleanDetail（≥3）', messageSites >= 3, '实际 ' + messageSites);
+
+  /* commands / contextMenu 不直接回 detail，它们复用同一对 dispatch，清洗在共享函数里 */
+  check('commands 快捷键走共享 dispatch（hotkey 标记）',
+    /await dispatchClipboardOcr\(tab, 'hotkey'\)/.test(bg) &&
+    /await dispatchShotTranslate\(tab, \{ relayCaptureErrorToTab: true \}\)/.test(bg));
+  check('contextMenu 走同一对共享 dispatch',
+    /dispatchClipboardOcr\(tab\)/.test(bg) &&
+    /dispatchShotTranslate\(tab, \{ relayCaptureErrorToTab: true \}\)/.test(bg));
+}
+
+section('安全小项：引擎/适配器错误边界行为断言（fetch 桩，不发真实网络）');
+{
+  const engine = await import('../lib/engine.js');
+  const adapters = await import('../lib/adapters.js');
+  const { runRequest, previewRequest } = engine;
+  const { runAdapter, setBingBase, resetBingSession } = adapters;
+  const origFetch = globalThis.fetch;
+  try {
+    /* runRequest 的 fetch 异常 catch：错误消息里带写死的 URL query token */
+    globalThis.fetch = async (url) => { throw new TypeError('fetch failed: ' + url); };
+    const rThrow = await runRequest({
+      requestText: 'curl "https://api.example.com/v1/chat?token=hardcodedtoken123456" ' +
+        '-H "Authorization: Bearer {{apiKey}}" -d "hi"',
+      vars: { apiKey: 'sk-user-secret-9999' },
+      timeoutMs: 3000
+    });
+    check('fetch 抛错时结果仍有错误结构', rThrow.ok === false && !!rThrow.error);
+    check('fetch 异常消息里的写死 token 被遮蔽（含 errorParams）',
+      !JSON.stringify(rThrow).includes('hardcodedtoken123456') &&
+      JSON.stringify(rThrow).includes('token=***'),
+      JSON.stringify(rThrow.errorParams));
+
+    /* HTTP 400 服务端回显 key：error 与 raw 都不出现原文 */
+    globalThis.fetch = async () => new Response(
+      JSON.stringify({ error: { message: 'bad key=sk-lib-secret-123456' } }),
+      { status: 400, headers: { 'content-type': 'application/json' } });
+    const r400 = await runRequest({
+      requestText: 'curl "https://api.example.com/v1/chat" -H "Authorization: Bearer {{apiKey}}" -d "hi"',
+      vars: { apiKey: 'sk-lib-secret-123456' },
+      timeoutMs: 3000
+    });
+    check('HTTP 400 回显 key 时 error/raw 不含原文且带遮蔽标记',
+      !JSON.stringify(r400).includes('sk-lib-secret-123456') &&
+      String(r400.error).includes('已隐藏'), r400.error);
+
+    /* previewRequest 的 rendered 保留真值（钉住 test-lib:3248 同款契约，渲染层不许打码） */
+    const pv = previewRequest('curl "https://x/y?token={{apiKey}}" -d "q={{text}}"',
+      { apiKey: 'sk-render-truth-123', text: '你好' }, '');
+    check('previewRequest.rendered 保留渲染真值（不打码）',
+      pv.rendered.includes('sk-render-truth-123') && pv.rendered.includes('你好'), pv.rendered);
+
+    /* Bing 适配器两步流程：会话 token 被 500 回显时整体结果不泄露 */
+    resetBingSession();
+    setBingBase('http://127.0.0.1:8799');
+    const bingHtml = '<!doctype html><html><head><script>var IG:"AABBCCDD11223344";</script></head>' +
+      '<body data-iid="translator.5023">' +
+      '<script>var params_AbusePreventionHelper = [1700000000000,"bingtoken123456789",3600000];</script>' +
+      '</body></html>';
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/translator')) {
+        return new Response(bingHtml, { status: 200, headers: { 'content-type': 'text/html' } });
+      }
+      if (u.includes('/ttranslatev3')) {
+        return new Response(JSON.stringify({ statusCode: 500, statusMessage: 'token bingtoken123456789 invalid' }),
+          { status: 500, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const bingErr = await runAdapter('bing', { text: 'hello', from: 'en', to: 'zh-Hans' });
+    check('Bing 500 回显会话 token 时整体结果不含原文',
+      bingErr.ok === false && !JSON.stringify(bingErr).includes('bingtoken123456789'),
+      JSON.stringify(bingErr.errorParams));
+
+    /* Bing 成功译文原样返回（正常译文不许打码） */
+    resetBingSession();
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes('/translator')) {
+        return new Response(bingHtml, { status: 200, headers: { 'content-type': 'text/html' } });
+      }
+      if (u.includes('/ttranslatev3')) {
+        return new Response(JSON.stringify([{ translations: [{ text: '你好世界' }] }]),
+          { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('not found', { status: 404 });
+    };
+    const bingOk = await runAdapter('bing', { text: 'hello world', from: 'en', to: 'zh-Hans' });
+    check('Bing 成功译文原样返回且结果不含会话 token',
+      bingOk.ok === true && bingOk.text === '你好世界' &&
+      !JSON.stringify(bingOk).includes('bingtoken123456789'), bingOk.text);
+    resetBingSession();
+  } finally {
+    globalThis.fetch = origFetch;
+    resetBingSession();
+  }
+}
+
+section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线与打包可加载');
+{
+  const P = globalThis.RTProtocol;
+  const readProto = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const bgSrc = readProto('../background.js');
+  const bridgeSrc = readProto('../frame-bridge.js');
+  const contentSrc = readContentSrc();
+  const manifest = JSON.parse(readProto('../manifest.json'));
+  const optionsHtml = readProto('../options.html');
+  const bundlePackSrc = readProto('./bundle-pack.mjs');
+  const protoSrc = readProto('../lib/protocol.js');
+
+  /* ---- 1) 全局出口与冻结 ---- */
+  check('RTProtocol 已挂 globalThis，且整体与三个分组都冻结',
+    !!P && Object.isFrozen(P) && Object.isFrozen(P.MSG) &&
+    Object.isFrozen(P.CHANNEL) && Object.isFrozen(P.REASON) && Object.isFrozen(P.ERR));
+  check('ERR 是 REASON 的同一冻结对象（错误码词表只有一份，避免漂移）', P.ERR === P.REASON);
+
+  /* ---- 2) 字面值逐字钉死（改值等于改线上协议） ---- */
+  const EXPECTED_MSG = {
+    HELLO: 'hello', TRANSLATE: 'translate', ABORT: 'abort', OCR: 'ocr',
+    READY: 'ready', START: 'start', DELTA: 'delta', DONE: 'done', FATAL: 'fatal',
+    OCR_STATUS: 'ocr-status', OCR_TEXT: 'ocr-text', OCR_ERROR: 'ocr-error', OCR_IMAGE: 'ocr-image',
+    POPUP_OCR_CLIPBOARD: 'rt-popup-ocr-clipboard', POPUP_SHOT_TRANSLATE: 'rt-popup-shot-translate',
+    STATE_WRITE: 'rt-state-write', CAPTURE: 'rt-capture', GET_ZOOM: 'rt-get-zoom', ZOOM: 'rt-zoom',
+    HOTKEY_TRANSLATE: 'hotkey-translate', TRANSLATE_SELECTION: 'rt-translate-selection',
+    OCR_CLIPBOARD: 'rt-ocr-clipboard', SHOT_TRANSLATE: 'rt-shot-translate',
+    FRAME_SELECTION: 'rt-frame-sel', OFFSCREEN_READ_IMAGE: 'read-image'
+  };
+  const EXPECTED_CHANNEL = { TRANSLATE_PORT: 'rt-translate', OFFSCREEN_TARGET: 'rt-offscreen' };
+  const EXPECTED_REASON = {
+    UNSUPPORTED_PAGE: 'unsupported-page', NEED_REFRESH: 'need-refresh', NO_TAB: 'no-tab',
+    CAPTURE_FAILED: 'capture-failed', FORBIDDEN: 'forbidden', UNEXPECTED: 'unexpected',
+    UNAVAILABLE: 'unavailable', NO_IMAGE: 'no-image', NO_WINDOW: 'no window'
+  };
+  const sameTable = (actual, expected) => {
+    const ak = Object.keys(actual);
+    const ek = Object.keys(expected);
+    return ak.length === ek.length && ek.every((k) => actual[k] === expected[k]) &&
+      ak.every((k) => typeof actual[k] === 'string' && actual[k].length > 0);
+  };
+  check('MSG 25 个字面值与线上协议逐字一致（无缺键/多键/空值）',
+    sameTable(P.MSG, EXPECTED_MSG), { actual: P.MSG, expected: EXPECTED_MSG });
+  check('CHANNEL 2 个通道名一致', sameTable(P.CHANNEL, EXPECTED_CHANNEL), P.CHANNEL);
+  check('REASON 9 个失败码一致', sameTable(P.REASON, EXPECTED_REASON), P.REASON);
+
+  /* ---- 3) 叶子值无重复冲突（ERR 是别名，不重复计数） ---- */
+  const allLeaves = [...Object.values(P.MSG), ...Object.values(P.CHANNEL), ...Object.values(P.REASON)];
+  const duplicated = allLeaves.filter((v, i) => allLeaves.indexOf(v) !== i);
+  check('协议表 36 个叶子值全局唯一、无重复冲突', allLeaves.length === 36 && duplicated.length === 0,
+    { count: allLeaves.length, duplicated });
+
+  /* ---- 4) 经典脚本形态 + background 副作用导入 ---- */
+  check('protocol.js 是无 import/export 的经典脚本（可直接作 content/frame-bridge 脚本）',
+    !/^\s*(import|export)\b/m.test(protoSrc));
+  check('background.js 以副作用 ESM import 引入 protocol.js',
+    /import\s+['"]\.\/lib\/protocol\.js['"];?/.test(bgSrc));
+
+  /* ---- 5) manifest 两个 content_scripts 入口的加载顺序 ---- */
+  const cs0 = manifest.content_scripts[0].js;
+  const cs1 = manifest.content_scripts[1].js;
+  check('入口[0]（顶层）在 panel-core 之后、content-state 之前加载 protocol.js',
+    cs0.indexOf('lib/protocol.js') > cs0.indexOf('lib/panel-core.js') &&
+    cs0.indexOf('lib/protocol.js') < cs0.indexOf('lib/content-state.js'), cs0);
+  check('入口[1]（all_frames 子 frame）精确为 [protocol.js, frame-bridge.js]',
+    manifest.content_scripts[1].all_frames === true &&
+    JSON.stringify(cs1) === JSON.stringify(['lib/protocol.js', 'frame-bridge.js']), cs1);
+
+  /* ---- 6) options.html 效果预览栈 ---- */
+  check('options.html 预览栈在 content 分片之前加载 protocol.js',
+    /<script\s+src="lib\/protocol\.js"\s+defer><\/script>/.test(optionsHtml) &&
+    optionsHtml.indexOf('lib/protocol.js') < optionsHtml.indexOf('lib/content-state.js'));
+
+  /* ---- 7) bundle-pack 合并顺序 / 保留独立文件 / 与 manifest 派生清单一致 ---- */
+  const cpBlock = bundlePackSrc.match(/const CONTENT_PARTS\s*=\s*\[([\s\S]*?)\];/);
+  const cpList = cpBlock ? [...cpBlock[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+  check('bundle-pack CONTENT_PARTS 首位是 lib/protocol.js', cpList[0] === 'lib/protocol.js', cpList);
+  check('bundle-pack CONTENT_PARTS 与 manifest[0] 派生的 contentParts() 完全一致（顺序也一致）',
+    JSON.stringify(cpList) === JSON.stringify(contentParts()), { cpList, manifest: contentParts() });
+  check('bundle-pack 保留独立 protocol.js（供子 frame 入口[1]），removable 两处过滤都跳过它',
+    /RETAIN_FILES\s*=\s*new Set\(\['lib\/protocol\.js'\]\)/.test(bundlePackSrc) &&
+    /!RETAIN_FILES\.has\(name\)/.test(bundlePackSrc) &&
+    /!RETAIN_FILES\.has\(rel\)/.test(bundlePackSrc));
+
+  /* ---- 8) 关键路径都引用常量（正向） ---- */
+  const bgTokens = [
+    'MSG.HELLO', 'MSG.TRANSLATE', 'MSG.ABORT', 'MSG.OCR', 'MSG.STATE_WRITE', 'MSG.CAPTURE',
+    'MSG.POPUP_SHOT_TRANSLATE', 'MSG.POPUP_OCR_CLIPBOARD', 'MSG.SHOT_TRANSLATE', 'MSG.OCR_CLIPBOARD',
+    'MSG.ZOOM', 'MSG.HOTKEY_TRANSLATE', 'MSG.TRANSLATE_SELECTION',
+    'REASON.UNSUPPORTED_PAGE', 'REASON.NEED_REFRESH', 'REASON.NO_TAB', 'REASON.CAPTURE_FAILED',
+    'REASON.FORBIDDEN', 'REASON.UNEXPECTED', 'REASON.UNAVAILABLE', 'REASON.NO_IMAGE', 'REASON.NO_WINDOW',
+    'CHANNEL.TRANSLATE_PORT', 'CHANNEL.OFFSCREEN_TARGET', 'MSG.OFFSCREEN_READ_IMAGE'
+  ];
+  check('background 关键消息分支/原因/通道都引用 RTProtocol 常量',
+    bgTokens.every((t) => bgSrc.includes('RTProtocol.' + t)),
+    bgTokens.filter((t) => !bgSrc.includes('RTProtocol.' + t)));
+  check('frame-bridge 收发都引用 FRAME_SELECTION 常量',
+    /type: RTProtocol\.MSG\.FRAME_SELECTION/.test(bridgeSrc) &&
+    /m\.type !== RTProtocol\.MSG\.FRAME_SELECTION/.test(bridgeSrc));
+  const contentTokens = [
+    'MSG.HELLO', 'MSG.READY', 'MSG.START', 'MSG.DELTA', 'MSG.DONE', 'MSG.FATAL',
+    'MSG.OCR_STATUS', 'MSG.OCR_TEXT', 'MSG.OCR_ERROR', 'MSG.OCR_IMAGE',
+    'MSG.ABORT', 'MSG.OCR', 'MSG.STATE_WRITE', 'MSG.CAPTURE', 'MSG.GET_ZOOM', 'MSG.ZOOM',
+    'MSG.HOTKEY_TRANSLATE', 'MSG.TRANSLATE_SELECTION', 'MSG.OCR_CLIPBOARD', 'MSG.SHOT_TRANSLATE',
+    'MSG.FRAME_SELECTION', 'CHANNEL.TRANSLATE_PORT'
+  ];
+  check('content 侧关键路径都引用 RTProtocol 常量',
+    contentTokens.every((t) => contentSrc.includes('RTProtocol.' + t)),
+    contentTokens.filter((t) => !contentSrc.includes('RTProtocol.' + t)));
+
+  /* ---- 9) 不再有裸 .type 比较字面量（反向，覆盖全部 36 个叶子值） ---- */
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const bareHits = [];
+  for (const wire of allLeaves) {
+    const re = new RegExp(`\\.type\\s*(?:===|!==)\\s*['"]${escRe(wire)}['"]`, 'g');
+    for (const [name, src] of [['background', bgSrc], ['frame-bridge', bridgeSrc], ['content', contentSrc]]) {
+      if (src.match(re)) bareHits.push(name + ': ' + wire);
+    }
+  }
+  check('background/frame-bridge/content 不再出现裸 .type 比较字面量（统一走 RTProtocol）',
+    bareHits.length === 0, bareHits);
+
+  /* ---- 10) 打包后仍可加载：真实 esbuild 走 bundle-pack 同款 content IIFE 拼接/打包 ---- */
+  const { build } = await import('esbuild');
+  const vm = await import('node:vm');
+  const nodeFs = await import('node:fs');
+  const nodeOs = await import('node:os');
+  const nodePath = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const tmpDir = nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'rt-proto-bundle-'));
+  try {
+    /* 10a. 独立经典脚本在 vm 里可直接加载并挂全局（content/frame-bridge 的加载方式） */
+    const standaloneSandbox = {};
+    vm.createContext(standaloneSandbox);
+    vm.runInContext(protoSrc, standaloneSandbox, { filename: 'lib/protocol.js' });
+    check('protocol.js 作为经典脚本在 vm 直接加载后挂出冻结 RTProtocol',
+      !!standaloneSandbox.RTProtocol && Object.isFrozen(standaloneSandbox.RTProtocol) &&
+      standaloneSandbox.RTProtocol.MSG.FRAME_SELECTION === 'rt-frame-sel');
+
+    /* 10b. content 拼接源经 esbuild 打成 IIFE（与 bundle-pack content 步同构），可编译 */
+    const contentBundle = await build({
+      stdin: { contents: contentSrc, resolveDir: process.cwd(), sourcefile: 'content-bundle.js' },
+      bundle: true, format: 'iife', target: ['chrome110', 'firefox140'],
+      charset: 'utf8', minify: true, write: false
+    });
+    const contentCode = contentBundle.outputFiles[0].text;
+    let contentCompiles = true;
+    try { new vm.Script(contentCode, { filename: 'content.bundle.js' }); }
+    catch { contentCompiles = false; }
+    check('打包后的 content IIFE 可编译，且保留 RTProtocol 全局与线值',
+      contentCompiles && contentCode.includes('RTProtocol') &&
+      contentCode.includes('rt-frame-sel') && contentCode.includes('unsupported-page'));
+
+    /* 10c. 执行打包产物：protocol 是拼接后的第一条用户语句，先于 DOM/chrome 初始化；
+       后续 content 初始化在 Node 缺 DOM 可能抛错，这里只断言协议全局已存活。 */
+    const runSandbox = {};
+    vm.createContext(runSandbox);
+    let runErr = null;
+    try {
+      vm.runInContext(contentCode, runSandbox, { filename: 'content.bundle.js', timeout: 5000 });
+    } catch (e) { runErr = String((e && e.message) || e); }
+    check('content bundle 执行后 RTProtocol 仍挂出且字面值正确（后续缺 DOM 报错可接受）',
+      !!runSandbox.RTProtocol && runSandbox.RTProtocol.MSG.HELLO === 'hello' &&
+      runSandbox.RTProtocol.MSG.FRAME_SELECTION === 'rt-frame-sel' &&
+      runSandbox.RTProtocol.REASON.NO_WINDOW === 'no window', runErr);
+
+    /* 10d. background ESM 打包（含副作用 import）内联 protocol，未被 tree-shake */
+    const bgBundle = await build({
+      entryPoints: [fileURLToPath(new URL('../background.js', import.meta.url))],
+      bundle: true, format: 'esm', platform: 'browser', target: ['chrome110', 'firefox140'],
+      charset: 'utf8', minify: true, write: false, absWorkingDir: process.cwd()
+    });
+    const bgCode = bgBundle.outputFiles[0].text;
+    check('background ESM bundle 内联了 protocol（副作用 import 保留，线值在产物里）',
+      bgCode.includes('RTProtocol') && bgCode.includes('rt-frame-sel') &&
+      bgCode.includes('rt-popup-shot-translate') && bgCode.includes('unsupported-page'));
+  } finally {
+    nodeFs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
 console.log('\n' + '='.repeat(46));
 console.log(`通过 ${passed} 项，失败 ${failed} 项`);
 console.log('='.repeat(46));
@@ -5888,3 +6373,8 @@ try {
 } catch { /* 计数失败不影响测试结论 */ }
 
 process.exit(failed === 0 ? 0 : 1);
+
+/* 协议常量要在所有 `new Function(...)` 抽取沙箱里可见。ESM 的 import 声明会提升到
+   模块体之前求值，所以这行虽写在文件末尾，仍会在任何测试运行前执行，把
+   globalThis.RTProtocol 挂好（纯追加，不改既有 import 块）。 */
+import '../lib/protocol.js';

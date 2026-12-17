@@ -1,5 +1,15 @@
-/* The browser sizes the toolbar popup from its contents (400 CSS px width). */
+/* The browser sizes the toolbar popup from its contents (400 CSS px width).
+   Must stay a fixed width: 100vw / max-width:100vw creates a cyclic dependency with the
+   intrinsic action-popup viewport and collapses the popup to a narrow strip. */
 body { width: 400px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 @supports not (-moz-appearance: none) {
   body { max-width: 100%; }
 }
@@ -28,9 +38,11 @@ mdui-top-app-bar.popup-top {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 10px 0 8px;
+  padding-block: 0;
+  padding-inline-start: 8px;
+  padding-inline-end: 10px;
 }
-mdui-top-app-bar.popup-top > :not(:last-child) { margin-right: 0; }
+mdui-top-app-bar.popup-top > :not(:last-child) { margin-inline-end: 0; }
 .popup-top-tabs {
   align-self: stretch;
   height: 47px;
@@ -111,8 +123,8 @@ mdui-card.popup-card {
 .popup-controls mdui-select::part(text-field__container) {
   min-height: 46px;
   height: 46px;
-  padding-left: 12px;
-  padding-right: 6px;
+  padding-inline-start: 12px;
+  padding-inline-end: 6px;
 }
 .popup-controls mdui-select::part(text-field__input) {
   padding-block: 11px;
@@ -132,7 +144,9 @@ mdui-card.popup-card {
 .popup-controls mdui-menu-item::part(container) {
   min-height: 32px;
   height: auto;
-  padding: 6px 10px 6px 8px;
+  padding-block: 6px;
+  padding-inline-start: 8px;
+  padding-inline-end: 10px;
 }
 .popup-controls mdui-menu-item::part(icon),
 .popup-controls mdui-menu-item::part(selected-icon) {
@@ -161,7 +175,10 @@ mdui-card.popup-card {
 }
 #txt::part(container) {
   align-items: flex-start;
-  padding: 10px 0 0 12px;
+  padding-block-start: 10px;
+  padding-block-end: 0;
+  padding-inline-start: 12px;
+  padding-inline-end: 0;
 }
 /* Keep the label in the outline while MDUI renders the native placeholder. */
 #txt::part(prefix) {
@@ -183,8 +200,12 @@ mdui-card.popup-card {
 #txt[focused]::part(prefix) { color: rgb(var(--mdui-color-primary)); }
 #txt::part(input) {
   margin-top: 0;
-  /* Keep text wrapping stable as the clear button appears. */
-  padding: 0 calc(var(--popup-clear-size) + var(--popup-clear-inset) + 4px) 10px 0;
+  /* Keep text wrapping stable as the clear button appears.
+     右侧内距给清除按钮留位（按钮用 inset-inline-end 定位），故用逻辑属性。 */
+  padding-block-start: 0;
+  padding-block-end: 10px;
+  padding-inline-end: calc(var(--popup-clear-size) + var(--popup-clear-inset) + 4px);
+  padding-inline-start: 0;
   font-size: 14px;
   line-height: 1.55;
   min-height: 78px;
@@ -256,6 +277,13 @@ mdui-card.popup-card#translation:has(> .popup-request-details:not([hidden])) {
   display: flex; justify-content: space-between; align-items: center;
   gap: 8px; font-size: 14px; font-weight: 650; min-height: 30px;
 }
+/* 无配置失败卡的主引导按钮：占满卡片宽度，视觉上与文字重试按钮区分开。 */
+.popup-open-options {
+  display: flex;
+  width: 100%;
+  margin-block-start: 6px;
+}
+.popup-open-options::part(button) { width: 100%; }
 
 .popup #status { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
 #go-label, #clear-label, .popup #status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -278,7 +306,7 @@ mdui-card.popup-card#translation:has(> .popup-request-details:not([hidden])) {
   margin: 0; min-width: 0; font-family: var(--mono); color: var(--text);
   word-break: normal; overflow-wrap: anywhere;
 }
-.popup-diagnostic-fields dd.warn { color: #b45309; }
+.popup-diagnostic-fields dd.warn { color: #92400e; }
 .popup-diagnostic-fields dd.err { color: var(--m3-error, #ba1a1a); }
 :root[data-theme=dark] .popup-diagnostic-fields dd.warn { color: #fbbf24; }
 :root[data-theme=dark] .popup-diagnostic-fields dd.err { color: var(--m3-error, #ffb4ab); }

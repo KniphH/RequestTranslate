@@ -14,6 +14,7 @@
  *              ｜ { type:'ocr-image', dataUrl, bytes }（「禁用外置 OCR」时的直传）
  */
 
+import './lib/protocol.js';
 import { loadState, pickRequestConfig, canTranslateImage, normalizeHistoryMax, buildVars, commitStateOperation } from './lib/store.js';
 import { requestChain, planRequestAttempts } from './lib/requests.js';
 import { runRequest } from './lib/engine.js';
@@ -28,13 +29,17 @@ import {
 import { readClipboardImage as readClipboardInPage, errText as clipErrText } from './lib/clipboard-read.js';
 import { msg as tMsg, invalidateI18nCache } from './lib/i18n-msg.js';
 import { localizeResult } from './lib/localize.js';
+import { redactDetailText } from './lib/redact.js';
 // 顶栏那个「目标语言」下拉的候选。页面那边 import 不了模块，只能这样捎过去，
 // 免得在 content.js 里手抄一份 —— 加了语言两处就对不上了。
 import { TARGET_PRESETS } from './lib/template.js';
 
-const PORT_NAME = 'rt-translate';
-const MENU_ID = 'rt-translate-selection';
-const BACKGROUND_STATE_OPTIONS = { localOnly: true };
+/* 共享消息协议常量（lib/protocol.js：经典脚本挂 globalThis.RTProtocol，ESM 副作用导入后读取）。 */
+const RTProtocol = globalThis.RTProtocol;
+
+const PORT_NAME = RTProtocol.CHANNEL.TRANSLATE_PORT;
+const MENU_ID = RTProtocol.MSG.TRANSLATE_SELECTION;
+const BACKGROUND_STATE_OPTIONS = { localOnly: true, skipBaseline: true };
 
 /* ---- 右键菜单 ---- */
 
@@ -113,6 +118,13 @@ function isMissingReceiverError(err) {
   return /Receiving end does not exist|Could not establish connection|message port closed/i.test(String((err && err.message) || err || ''));
 }
 
+/* 回传 popup / 面板的 detail 在后台源头统一清洗：tab.url 或浏览器错误消息里可能带
+   ?token= / session= / userinfo / fragment 凭据，popup 渲染时还会再洗一遍（双保险）。
+   只遮蔽值、保留域名路径与参数名；入参为空时返回空串，调用处的兜底文案保证 detail 非空。 */
+function cleanDetail(value) {
+  return redactDetailText(value);
+}
+
 async function getActiveTab() {
   const [normalFocused] = await chrome.tabs.query({ active: true, lastFocusedWindow: true, windowType: 'normal' });
   if (normalFocused && typeof normalFocused.id === 'number') return normalFocused;
@@ -142,9 +154,9 @@ async function sendTabCommand(tab, payload) {
     if (isRestrictedPageUrl(tabUrl)) {
       return {
         ok: false,
-        reason: 'unsupported-page',
+        reason: RTProtocol.REASON.UNSUPPORTED_PAGE,
         error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
-        detail: detail || tabUrl
+        detail: cleanDetail(detail || tabUrl || 'tabs.sendMessage failed')
       };
     }
     if (isMissingReceiverError(err) && CONTENT_SCRIPT_FILES.length && chrome.scripting?.executeScript) {
@@ -159,24 +171,24 @@ async function sendTabCommand(tab, payload) {
             /^(chrome|edge|about|devtools):/i.test(tabUrl)) {
           return {
             ok: false,
-            reason: 'unsupported-page',
+            reason: RTProtocol.REASON.UNSUPPORTED_PAGE,
             error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
-            detail: injectDetail || detail || tabUrl || 'scripting.executeScript rejected'
+            detail: cleanDetail(injectDetail || detail || tabUrl || 'scripting.executeScript rejected')
           };
         }
         return {
           ok: false,
-          reason: 'need-refresh',
+          reason: RTProtocol.REASON.NEED_REFRESH,
           error: await tMsg('popup_page_refresh', '当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。'),
-          detail: injectDetail || detail || tabUrl || 'scripting.executeScript failed'
+          detail: cleanDetail(injectDetail || detail || tabUrl || 'scripting.executeScript failed')
         };
       }
     }
     return {
       ok: false,
-      reason: 'need-refresh',
+      reason: RTProtocol.REASON.NEED_REFRESH,
       error: await tMsg('popup_page_refresh', '当前网页尚未注入脚本或扩展刚更新，请刷新网页后重试。'),
-      detail: detail || tabUrl || 'tabs.sendMessage failed'
+      detail: cleanDetail(detail || tabUrl || 'tabs.sendMessage failed')
     };
   }
 }
@@ -185,30 +197,30 @@ async function dispatchClipboardOcr(tab, via = '') {
   if (!tab || typeof tab.id !== 'number') {
     return {
       ok: false,
-      reason: 'no-tab',
+      reason: RTProtocol.REASON.NO_TAB,
       error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。'),
-      detail: tab ? 'missing tab.id' : 'no active tab found'
+      detail: cleanDetail(tab ? 'missing tab.id' : 'no active tab found')
     };
   }
-  return sendTabCommand(tab, via ? { type: 'rt-ocr-clipboard', via } : { type: 'rt-ocr-clipboard' });
+  return sendTabCommand(tab, via ? { type: RTProtocol.MSG.OCR_CLIPBOARD, via } : { type: RTProtocol.MSG.OCR_CLIPBOARD });
 }
 
 async function dispatchShotTranslate(tab, { relayCaptureErrorToTab = false } = {}) {
   if (!tab || typeof tab.id !== 'number') {
     return {
       ok: false,
-      reason: 'no-tab',
+      reason: RTProtocol.REASON.NO_TAB,
       error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。'),
-      detail: tab ? 'missing tab.id' : 'no active tab found'
+      detail: cleanDetail(tab ? 'missing tab.id' : 'no active tab found')
     };
   }
   const tabUrl = tab.url || tab.pendingUrl || '';
   if (!relayCaptureErrorToTab && isRestrictedPageUrl(tabUrl)) {
     return {
       ok: false,
-      reason: 'unsupported-page',
+      reason: RTProtocol.REASON.UNSUPPORTED_PAGE,
       error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
-      detail: tabUrl || 'restricted url'
+      detail: cleanDetail(tabUrl || 'restricted url')
     };
   }
   let dataUrl;
@@ -219,25 +231,26 @@ async function dispatchShotTranslate(tab, { relayCaptureErrorToTab = false } = {
   } catch (err) {
     const detail = String((err && err.message) || err || '');
     if (relayCaptureErrorToTab) {
-      await chrome.tabs.sendMessage(tab.id, { type: 'rt-shot-translate', error: detail }).catch(() => {});
+      /* 这条 error 会被 content 侧直接拼进截图失败状态栏，先在后台源头洗一遍。 */
+      await chrome.tabs.sendMessage(tab.id, { type: RTProtocol.MSG.SHOT_TRANSLATE, error: cleanDetail(detail) }).catch(() => {});
     }
     if (isRestrictedPageUrl(tabUrl) || /Cannot access|extension manifest/i.test(detail) ||
         detail.includes('chrome://') || detail.includes('edge://')) {
       return {
         ok: false,
-        reason: 'unsupported-page',
+        reason: RTProtocol.REASON.UNSUPPORTED_PAGE,
         error: await tMsg('popup_page_unsupported', '当前页面属于浏览器内部页或受限页面，无法使用该操作，请在普通网页中使用。'),
-        detail: detail || tabUrl || 'captureVisibleTab restricted'
+        detail: cleanDetail(detail || tabUrl || 'captureVisibleTab restricted')
       };
     }
     return {
       ok: false,
-      reason: 'capture-failed',
+      reason: RTProtocol.REASON.CAPTURE_FAILED,
       error: await tMsg('popup_page_capture_failed', '无法截取当前标签页画面，请确认标签页可见且未被系统限制。'),
-      detail: detail || tabUrl || 'captureVisibleTab failed'
+      detail: cleanDetail(detail || tabUrl || 'captureVisibleTab failed')
     };
   }
-  return sendTabCommand(tab, { type: 'rt-shot-translate', dataUrl });
+  return sendTabCommand(tab, { type: RTProtocol.MSG.SHOT_TRANSLATE, dataUrl });
 }
 
 /* 全局快捷键（可在 edge://extensions/shortcuts 改）：选区在页面那边，后台只转发；
@@ -250,7 +263,7 @@ chrome.commands.onCommand.addListener(async (command) => {
     if (!tab) return;
 
     if (command === 'translate-selection') {
-      await chrome.tabs.sendMessage(tab.id, { type: 'hotkey-translate' });
+      await chrome.tabs.sendMessage(tab.id, { type: RTProtocol.MSG.HOTKEY_TRANSLATE });
       return;
     }
     if (command === 'ocr-clipboard') {
@@ -280,7 +293,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === MENU_ID) {
     const text = (info.selectionText || '').trim();
     if (!text) return;
-    chrome.tabs.sendMessage(tab.id, { type: 'rt-translate-selection', text }).catch(() => {
+    chrome.tabs.sendMessage(tab.id, { type: RTProtocol.MSG.TRANSLATE_SELECTION, text }).catch(() => {
       /* 页面没有 content script（chrome:// 之类），忽略 */
     });
     return;
@@ -309,48 +322,60 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg) return false;
 
-  if (msg.type === 'rt-popup-ocr-clipboard') {
+  if (msg.type === RTProtocol.MSG.POPUP_OCR_CLIPBOARD) {
+    if (!sender || sender.id !== chrome.runtime.id) {
+      sendResponse({ ok: false, reason: RTProtocol.REASON.FORBIDDEN });
+      return false;
+    }
     resolveTargetTab(msg)
       .then((tab) => dispatchClipboardOcr(tab, 'popup'))
-      .then(sendResponse, (err) => sendResponse({ ok: false, reason: 'unexpected', error: String((err && err.message) || err || '') }));
+      .then(sendResponse, (err) => sendResponse({ ok: false, reason: RTProtocol.REASON.UNEXPECTED, error: cleanDetail(String((err && err.message) || err || '')) }));
     return true;
   }
 
-  if (msg.type === 'rt-popup-shot-translate') {
+  if (msg.type === RTProtocol.MSG.POPUP_SHOT_TRANSLATE) {
+    if (!sender || sender.id !== chrome.runtime.id) {
+      sendResponse({ ok: false, reason: RTProtocol.REASON.FORBIDDEN });
+      return false;
+    }
     resolveTargetTab(msg)
       .then((tab) => dispatchShotTranslate(tab))
-      .then(sendResponse, (err) => sendResponse({ ok: false, reason: 'unexpected', error: String((err && err.message) || err || '') }));
+      .then(sendResponse, (err) => sendResponse({ ok: false, reason: RTProtocol.REASON.UNEXPECTED, error: cleanDetail(String((err && err.message) || err || '')) }));
     return true;
   }
 
-  if (msg && msg.type === 'rt-state-write') {
+  if (msg && msg.type === RTProtocol.MSG.STATE_WRITE) {
     if (!sender || sender.id !== chrome.runtime.id) {
-      sendResponse({ ok: false, error: 'forbidden' });
+      sendResponse({ ok: false, error: RTProtocol.REASON.FORBIDDEN });
       return false;
     }
     commitStateOperation(msg.operation, { localOnly: true })
       .then((state) => sendResponse({ ok: true, ...(msg.returnState ? { state } : {}) }))
-      .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+      .catch((err) => sendResponse({ ok: false, error: cleanDetail(String((err && err.message) || err)) }));
     return true;
   }
 
-  if (msg && msg.type === 'rt-capture') {
+  if (msg && msg.type === RTProtocol.MSG.CAPTURE) {
     /* 框选截图期间页面滚过：松手那一刻让页面来要一张新的（content.js 的 shotBitmapAtRelease）。 */
-    const windowId = sender && sender.tab ? sender.tab.windowId : null;
+    if (!sender || sender.id !== chrome.runtime.id) {
+      sendResponse({ error: RTProtocol.REASON.FORBIDDEN });
+      return false;
+    }
+    const windowId = sender.tab ? sender.tab.windowId : null;
     if (typeof windowId !== 'number') {
-      sendResponse({ error: 'no window' });
+      sendResponse({ error: RTProtocol.REASON.NO_WINDOW });
       return false;
     }
 
     chrome.tabs.captureVisibleTab(windowId, { format: 'png' })
       .then((dataUrl) => sendResponse({ dataUrl }))
-      .catch((err) => sendResponse({ error: String((err && err.message) || err) }));
+      .catch((err) => sendResponse({ error: cleanDetail(String((err && err.message) || err)) }));
     return true; // 异步回复，保持通道打开
   }
 
-  if (!msg || msg.type !== 'rt-get-zoom') return false;
+  if (!msg || msg.type !== RTProtocol.MSG.GET_ZOOM) return false;
 
-  const tabId = sender && sender.tab ? sender.tab.id : null;
+  const tabId = sender && sender.id === chrome.runtime.id && sender.tab ? sender.tab.id : null;
   if (typeof tabId !== 'number') {
     sendResponse(1);
     return false;
@@ -365,7 +390,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 chrome.tabs.onZoomChange.addListener((info) => {
   if (!info || typeof info.tabId !== 'number') return;
-  chrome.tabs.sendMessage(info.tabId, { type: 'rt-zoom', zoom: info.newZoomFactor }).catch(() => {
+  chrome.tabs.sendMessage(info.tabId, { type: RTProtocol.MSG.ZOOM, zoom: info.newZoomFactor }).catch(() => {
     /* 页面没有内容脚本（chrome:// 之类），忽略 */
   });
 });
@@ -417,7 +442,7 @@ async function ensureOffscreen() {
  * 文档刚创建好、里面的脚本可能还没挂上监听，第一次会连不上 —— 等一下再试一次。
  */
 async function askOffscreen(msg) {
-  const payload = { ...msg, target: 'rt-offscreen' };
+  const payload = { ...msg, target: RTProtocol.CHANNEL.OFFSCREEN_TARGET };
   try {
     return await chrome.runtime.sendMessage(payload);
   } catch {
@@ -445,16 +470,16 @@ function readClipboardImage() {
       try {
         return await readClipboardInPage(document);
       } catch (err) {
-        return { ok: false, reason: 'unavailable', error: clipErrText(err) };
+        return { ok: false, reason: RTProtocol.REASON.UNAVAILABLE, error: cleanDetail(clipErrText(err)) };
       }
     }
     await ensureOffscreen();
     try {
-      const r = await askOffscreen({ type: 'read-image' });
-      if (!r) return { ok: false, reason: 'unavailable' };
+      const r = await askOffscreen({ type: RTProtocol.MSG.OFFSCREEN_READ_IMAGE });
+      if (!r) return { ok: false, reason: RTProtocol.REASON.UNAVAILABLE };
       return r;
     } catch (err) {
-      return { ok: false, reason: 'unavailable', error: String((err && err.message) || err) };
+      return { ok: false, reason: RTProtocol.REASON.UNAVAILABLE, error: cleanDetail(String((err && err.message) || err)) };
     } finally {
       try {
         await chrome.offscreen.closeDocument();
@@ -471,8 +496,9 @@ function readClipboardImage() {
 
 /** 所有 state 写入都走 store 的后台队列，这里只描述「插到最新 history 头部」这一件事。 */
 function appendHistory(entry, max) {
-  return commitStateOperation({ type: 'appendHistory', entry, max }, { localOnly: true }).catch(() => {
-    /* 记不了就不记，别影响出结果 */
+  return commitStateOperation({ type: 'appendHistory', entry, max }, { localOnly: true }).catch((err) => {
+    /* 记不了就不记，别影响出结果；但至少留一条日志，避免配额满时完全静默。 */
+    console.warn('[RT] 写入翻译历史失败', err);
   });
 }
 
@@ -480,6 +506,7 @@ function appendHistory(entry, max) {
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== PORT_NAME) return;
+  if (!port.sender || port.sender.id !== chrome.runtime.id) return;
 
   /* 翻译的「一笔」= 一次触发可以同时跑几条配置（面板的对比槽位）。
      runBatch 是批次号：新一次翻译 +1，旧批次的回包全丢（老 seq 的单值逻辑
@@ -521,13 +548,13 @@ chrome.runtime.onConnect.addListener((port) => {
 
   port.onMessage.addListener((msg) => {
     handleMessage(msg).catch(async (err) => {
-      const ocr = msg && msg.type === 'ocr';
+      const ocr = msg && msg.type === RTProtocol.MSG.OCR;
       const configId = msg && (msg.configId || (Array.isArray(msg.configIds) ? msg.configIds[0] : ''));
       safePost({
-        type: ocr ? 'ocr-error' : 'fatal',
+        type: ocr ? RTProtocol.MSG.OCR_ERROR : RTProtocol.MSG.FATAL,
         ...(configId ? { configId } : {}),
-        message: (await localizeErr(err).catch(() => '')) ||
-          ('后台处理失败：' + ((err && err.message) || String(err)))
+        message: cleanDetail((await localizeErr(err).catch(() => '')) ||
+          ('后台处理失败：' + ((err && err.message) || String(err))))
       });
     });
   });
@@ -535,7 +562,7 @@ chrome.runtime.onConnect.addListener((port) => {
   async function handleMessage(msg) {
     if (!msg || typeof msg !== 'object') return;
 
-    if (msg.type === 'abort') {
+    if (msg.type === RTProtocol.MSG.ABORT) {
       /* 指定 configId = 只中止这一条（面板删掉某个在飞槽）。
          其它槽还在同一批里，不能 ++runBatch —— 那会把它们的回包一起判废。
          identity 检查负责堵住「请求刚好在 abort 前收完」的窄窗口。 */
@@ -558,10 +585,10 @@ chrome.runtime.onConnect.addListener((port) => {
       return;
     }
 
-    if (msg.type === 'hello') {
+    if (msg.type === RTProtocol.MSG.HELLO) {
       const state = await loadState(BACKGROUND_STATE_OPTIONS);
       safePost({
-        type: 'ready',
+        type: RTProtocol.MSG.READY,
         /* img = 这条配置能不能翻图（图片请求模板非空）—— 面板顶栏在「图片直传」那一屏
            只列这些。判据收在 lib/store.js 的 canTranslateImage 一处，别在这手写一遍。 */
         configs: state.configs.map((c) => ({ id: c.id, name: c.name, img: canTranslateImage(c) })),
@@ -578,7 +605,7 @@ chrome.runtime.onConnect.addListener((port) => {
        剪切板（这里借 offscreen 文档读）。识别/直传的后半段两条路共用。
        设置里勾了「禁用外置 OCR」时改成「直传」：不做识别，
        把图片原样送回去，由页面塞进当前那条翻译请求（模型自己会看图）。 */
-    if (msg.type === 'ocr') {
+    if (msg.type === RTProtocol.MSG.OCR) {
       const mySeq = ++ocrSeq;
 
       const state = await loadState(BACKGROUND_STATE_OPTIONS);
@@ -588,7 +615,7 @@ chrome.runtime.onConnect.addListener((port) => {
       const toModel = state.ocr.disabled === true;
       const provider = toModel ? null : activeOcrProvider(state.ocr);
       if (!toModel && !provider) {
-        safePost({ type: 'ocr-error', message: await tMsg('bg_no_ocr_provider', '还没有配置 OCR 供应商，去设置页的「OCR」里加一条') });
+        safePost({ type: RTProtocol.MSG.OCR_ERROR, message: await tMsg('bg_no_ocr_provider', '还没有配置 OCR 供应商，去设置页的「OCR」里加一条') });
         return;
       }
 
@@ -600,20 +627,20 @@ chrome.runtime.onConnect.addListener((port) => {
       } else if (msg.reuse && lastShot) {
         shot = lastShot;
       } else {
-        safePost({ type: 'ocr-status', message: await tMsg('bg_reading_clipboard', '正在读取剪切板…') });
+        safePost({ type: RTProtocol.MSG.OCR_STATUS, message: await tMsg('bg_reading_clipboard', '正在读取剪切板…') });
         try {
           shot = await readClipboardImage();
         } catch (err) {
-          shot = { ok: false, reason: 'unavailable', error: String((err && err.message) || err) };
+          shot = { ok: false, reason: RTProtocol.REASON.UNAVAILABLE, error: cleanDetail(String((err && err.message) || err)) };
         }
       }
       if (mySeq !== ocrSeq) return;
 
       if (!shot || !shot.ok) {
-        const reason = (shot && shot.reason) || 'unavailable';
+        const reason = (shot && shot.reason) || RTProtocol.REASON.UNAVAILABLE;
         safePost({
-          type: 'ocr-error',
-          message: reason === 'no-image'
+          type: RTProtocol.MSG.OCR_ERROR,
+          message: reason === RTProtocol.REASON.NO_IMAGE
             ? await tMsg('bg_no_image', '剪切板里没有图片')
             : (await tMsg('bg_clip_unavailable', '读不到剪切板，浏览器没放开剪贴板权限？')) +
               ((shot && shot.error) ? ' — ' + shot.error : '')
@@ -623,11 +650,11 @@ chrome.runtime.onConnect.addListener((port) => {
       lastShot = shot;
 
       if (toModel) {
-        safePost({ type: 'ocr-image', dataUrl: shot.dataUrl, bytes: shot.bytes });
+        safePost({ type: RTProtocol.MSG.OCR_IMAGE, dataUrl: shot.dataUrl, bytes: shot.bytes });
         return;
       }
 
-      safePost({ type: 'ocr-status', message: await tMsg('bg_recognizing', '正在识别截图 ($1$)…', [provider.name]) });
+      safePost({ type: RTProtocol.MSG.OCR_STATUS, message: await tMsg('bg_recognizing', '正在识别截图 ($1$)…', [provider.name]) });
 
       let out;
       try {
@@ -643,14 +670,14 @@ chrome.runtime.onConnect.addListener((port) => {
         });
       } catch (err) {
         if (mySeq === ocrSeq) {
-          safePost({ type: 'ocr-error', message: (err && err.message) || String(err) });
+          safePost({ type: RTProtocol.MSG.OCR_ERROR, message: cleanDetail((err && err.message) || String(err)) });
         }
         return;
       }
 
       if (mySeq !== ocrSeq) return;
       safePost({
-        type: 'ocr-text',
+        type: RTProtocol.MSG.OCR_TEXT,
         text: out.text,
         provider: provider.name,
         ms: out.ms,
@@ -659,7 +686,7 @@ chrome.runtime.onConnect.addListener((port) => {
       return;
     }
 
-    if (msg.type === 'translate') {
+    if (msg.type === RTProtocol.MSG.TRANSLATE) {
       /* 一次翻译可以同时跑几条配置（面板的对比槽位）：configIds 有值就用它；
          没有就退回单条 configId —— 老路径就是一个元素的数组，行为一个字节不变。 */
       /* **必须去重**：runCtrls 以 id 为 key —— 同一 id 进来两次，后一个 controller
@@ -708,7 +735,7 @@ chrome.runtime.onConnect.addListener((port) => {
            是「一律用 imageConfigId」（单条）还是「每槽用自己的配置」（多槽）。 */
         const config = pickRequestConfig(state, wantId, !!(msg.context && msg.context.image), ids.length > 1);
         if (!config) {
-      safePost({ type: 'fatal', configId: wantId, message: await tMsg('bg_no_config', '没有任何可用配置，请先到设置页新建一条') });
+      safePost({ type: RTProtocol.MSG.FATAL, configId: wantId, message: await tMsg('bg_no_config', '没有任何可用配置，请先到设置页新建一条') });
           return;
         }
         /* 注意：这条路径还没 set 进 runCtrls，不需要清理（见下面 set 的位置）。 */
@@ -740,7 +767,7 @@ chrome.runtime.onConnect.addListener((port) => {
           ? requestChain(config).filter((it) => String(it.imageRequest || '').trim())
           : requestChain(config);
         if (hasImage && !runnable.length) {
-        safePost({ type: 'fatal', configId: wantId, message: await tMsg('bg_no_image_template', '这条配置没填「图片请求模板」，没法带图翻译') });
+        safePost({ type: RTProtocol.MSG.FATAL, configId: wantId, message: await tMsg('bg_no_image_template', '这条配置没填「图片请求模板」，没法带图翻译') });
           if (runCtrls.get(wantId) === ctrl) runCtrls.delete(wantId);
           return;
         }
@@ -765,7 +792,7 @@ chrome.runtime.onConnect.addListener((port) => {
                否则面板会为一条作废的请求点亮「正在翻译」。 */
             if (!alive()) break;
             safePost({
-              type: 'start',
+              type: RTProtocol.MSG.START,
               configId: wantId,
               configName: config.name,
               text,
@@ -773,21 +800,35 @@ chrome.runtime.onConnect.addListener((port) => {
             });
 
             try {
-              result = await runRequest({
-                requestText,
-                adapter: item.adapter,
-                vars: runVars,
-                path: item.path,
-                responseMode: item.responseMode,
-                signal: ctrl.signal,
-                onDelta: (current) => {
-                  if (!alive()) return;
-                  safePost({ type: 'delta', configId: wantId, text: current });
-                }
-              });
+              let pendingDelta = '';
+              let deltaTimer = 0;
+              const flushDelta = () => {
+                deltaTimer = 0;
+                if (!pendingDelta || !alive()) return;
+                const current = pendingDelta;
+                pendingDelta = '';
+                safePost({ type: RTProtocol.MSG.DELTA, configId: wantId, text: current });
+              };
+              try {
+                result = await runRequest({
+                  requestText,
+                  adapter: item.adapter,
+                  vars: runVars,
+                  path: item.path,
+                  responseMode: item.responseMode,
+                  signal: ctrl.signal,
+                  onDelta: (current) => {
+                    if (!alive()) return;
+                    pendingDelta = current;
+                    if (!deltaTimer) deltaTimer = setTimeout(flushDelta, 40);
+                  }
+                });
+              } finally {
+                if (deltaTimer) clearTimeout(deltaTimer);
+              }
             } catch (err) {
               if (!alive()) return;
-              safePost({ type: 'fatal', configId: wantId, message: await localizeErr(err) });
+              safePost({ type: RTProtocol.MSG.FATAL, configId: wantId, message: cleanDetail(await localizeErr(err)) });
               if (runCtrls.get(wantId) === ctrl) runCtrls.delete(wantId);
               return;
             }
@@ -800,11 +841,11 @@ chrome.runtime.onConnect.addListener((port) => {
 
             // 拿到译文就是成功，收工 —— 注意判据**只在「有没有 text」这一处**：
             // HTTP 错误 / 空结果 / 解析失败都让 result.text 为空，自然落进「继续试」。
-            if (result && result.text) break;
+            if (result && result.ok && result.text) break;
           }
 
           // 这条请求（它自己的所有 model 都试过了）拿到译文 → 整条链收工；否则换下一条后备
-          if (result && result.text) break;
+          if (result && result.ok && result.text) break;
         }
 
         if (!alive()) return;
@@ -812,19 +853,20 @@ chrome.runtime.onConnect.addListener((port) => {
         /* 翻译记录（settings.historyMax 条数上限，0 = 不记）。
            **必须走 appendHistory 排队**（原因见那个函数的注释）：一次对比会并发跑
            2~4 条配置，而写入是「读 → 改 → 写」的读改写，不排队就会互相覆盖。 */
-        if (result && result.text) {
+        if (result && result.ok && result.text) {
           /* 夹取规则统一走 store 的 normalizeHistoryMax —— 以前这里自己写
              Math.max(0, Number(...)) ，既没有 200 上限也不取整：填 500 会真存 500 条，
              而 store 读回时只留 200 —— 写进去的和留下来的对不上，还白占 storage。 */
           const max = normalizeHistoryMax({ historyMax: state.settings.historyMax }).historyMax;
           if (max > 0) {
-            await appendHistory({
+            // 不阻塞 done 回包：历史写入失败只告警，不影响本次译文立即显示。
+            appendHistory({
               src: text.slice(0, 2000),
               dst: String(result.text).slice(0, 5000),
               configName: config.name,
               lang: state.settings.targetLang || '',
               ts: Date.now()
-            }, max);
+            }, max).catch((err) => console.warn('[RequestTranslate] appendHistory failed:', err));
           }
         }
 
@@ -833,10 +875,14 @@ chrome.runtime.onConnect.addListener((port) => {
            并发 4 槽时这段窗口被 storage 排队进一步放大（第八版 §1 P1-3）。 */
         if (!alive()) return;
 
+        /* localizeResult 是异步的（可能读语言包/让出事件循环），期间用户可能已发起新批次。
+           先别摘 controller：alive() 还靠它判断「这条仍是当前请求」；等本地化完再判一次。 */
+        const wireResult = await localizeResult({ ...result, raw: undefined, request: undefined }, tMsg);
+        if (!alive()) return;
         /* **只摘自己那个 controller**：同 wantId 可能已被新批次重建，
            无条件 delete 会把新批次刚建的摘掉，之后 abort 不到它。 */
         if (runCtrls.get(wantId) === ctrl) runCtrls.delete(wantId);
-        safePost({ type: 'done', configId: wantId, result: await localizeResult({ ...result, raw: undefined }, tMsg) });
+        safePost({ type: RTProtocol.MSG.DONE, configId: wantId, result: wireResult });
       };
 
       // 并发跑（不串行）：总耗时取决于最慢的那条，不是加起来
@@ -852,6 +898,8 @@ chrome.runtime.onConnect.addListener((port) => {
        断开这条路上也得兑现。 */
     if (ocrController) ocrController.abort();
     ocrController = null;
+    /* 端口断开后这张截图 dataURL 不再有重试价值，别在 SW 内存里常驻大字符串。 */
+    lastShot = null;
   });
 });
 
@@ -863,6 +911,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
   // 语言包换了，右键菜单要重建（标题得跟着变）
   if (changes.rt_i18n) { invalidateI18nCache(); ensureMenu(); }
   if (area !== 'local' || !changes.state) return;
+  /* 只有右键菜单关心的三个设置变了才重建：历史追加/普通设置保存不该每 1.5s 重刷菜单。 */
+  const oldSettings = changes.state.oldValue && changes.state.oldValue.settings;
+  const newSettings = changes.state.newValue && changes.state.newValue.settings;
+  if (oldSettings && newSettings &&
+      oldSettings.contextMenu === newSettings.contextMenu &&
+      oldSettings.ocrMenu === newSettings.ocrMenu &&
+      oldSettings.shotMenu === newSettings.shotMenu) {
+    return;
+  }
   // 设置页是边打字边自动保存的，别每敲一下就重建一次右键菜单
   clearTimeout(menuTimer);
   menuTimer = setTimeout(ensureMenu, 1500);

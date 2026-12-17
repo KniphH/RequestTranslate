@@ -34,6 +34,219 @@ ROOT = Path(__file__).resolve().parent.parent
 #     这一条同时盖住「删了不该删的」（结果和剥过的源码不一致）与「留了不该留的」（还能再剥）。
 
 
+def _placeholder_numbers(text):
+    """文案里所有 $N$ 的编号集合（去重、按数值升序的字符串列表）。"""
+    return sorted({m.group(1) for m in re.finditer(r"\$(\d+)\$", str(text))}, key=int)
+
+
+def _illegal_placeholders(text):
+    """所有 $...$ 形态里编号不是正整数的 token（$0$、$abc$、$-1$、$1.5$ 等）。"""
+    bad = []
+    for m in re.finditer(r"\$([^$]*?)\$", str(text)):
+        body = m.group(1)
+        if not re.fullmatch(r"\d+", body) or int(body) < 1:
+            bad.append("$" + body + "$")
+    return bad
+
+
+def _valid_declared_numbers(decl):
+    """把 placeholders 声明对象的键归一化成正整数编号集合；非法编号返回 (集合, 非法键列表)。"""
+    declared = set()
+    illegal = []
+    for n in decl.keys():
+        if not re.fullmatch(r"\d+", str(n)) or int(n) < 1:
+            illegal.append(str(n))
+        else:
+            declared.add(str(int(n)))
+    return declared, illegal
+
+
+def check_i18n_packs(root):
+    """仓库源语言包的键 / 占位符一致性（不依赖 dist 包，打包前后都能跑）。
+
+    口径与 tools/test-lib.mjs 的 i18n 断言保持一致，避免两边判据漂移：
+      · _locales/zh_CN/messages.json 是内置基准（Chrome messages 格式，逐键带
+        placeholders 声明）；extName/extDesc 是 manifest 专用键，不要求进下载包；
+      · i18n/en.json 必须覆盖 zh 的全部运行时键，共享键的 $N$ 编号逐键一致；
+      · i18n/ja.json 与 en.json 键集合完全一致、共享键占位符逐键一致、
+        顶层 placeholders 元数据逐字相同；
+      · i18n/zh-TW.json（繁体中文）同样必须存在，键集合与 en.json 完全一致、
+        共享键占位符逐键一致、顶层 placeholders 元数据与 en.json 相同；
+      · 下载包顶层 placeholders 元数据与文案 $N$ 双向一致（声明的都用到、用到的都声明），
+        且不允许 $0$ / 非数字编号；
+      · i18n/index.json 清单里每个语言条目（en / ja / zh-TW）指向的文件必须真实存在。
+    返回 (problems, summary)。
+    """
+    problems = []
+    zh_path = root / "_locales" / "zh_CN" / "messages.json"
+    en_path = root / "i18n" / "en.json"
+    ja_path = root / "i18n" / "ja.json"
+    zh_tw_path = root / "i18n" / "zh-TW.json"
+    index_path = root / "i18n" / "index.json"
+
+    def load_json(path, label):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            problems.append(f"{label} 不存在：{path.relative_to(root)}")
+            return None
+        except json.JSONDecodeError as exc:
+            problems.append(f"{label} 不是合法 JSON：{exc}")
+            return None
+
+    zh = load_json(zh_path, "内置中文语言包")
+    en = load_json(en_path, "英文语言包")
+    ja = load_json(ja_path, "日文语言包")
+    zh_tw = load_json(zh_tw_path, "繁体中文语言包")
+    index = load_json(index_path, "语言清单")
+    if zh is None or en is None or ja is None or zh_tw is None:
+        return problems, "语言包文件缺失或非法，已跳过键一致性检查"
+
+    # ---- zh_CN：Chrome messages 格式（message + 逐键 placeholders）----
+    zh_strings = {}
+    for k, v in zh.items():
+        if not isinstance(v, dict) or not isinstance(v.get("message"), str) or not v["message"].strip():
+            problems.append(f"zh_CN messages.json 的 {k} 缺少非空 message 字符串")
+            continue
+        msg = v["message"]
+        zh_strings[k] = msg
+        bad = _illegal_placeholders(msg)
+        if bad:
+            problems.append(f"zh_CN {k} 有非法占位符 {', '.join(bad)}（Chrome 会拒绝整个文件）")
+        used = set(_placeholder_numbers(msg))
+        decl = v.get("placeholders")
+        if isinstance(decl, dict):
+            declared, illegal = _valid_declared_numbers(decl)
+            if illegal:
+                problems.append(f"zh_CN {k} 的 placeholders 声明编号非法：{', '.join(illegal)}")
+            if used != declared:
+                problems.append(
+                    f"zh_CN {k} 的 placeholders 声明与 message 里的 $N$ 不一致"
+                    f"（文案 {sorted(used, key=int)} / 声明 {sorted(declared, key=int)}）"
+                )
+        elif used:
+            problems.append(f"zh_CN {k} 使用了占位符但未声明 placeholders")
+    zh_runtime = {k for k in zh_strings if k not in ("extName", "extDesc")}
+
+    # ---- 下载包（en / ja）通用校验 ----
+    def check_download_pack(pack, label, require_keys=None, reference_strings=None):
+        if not isinstance(pack, dict) or not isinstance(pack.get("strings"), dict):
+            problems.append(f"{label} 缺少 strings 对象")
+            return None
+        strings = pack["strings"]
+        for k, v in strings.items():
+            if not isinstance(v, str) or not v.strip():
+                problems.append(f"{label} 的 {k} 不是非空字符串")
+                continue
+            bad = _illegal_placeholders(v)
+            if bad:
+                problems.append(f"{label} {k} 有非法占位符 {', '.join(bad)}")
+        meta = pack.get("placeholders")
+        if meta is not None:
+            if not isinstance(meta, dict):
+                problems.append(f"{label} 的 placeholders 必须是对象")
+            else:
+                key_set = set(strings.keys())
+                for mk in meta:
+                    if mk not in key_set:
+                        problems.append(f"{label} placeholders 元数据里的 key {mk} 在 strings 中不存在")
+                for k, v in strings.items():
+                    if not isinstance(v, str):
+                        continue
+                    used = set(_placeholder_numbers(v))
+                    decl = meta.get(k)
+                    if decl is None:
+                        if used:
+                            problems.append(f"{label} {k} 使用了占位符但未声明 placeholders")
+                        continue
+                    if not isinstance(decl, dict):
+                        problems.append(f"{label} {k} 的 placeholders 声明必须是对象")
+                        continue
+                    declared, illegal = _valid_declared_numbers(decl)
+                    if illegal:
+                        problems.append(f"{label} {k} 的占位符声明编号非法：{', '.join(illegal)}")
+                    missing = used - declared
+                    extra = declared - used
+                    if missing:
+                        problems.append(
+                            f"{label} {k} 文案使用了 {sorted(missing, key=int)} 但 placeholders 未声明"
+                        )
+                    if extra:
+                        problems.append(
+                            f"{label} {k} 声明了 {sorted(extra, key=int)} 但文案没有使用"
+                        )
+        if require_keys is not None:
+            missing = sorted(require_keys - set(strings.keys()))
+            if missing:
+                problems.append(
+                    f"{label} 缺少参考语言包的 {len(missing)} 个键：{', '.join(missing[:12])}"
+                )
+        if reference_strings is not None:
+            for k in sorted(set(strings.keys()) & set(reference_strings.keys())):
+                a = _placeholder_numbers(reference_strings[k])
+                b = _placeholder_numbers(strings[k])
+                if a != b:
+                    problems.append(
+                        f"{label} {k} 的占位符编号与参考包不一致（参考 {a} / 本包 {b}）"
+                    )
+        return strings
+
+    en_strings = check_download_pack(en, "i18n/en.json", require_keys=zh_runtime,
+                                    reference_strings=zh_strings)
+    ja_strings = check_download_pack(ja, "i18n/ja.json", reference_strings=en_strings)
+
+    if en_strings is not None and ja_strings is not None:
+        en_keys = set(en_strings.keys())
+        ja_keys = set(ja_strings.keys())
+        if en_keys != ja_keys:
+            missing = sorted(en_keys - ja_keys)
+            extra = sorted(ja_keys - en_keys)
+            sample = ", ".join((missing or extra)[:12])
+            problems.append(
+                f"i18n/ja.json 与 en.json 键集合不一致（缺 {len(missing)} / 多 {len(extra)}）"
+                + (f"：{sample}" if sample else "")
+            )
+        if en.get("placeholders") != ja.get("placeholders"):
+            problems.append("i18n/ja.json 的 placeholders 元数据与 en.json 不完全相同")
+
+    # ---- 繁体中文包（zh-TW）：与 en 键集全等、占位符一致、元数据相同 ----
+    zh_tw_strings = check_download_pack(zh_tw, "i18n/zh-TW.json", reference_strings=en_strings)
+    if en_strings is not None and zh_tw_strings is not None:
+        en_keys = set(en_strings.keys())
+        tw_keys = set(zh_tw_strings.keys())
+        if en_keys != tw_keys:
+            missing = sorted(en_keys - tw_keys)
+            extra = sorted(tw_keys - en_keys)
+            sample = ", ".join((missing or extra)[:12])
+            problems.append(
+                f"i18n/zh-TW.json 与 en.json 键集合不一致（缺 {len(missing)} / 多 {len(extra)}）"
+                + (f"：{sample}" if sample else "")
+            )
+        if en.get("placeholders") != zh_tw.get("placeholders"):
+            problems.append("i18n/zh-TW.json 的 placeholders 元数据与 en.json 不完全相同")
+
+    # ---- 清单：条目文件必须存在（$schema 等说明字段跳过）----
+    if isinstance(index, dict):
+        for code, meta in index.items():
+            if code.startswith("$"):
+                continue
+            if not isinstance(meta, dict) or not isinstance(meta.get("file"), str):
+                problems.append(f"i18n/index.json 的 {code} 缺少字符串 file 字段")
+                continue
+            if not (root / "i18n" / meta["file"]).is_file():
+                problems.append(f"i18n/index.json 收录的 {code} 指向不存在的文件 i18n/{meta['file']}")
+
+    counts = (
+        f"zh_CN {len(zh_strings)} 键 / en {len(en_strings or {})} 键 / "
+        f"ja {len(ja_strings or {})} 键 / zh-TW {len(zh_tw_strings or {})} 键"
+    )
+    if problems:
+        summary = f"语言包：{counts}，发现 {len(problems)} 处不一致（详见末尾问题清单）"
+    else:
+        summary = f"语言包：{counts}，键集与 $N$ 占位符双向一致"
+    return problems, summary
+
+
 def main():
     if len(sys.argv) > 1:
         zpath = Path(sys.argv[1]).resolve()
@@ -48,6 +261,11 @@ def main():
     z = zipfile.ZipFile(zpath)
     names = z.namelist()
     problems = []
+
+    # 0. 仓库源语言包键 / 占位符一致性（与包内容无关，打包前的源文件也要过）
+    i18n_problems, i18n_summary = check_i18n_packs(ROOT)
+    problems.extend(i18n_problems)
+    print("  " + i18n_summary)
 
     with tempfile.TemporaryDirectory() as tmp:
         # 0. 包内不能夹带开发期垃圾（node_modules / Source Map / 类型声明 / Iconify 原始数据集），并校验离线静态图标包存在

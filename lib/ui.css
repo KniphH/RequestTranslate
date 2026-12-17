@@ -7,6 +7,11 @@
   --mdui-shape-corner-extra-small: 8px;
   color-scheme: light;
 }
+/* 日文界面优先使用 Windows 自带的 Yu Gothic UI / Meiryo，比雅黑回退更自然；
+   仅在 html/容器 lang=ja 时覆盖，中文/英文仍走上面的既有字体栈。 */
+:lang(ja) {
+  --body: "Segoe UI", "Yu Gothic UI", "Meiryo", "Microsoft YaHei", system-ui, sans-serif;
+}
 * { box-sizing: border-box; }
 html { margin: 0; background: var(--bg); color: var(--ink); font-size: 16px; }
 body { margin: 0; background: var(--bg); font: 14px/1.5 var(--body); color: var(--ink); }
@@ -54,7 +59,8 @@ mdui-collapse { display: block; }
 mdui-collapse-item { display: block; }
 .collapse-trigger {
   display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 34px;
-  padding: 4px 6px 4px 0; border: 0; border-radius: 8px; background: transparent;
+  padding-block: 4px; padding-inline-start: 0; padding-inline-end: 6px;
+  border: 0; border-radius: 8px; background: transparent;
   color: var(--text); font-size: 12.5px; font-weight: 500; cursor: pointer;
 }
 .collapse-trigger:hover:not(:disabled) { background: transparent; color: var(--ink); }
@@ -122,13 +128,14 @@ mdui-text-field[type=number]::part(input) {
 }
 mdui-text-field[type=number][suffix]::part(suffix) {
   display: inline-flex; align-items: center; flex: none;
-  padding: 0 0 0 6px; font-size: 13px; line-height: 1;
+  padding-block: 0; padding-inline-start: 6px; padding-inline-end: 0;
+  font-size: 13px; line-height: 1;
   color: var(--muted); white-space: nowrap;
 }
 mdui-text-field[type=number][disabled][suffix]::part(suffix) {
   color: rgba(var(--mdui-color-on-surface), 38%);
 }
-mdui-text-field[type=number]::part(error-icon) { margin-left: 6px; font-size: 18px; flex: none; }
+mdui-text-field[type=number]::part(error-icon) { margin-inline-start: 6px; font-size: 18px; flex: none; }
 mdui-text-field[type=number]::part(supporting) {
   padding: 4px 2px 0; font-size: 11.5px; line-height: 1.35; overflow-wrap: anywhere;
 }
@@ -200,6 +207,8 @@ mdui-tooltip::part(popup) {
   max-width: min(20rem, calc(100vw - 16px));
   width: max-content;
   white-space: nowrap;
+  /* 提示气泡不参与命中测试，避免悬停时挡住下面的按钮点击。 */
+  pointer-events: none;
 }
 mdui-tooltip::part(content) { white-space: nowrap; }
 
@@ -256,6 +265,16 @@ mdui-dialog::part(action) { gap: 8px; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+/* 减弱动效的全局兜底：按钮/提示条/列表过渡一律压到不可感。 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 /* Shared M3 semantic roles */
 :root, :root[data-theme=dark] {

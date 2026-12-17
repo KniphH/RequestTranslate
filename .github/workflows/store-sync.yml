@@ -1,0 +1,93 @@
+# Release 一发布，就把产物提交到 Edge 加载项与 Firefox AMO。
+#
+# 只做「提交审核」，不做「上架」：Edge 审核按天算，AMO 更新版一般 24 小时内。
+# 改描述 / 截图 / 权限这些仍然要手工回 Partner Center / AMO 后台。
+#
+# 需要的 secrets（Settings → Secrets and variables → Actions）：
+#   EDGE_CLIENT_ID / EDGE_API_KEY / EDGE_PRODUCT_ID
+#   AMO_JWT_ISSUER / AMO_JWT_SECRET / AMO_ADDON_ID
+#
+# Edge 的 API key 有到期日（Partner Center 会显示，约 72 天一轮），
+# 到期后这里会 401 并自动开一条 issue —— 看到就回去点 New API key。
+#
+# 手动补跑：Actions → store-sync → Run workflow，填 tag（如 v1.3.5）。
+# 同一版本重复提交是幂等的（Edge 409 / AMO 409 都按成功处理）。
+
+name: store-sync
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 要提交的 Release tag（如 v1.3.5）
+        required: true
+
+concurrency:
+  group: store-sync
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+      EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+      EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+      AMO_ADDON_ID: ${{ secrets.AMO_ADDON_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: 校验 tag 与 manifest 版本一致
+        run: |
+          set -euo pipefail
+          VER=$(python3 -c "import json;print(json.load(open('manifest.json'))['version'])")
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          case "$TAG" in
+            *"$VER"*) echo "tag=$TAG manifest=$VER" ;;
+            *) echo "::error::tag $TAG 与 manifest 版本 $VER 不一致，先对齐再发"; exit 1 ;;
+          esac
+
+      - name: 下载 Release 产物（zip / xpi / SOURCE / 说明）
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$TAG" --dir dist
+          ls -l dist
+          gh release view "$TAG" --json body -q .body > dist/notes.md || true
+
+      - name: 提交两家商店
+        run: |
+          set -euo pipefail
+          python3 tools/publish-stores.py --all \
+            --zip "dist/request-translate-$VER.zip" \
+            --xpi "dist/request-translate-$VER.xpi" \
+            --source "dist/request-translate-$VER-SOURCE.zip" \
+            --expect-version "$VER" \
+            --notes-file dist/notes.md \
+            --approval-notes "包内代码经 esbuild 压缩，随附 SOURCE 包是完整源码，按函数名对照即可。"
+
+      - name: 失败时开 issue（多半是 Edge key 到期）
+        if: failure()
+        run: |
+          gh issue create \
+            --title "商店同步失败：$TAG" \
+            --body "自动同步在 $(date -u +%Y-%m-%dT%H:%MZ) 失败，日志见 Actions 运行页。
+
+    常见原因：
+    1. Edge API key 到期（Partner Center → Publish API → New API key，约 72 天一轮）
+    2. Edge 拒绝包内容（权限 / manifest 变更需要人工在 Partner Center 补充说明）
+    3. AMO 校验不通过（源码包缺失或体积异常）
+
+    处理完在 Actions 里手动重跑 store-sync，填同一个 tag 即可。" \
+            || echo "issue 创建失败，忽略"

@@ -567,6 +567,15 @@
     "message": "暂无翻译记录。",
     "description": "设置页：翻译记录空态"
   },
+  "opt_hist_load_more": {
+    "message": "显示更多（剩余 $1$ 条）",
+    "description": "设置页：翻译记录加载更多",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
   "opt_hist_nomatch_a": {
     "message": "没有匹配「",
     "description": "设置页：搜索无结果（前半句，后面接关键词）"
@@ -574,6 +583,30 @@
   "opt_hist_nomatch_b": {
     "message": "」的记录。",
     "description": "设置页：搜索无结果（后半句）"
+  },
+  "opt_hist_days": {
+    "message": "记录保留天数",
+    "description": "设置页：翻译历史保留天数输入框标签"
+  },
+  "opt_hist_days_help": {
+    "message": "超过天数的记录会自动清理；0 表示不按时间清理（仍受上一条的条数上限约束）。",
+    "description": "设置页：历史保留天数的说明文字"
+  },
+  "opt_hist_encrypt_locked": {
+    "message": "这条记录已加密，但当前密钥不可用，暂时无法解密。",
+    "description": "设置页：密钥丢失时历史记录的不可解密提示"
+  },
+  "opt_hist_encrypt_title": {
+    "message": "加密历史记录",
+    "description": "设置页：历史记录静态加密开关标题"
+  },
+  "opt_hist_encrypt_help": {
+    "message": "开启后，翻译记录在浏览器本地存储中以 AES-GCM 密文保存，可防止其他扩展、配置备份、存储导出或直接读取磁盘时看到明文。密钥由本扩展保存在扩展源 IndexedDB 中且不可导出；它不能防御已完全攻陷本扩展、或已解锁浏览器的恶意软件。清除浏览器站点数据会删除密钥，届时旧记录无法解密（数据不会被删除，只会保留为密文）。配置导出文件仍为明文，且不包含翻译历史。",
+    "description": "设置页：历史记录加密开关说明（保护范围、密钥恢复、导出仍明文）"
+  },
+  "opt_hist_encrypt_failed": {
+    "message": "历史记录加密开启或迁移失败：密钥暂时不可用，记录仍按明文保存、没有丢失。请稍后重试；若多次失败，请检查浏览器是否允许本扩展使用 IndexedDB。",
+    "description": "设置页：开启加密或明文迁移失败时的提示"
   },
   "opt_history_cleared": {
     "message": "已清空翻译记录",
@@ -638,6 +671,28 @@
   },
   "opt_import_no_config": {
     "message": "导入失败：文件里没有配置",
+    "description": "设置页"
+  },
+  "opt_import_too_large": {
+    "message": "导入失败：文件超过 5MB 上限",
+    "description": "设置页"
+  },
+  "opt_import_too_many": {
+    "message": "导入失败：配置数量超过 200 条上限",
+    "description": "设置页"
+  },
+  "opt_import_risk_extra": {
+    "message": "该文件包含 $1$ 个变量（其中 $2$ 个是疑似密钥）和 $3$ 条 OCR 配置；所选配置可能把你的变量/密钥发送到这些域名：$4$。请只导入可信来源的配置。",
+    "description": "设置页",
+    "placeholders": {
+      "1": { "content": "$1" },
+      "2": { "content": "$2" },
+      "3": { "content": "$3" },
+      "4": { "content": "$4" }
+    }
+  },
+  "opt_import_nohost": {
+    "message": "（未填写地址）",
     "description": "设置页"
   },
   "opt_import_note_n": {
@@ -742,6 +797,10 @@
   "opt_main_req": {
     "message": "主请求",
     "description": "设置页：测试/轮换/配置操作"
+  },
+  "opt_skip_main": {
+    "message": "跳到主内容",
+    "description": "无障碍：跳到主内容的链接文字"
   },
   "opt_missing_vars": {
     "message": "未填变量 $1$",
@@ -1475,6 +1534,15 @@
     "message": "这就是当前语言。",
     "description": "界面语言切换"
   },
+  "opt_ui_detect_lang": {
+    "message": "检测到你的浏览器语言是 $1$，可在上方语言菜单下载对应的语言包。",
+    "description": "设置页：检测到的浏览器语言提示，$1$ 为语言名称或代码",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
+  },
   "opt_unknown_adapter": {
     "message": "(未知适配器)",
     "description": "设置页：测试面板/诊断/配置操作"
@@ -1546,6 +1614,10 @@
     "message": "关闭 (Esc)",
     "description": "顶栏关闭按钮的 title"
   },
+  "panel_aria_label": {
+    "message": "翻译面板",
+    "description": "结果面板的无障碍名称"
+  },
   "panel_compare_note": {
     "message": " ($1$ 条结果)",
     "description": "多配置对比时接在 title 后面",
@@ -1565,6 +1637,10 @@
   },
   "panel_copy_failed": {
     "message": "复制失败",
+    "description": "面板状态行"
+  },
+  "panel_save_failed": {
+    "message": "保存设置失败，请重试",
     "description": "面板状态行"
   },
   "panel_copy_title": {
@@ -1861,6 +1937,10 @@
   "popup_open_full_settings": {
     "message": "打开完整设置",
     "description": "popup"
+  },
+  "popup_open_options": {
+    "message": "打开设置",
+    "description": "popup：打开设置页的按钮"
   },
   "popup_translate": {
     "message": "翻译",
@@ -2239,6 +2319,15 @@
   },
   "opt_ui_search_empty": {
     "message": "未找到匹配的设置。"
+  },
+  "opt_ui_search_count": {
+    "message": "找到 $1$ 项匹配设置",
+    "description": "设置页：设置搜索结果计数，$1$ 为匹配条数",
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      }
+    }
   },
   "opt_ui_summary_selection": {
     "message": "触发方式、快捷键、右键菜单"

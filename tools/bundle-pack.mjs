@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MODULE_ENTRIES = ['background.js', 'options.js', 'popup.js', 'offscreen.js'];
 const CONTENT_PARTS = [
+  // 共享消息协议必须排在最前：合并进 content.js 后，后续分片里的 RTProtocol 引用才拿得到。
+  'lib/protocol.js',
   'lib/content-state.js',
   'lib/content-dom.js',
   'lib/content-panel.js',
@@ -19,6 +21,11 @@ const CONTENT_PARTS = [
   'lib/content-actions.js',
   'content.js'
 ];
+
+/* 这些 lib 虽然被合并进 content.js、也被 background 的 ESM import 进 chunk，
+   但同时是 manifest 直接加载的经典 content script —— frame-bridge 所在的第二个
+   content_scripts 入口（all_frames:true）在子 frame 只注入它，必须保留独立文件。 */
+const RETAIN_FILES = new Set(['lib/protocol.js']);
 
 const dir = process.argv[2];
 if (!dir) {
@@ -58,6 +65,8 @@ const moduleResult = await build({
   format: 'esm',
   platform: 'browser',
   target: ['chrome110', 'firefox140'],
+  /* 不转义非 ASCII：中文界面文案若转成 \uXXXX 会多出 ~25KB 体积。 */
+  charset: 'utf8',
   minify: true,
   write: true,
   allowOverwrite: true,
@@ -72,18 +81,42 @@ const contentResult = await build({
     bundle: true,
   format: 'iife',
   target: ['chrome110', 'firefox140'],
+  charset: 'utf8',
   minify: true,
   write: false
 });
 writeFileSync(join(OUT, 'content.js'), contentResult.outputFiles[0].text);
 
+/* 设置页的效果预览也加载网页 content 栈。上面把 6 个分片并进 content.js 后它们会被
+   removable 删掉，options.html 里原来的独立 <script> 会 404 —— 打包产物里改写成只引
+   合并后的 content.js（options-preview-mode.js 等仍在，保留不动）。 */
+try {
+  const htmlPath = join(OUT, 'options.html');
+  let html = readFileSync(htmlPath, 'utf8');
+  let changed = false;
+  for (const part of CONTENT_PARTS) {
+    if (part === 'content.js') continue;
+    const escaped = part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`[ \\t]*<script\\s+src="${escaped}"\\s+defer></script>\\r?\\n?`, 'g');
+    if (re.test(html)) {
+      html = html.replace(re, '');
+      changed = true;
+    }
+  }
+  if (changed) writeFileSync(htmlPath, html);
+} catch { /* options.html 不存在时忽略（测试夹具可能不含） */ }
+
 const outputs = Object.keys(moduleResult.metafile.outputs)
   .map(name => toPosix(relative(OUT, resolve(OUT, name))))
   .sort();
-const removable = new Set(CONTENT_PARTS.filter(name => name !== 'content.js'));
+const removable = new Set(
+  CONTENT_PARTS.filter(name => name !== 'content.js' && !RETAIN_FILES.has(name))
+);
 for (const name of Object.keys(moduleResult.metafile.inputs)) {
   const rel = toPosix(relative(OUT, resolve(OUT, name)));
-  if (rel.startsWith('lib/') && rel !== 'lib/ui-icons.generated.js') removable.add(rel);
+  if (rel.startsWith('lib/') && rel !== 'lib/ui-icons.generated.js' && !RETAIN_FILES.has(rel)) {
+    removable.add(rel);
+  }
 }
 
 console.log(JSON.stringify({

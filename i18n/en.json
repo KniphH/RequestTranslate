@@ -56,8 +56,15 @@
     "opt_hint_trigsvg": "Paste a complete <code>&lt;svg&gt;…&lt;/svg&gt;</code>. The Custom style uses it for the button. Your SVG is kept when you switch styles. Use local shapes. The extension rejects scripts, event attributes and external links.",
     "opt_hint_vars": "Values defined here can be used as <code>{{name}}</code>; later ones win on duplicates.",
     "opt_hist_empty": "No translation history yet.",
+    "opt_hist_load_more": "Show more ($1$ remaining)",
     "opt_hist_nomatch_a": "No records matching \"",
     "opt_hist_nomatch_b": "\".",
+    "opt_hist_days": "Keep history for (days)",
+    "opt_hist_days_help": "Entries older than this many days are removed automatically; 0 disables age-based cleanup (the count limit above still applies).",
+    "opt_hist_encrypt_locked": "This record is encrypted, but the key is unavailable, so it cannot be decrypted right now.",
+    "opt_hist_encrypt_title": "Encrypt translation history",
+    "opt_hist_encrypt_help": "When enabled, translation history is stored as AES-GCM ciphertext in local storage, so other extensions, config backups, storage exports, and direct disk reads cannot see the plaintext. The key is kept in the extension's IndexedDB and cannot be exported. This does not protect against malware that has fully compromised this extension or an unlocked browser. Clearing site data deletes the key, making old records undecryptable (the data is not deleted; it stays as ciphertext). Config export files remain plaintext and do not include history.",
+    "opt_hist_encrypt_failed": "History encryption could not be enabled or migrated: the key is temporarily unavailable, so records were saved as plaintext and were not lost. Please try again later; if it keeps failing, check whether the browser allows this extension to use IndexedDB.",
     "opt_hotkey_unset": "not set",
     "opt_img_badge": "Has an image request template, so screenshots use it in direct-image mode",
     "opt_imgtpl_hint": "<b>Fill this in (on the main request or any fallback) for this config to appear in the OCR tab image config list.</b> It handles images; the template above still handles selected text, and leaving it empty falls back to that template.<br>Write it like a multimodal request, e.g. <code>{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"{{image}}\"}},{\"type\":\"text\",\"text\":\"Translate the text in this image to {{target}}, output only the translation\"}]}</code><br>Here <code>{{text}}</code> is empty - in direct mode the image itself is the source.",
@@ -69,6 +76,7 @@
     "opt_label_name": "Name",
     "opt_lang_samehint": "The panel header has one too and both share the same value, so you do not have to come back here just to switch language for a moment.",
     "opt_main_req": "Main request",
+    "opt_skip_main": "Skip to main content",
     "opt_mode_auto": "Auto-detect",
     "opt_mode_json": "Whole JSON",
     "opt_mode_sse": "SSE stream",
@@ -214,6 +222,7 @@
     "panel_cfg_title": "Endpoint",
     "panel_cfg_with": "Endpoint: $1$",
     "panel_close": "Close (Esc)",
+    "panel_aria_label": "Translation panel",
     "panel_compare_note": " ($1$ results)",
     "panel_copy": "Copy",
     "panel_copy_title": "Copy this translation",
@@ -275,6 +284,7 @@
     "opt_ui_lang_ok_post": " entries, reloading…",
     "opt_ui_lang_reset": "Switched back to Chinese, reloading…",
     "opt_ui_lang_same": "That is already the current language.",
+    "opt_ui_detect_lang": "Your browser language is $1$. You can download its language pack from the language menu above.",
     "diag_first": "First token",
     "diag_first_hint": "Time until the first translated chunk appeared; this is what you waited for",
     "diag_total": "Total",
@@ -346,6 +356,7 @@
     "panel_ext_updated": "The extension was updated — please reload the page and try again",
     "panel_copied": "Copied",
     "panel_copy_failed": "Copy failed",
+    "panel_save_failed": "Failed to save settings. Please try again.",
     "panel_slot_collapsed": "Collapsed “$1$” (this session only; your default combination is unchanged)",
     "panel_tts_unsupported": "This browser does not support speech",
     "panel_target_lang": "Target language: $1$",
@@ -446,6 +457,10 @@
     "opt_import_failed": "Import failed: ",
     "opt_export_failed": "Export failed: ",
     "opt_import_no_config": "Import failed: the file has no configs",
+    "opt_import_too_large": "Import failed: file exceeds the 5 MB limit",
+    "opt_import_too_many": "Import failed: more than 200 configs in the file",
+    "opt_import_risk_extra": "This file contains $1$ variable(s) ($2$ look like secrets) and $3$ OCR provider(s); the selected configs may send your variables/secrets to these domains: $4$. Only import configs from sources you trust.",
+    "opt_import_nohost": "(no address filled in)",
     "opt_import_done_n": "Import complete ($1$ config(s))",
     "opt_save_failed": "Save failed: ",
     "opt_chip_target_code_desc": "Mapped to the code the endpoint expects; the built-in table uses DeepL language codes. For another service, write a #@lang table in the request text with language codes as keys.",
@@ -478,6 +493,7 @@
     "popup_copy": "Copy",
     "popup_clear": "Clear",
     "popup_open_full_settings": "Open full settings",
+    "popup_open_options": "Open settings",
     "panel_retry_one": "Retry",
     "panel_no_text_hint": "Select some text first, or use screenshot translation",
     "opt_test_fail_n": "No translation after $1$ attempt(s)",
@@ -551,6 +567,7 @@
     "opt_ui_search": "Search settings",
     "opt_ui_search_clear": "Clear settings search",
     "opt_ui_search_empty": "No settings found.",
+    "opt_ui_search_count": "$1$ matching settings",
     "opt_ui_summary_selection": "Selection behavior, shortcuts, context menu",
     "opt_ui_summary_translation": "Target language, text limit",
     "opt_ui_summary_trigger": "Button style and timing",
@@ -681,6 +698,8 @@
     "opt_preview_logo": "Logo"
   },
   "placeholders": {
+    "opt_ui_detect_lang": { "1": { "content": "$1" } },
+    "opt_ui_search_count": { "1": { "content": "$1" } },
     "opt_code_json": { "1": { "content": "$1" }, "2": { "content": "$2" } },
     "opt_code_mismatch": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } },
     "opt_code_unclosed": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
@@ -834,6 +853,12 @@
         "content": "$2"
       }
     },
+    "opt_import_risk_extra": {
+      "1": { "content": "$1" },
+      "2": { "content": "$2" },
+      "3": { "content": "$3" },
+      "4": { "content": "$4" }
+    },
     "opt_import_note_when": {
       "1": {
         "content": "$1"
@@ -948,6 +973,11 @@
         "content": "$1"
       }
     },
+    "opt_hist_load_more": {
+      "1": {
+        "content": "$1"
+      }
+    },
     "opt_history_count_match": {
       "1": {
         "content": "$1"
@@ -1058,6 +1088,11 @@
       }
     },
     "opt_history_count_all": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_hist_load_more": {
       "1": {
         "content": "$1"
       }

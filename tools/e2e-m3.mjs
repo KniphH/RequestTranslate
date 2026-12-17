@@ -21,9 +21,57 @@ function triggerColors(element) {
   return [backgroundColor, color];
 }
 
+/* 关闭残留的 mdui-tooltip：调色板每个色块都包在 mdui-tooltip 里，上一个色块的
+   tooltip 在菜单关闭后仍可能保持 open，菜单重开时浮层会挡住下一个色块的真实点击
+   （Playwright 30s 超时，2026-12 实测卡在 gray）。先把鼠标移到页面空白处触发
+   mouseleave（真实用户路径），再把仍 open 的 tooltip 显式收起并等其浮层隐藏。 */
+async function dismissTooltips(pg) {
+  // 移到视口左上角空白（顶栏品牌区/内边距，无 tooltip 触发器），触发真实 mouseleave
+  await pg.mouse.move(4, 4, { steps: 4 }).catch(() => {});
+  await pg.evaluate(() => {
+    for (const t of document.querySelectorAll('mdui-tooltip[open]')) {
+      try { t.open = false; } catch { /* 组件未就绪时忽略 */ }
+    }
+  }).catch(() => {});
+  await pg.waitForFunction(() => {
+    return [...document.querySelectorAll('mdui-tooltip')].every((t) => {
+      if (t.open) return false;
+      const popup = t.shadowRoot && t.shadowRoot.querySelector('.popup');
+      return !popup || popup.hidden;
+    });
+  }, null, { timeout: 1500 }).catch(() => {});
+}
+
+/* 真实点击调色板色块：确保菜单打开 → 清掉残留 tooltip → 点击；
+   若仍被浮层拦截，收起后重试（不使用 force，保持真实用户路径，不削弱断言）。 */
+async function pickPaletteColor(pg, color) {
+  const dropdown = pg.locator('#palette-dropdown');
+  const item = pg.locator('#palette-menu button[data-color="' + color + '"]');
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await dismissTooltips(pg);
+      const isOpen = await dropdown.evaluate((el) => !!el.open).catch(() => false);
+      if (!isOpen) {
+        await pg.locator('#palette-toggle').click({ timeout: 10000 });
+        await item.waitFor({ state: 'visible', timeout: 10000 });
+      }
+      await dismissTooltips(pg);
+      await item.click({ timeout: 15000 });
+      return;
+    } catch (err) {
+      lastErr = err;
+      await pg.waitForTimeout(250).catch(() => {});
+    }
+  }
+  throw lastErr;
+}
+
+let page;
+let fatal = null;
 try {
  const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker'); const origin=worker.url().replace(/\/[^/]+$/,'');
- const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
+ page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin+'/options.html'); await page.locator('#palette-toggle').waitFor(); await page.locator('#palette-menu button').first().waitFor({state:'attached'});
  await page.locator('[data-tab=settings]').click();
  await page.locator('#settings-categories [data-category=trigger]').click();
@@ -34,6 +82,7 @@ try {
  const setTheme = async mode => {
    const toggle = page.locator('#theme-toggle');
    for (let clicks = 0; clicks < 3 && await toggle.getAttribute('data-theme-mode') !== mode; clicks++) {
+     await dismissTooltips(page);
      await toggle.click();
    }
    await page.waitForFunction(expected => document.documentElement.dataset.theme === expected, mode);
@@ -41,7 +90,7 @@ try {
  for (const mode of ['dark','light']) {
    await setTheme(mode);
    for(const color of colors){
-     await page.locator('#palette-toggle').click(); await page.locator('#palette-menu button[data-color="'+color+'"]').click();
+     await pickPaletteColor(page, color);
      await page.waitForFunction(c=>document.documentElement.style.getPropertyValue('--m3-primary')===window.RTM3Palettes[c][document.documentElement.dataset.theme].primary,color);
      await popup.waitForFunction(c=>document.documentElement.style.getPropertyValue('--m3-primary')===window.RTM3Palettes[c][document.documentElement.dataset.theme].primary,color);
      const { primary, onPrimary } = await page.evaluate(() => {
@@ -79,9 +128,30 @@ try {
      }
    }
  }
- await page.setViewportSize({width:390,height:844}); await page.locator('[data-tab=settings]').click(); await page.locator('#palette-toggle').click();assert.equal(await page.locator('#palette-menu button').count(),6);await page.keyboard.press('Escape');await page.locator('#palette-menu').waitFor({state:'hidden'});assert.equal(await page.locator('#palette-menu').isHidden(),true);
+ await page.setViewportSize({width:390,height:844}); await page.locator('[data-tab=settings]').click(); await dismissTooltips(page); await page.locator('#palette-toggle').click();assert.equal(await page.locator('#palette-menu button').count(),6);await page.keyboard.press('Escape');await page.locator('#palette-menu').waitFor({state:'hidden'});assert.equal(await page.locator('#palette-menu').isHidden(),true); await dismissTooltips(page);
  for (const width of [768,1024,1440]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/m3/options-${width}.png`}); }
  await page.setViewportSize({width:390,height:844}); await page.screenshot({path:'test-results/m3/options-mobile.png'});await popup.screenshot({path:'test-results/m3/popup.png'});
  console.log(JSON.stringify({passed:'12 palette/mode combinations, trigger colors, popup and content sync, custom CSS priority, persistence, mobile menu and Escape',errors,contentHosts:await web.evaluate(()=>Array.from(document.querySelectorAll('*')).filter(e=>e.shadowRoot).map(e=>e.id))}));
  if(errors.length)process.exitCode=1;
-} finally {await ctx.close();server.close();}
+} catch (err) {
+ fatal = err;
+ // 明确报错：打出失败步骤/原因与页面错误，并留一张现场截图，保持非零退出码
+ console.error('[e2e-m3] 运行失败：' + (err && err.message ? err.message : err));
+ if (err && err.stack) console.error(err.stack);
+ if (errors.length) console.error('[e2e-m3] 期间页面错误 ' + errors.length + ' 条：\n' + errors.join('\n'));
+ try {
+   mkdirSync('test-results/m3', { recursive: true });
+   if (page) await page.screenshot({ path: 'test-results/m3/m3-error.png' });
+ } catch { /* 截图失败不掩盖原始错误 */ }
+ process.exitCode = 1;
+} finally {
+ await ctx.close().catch(() => {});
+ server.close();
+}
+if (fatal) {
+ console.error('[e2e-m3] 未通过（退出码 1）：' + (fatal && fatal.message ? fatal.message : fatal));
+} else if (errors.length) {
+ console.error('[e2e-m3] 存在 ' + errors.length + ' 条页面错误（退出码 1）');
+} else {
+ console.log('[e2e-m3] 全部通过');
+}

@@ -69,7 +69,7 @@ curl https://api.ant-ling.com/v1/chat/completions \
 | Firefox | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/requesttranslate/) |
 
 两边的功能一样。权限也是一套：读取剪贴板、在所有页面上划词、访问你要翻译的接口。
-压缩包不到 230 KB，运行时没有任何第三方依赖。
+压缩包不到 260 KB，运行时没有任何第三方依赖。
 
 不装商店版也可以：下载 release 里的包解压，Edge / Chrome 走「加载解压缩的扩展」，
 Firefox 装正式版去 [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/requesttranslate/)；

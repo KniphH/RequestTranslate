@@ -27,26 +27,48 @@
   let lastText = '';
   let debounce = 0;
   let fromTouch = false;
+  let listenersAttached = false;
+  const MAX_TRAIL = 32;
   /* 未读到存档前不发送，避免「用户已关闭」时启动窗口期漏出选区。 */
   let bridgeEnabled = false;
   const enabledFromState = (state) => !state || !state.settings || state.settings.frameBridge !== false;
-  try {
-    chrome.storage.local.get('state').then((got) => {
-      bridgeEnabled = enabledFromState(got && got.state);
-    }).catch(() => { /* 扩展上下文失效时保持不发送 */ });
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes.state) {
-        bridgeEnabled = enabledFromState(changes.state.newValue);
+
+  /* 推导父页 origin 作为 postMessage 的 targetOrigin（审计 14-security-authz P1-1：
+     以前固定 '*'，任何页面都能收到 iframe 选区文本）。优先级：
+     1) location.ancestorOrigins[0]（Chromium：最近一层父 frame 的 origin，srcdoc/about:blank 也准）；
+     2) document.referrer 推导（Firefox 等没有 ancestorOrigins 时）；
+     3) 同源时直接读 window.parent.location.origin；
+     4) 确实推不出来（跨源父页 / 沙箱 opaque origin / about:blank 且无 referrer）才退回 '*'，
+        保证功能可用；接收侧仍有来源窗口身份校验兜底。
+     注意 opaque origin 序列化成字符串 "null"，不能当 targetOrigin（会投递失败或被拒），
+     必须当成「推不出来」继续往下兜底。 */
+  const usableOrigin = (o) => typeof o === 'string' && o !== '' && o !== 'null' && o !== '*';
+  const parentTargetOrigin = (() => {
+    try {
+      const ancestors = window.location.ancestorOrigins;
+      if (ancestors && ancestors.length && usableOrigin(ancestors[0])) return ancestors[0];
+    } catch { /* 取不到就继续尝试 */ }
+    try {
+      if (document.referrer) {
+        const fromReferrer = new URL(document.referrer).origin;
+        if (usableOrigin(fromReferrer)) return fromReferrer;
       }
-    });
-  } catch { /* 扩展上下文失效时保持不发送 */ }
+    } catch { /* referrer 不是合法 URL，继续尝试 */ }
+    try {
+      if (window.parent !== window) {
+        const origin = window.parent.location.origin;
+        if (usableOrigin(origin)) return origin;
+      }
+    } catch { /* 跨域时父页面 location 不可读 */ }
+    return '*';
+  })();
 
   const send = (msg) => {
     if (!bridgeEnabled) return;
     try {
-      window.parent.postMessage(msg, '*');
+      window.parent.postMessage(msg, parentTargetOrigin);
     } catch {
-      /* 父页拒绝（极罕见的 sandbox）—— 这个 frame 就没有划词，不致命 */
+      /* 父页拒绝（极罕罕见的 sandbox）—— 这个 frame 就没有划词，不致命 */
     }
   };
 
@@ -62,12 +84,12 @@
     return null;
   };
 
-  document.addEventListener('pointerdown', (e) => {
+  const onPointerDown = (e) => {
     if (e.isPrimary) fromTouch = e.pointerType === 'touch';
-  }, { capture: true, passive: true });
-  document.addEventListener('keydown', () => { fromTouch = false; }, true);
+  };
+  const onKeyDown = () => { fromTouch = false; };
 
-  document.addEventListener('selectionchange', () => {
+  const onSelectionChange = () => {
     clearTimeout(debounce);
     debounce = setTimeout(() => {
       const sel = window.getSelection();
@@ -80,37 +102,65 @@
            这里原本写死 slice(0, 8000)，于是把上限调到 8000 以上的用户，
            普通页面能发 5 万字、iframe 里的选区却被**静默砍到 8000**，毫无提示。
            桥只负责报「选了哪段」，长度该由配置说了算。 */
-        send({ type: 'rt-frame-sel', text, rect: rectOf(sel), trail: [], fromTouch });
+        send({ type: RTProtocol.MSG.FRAME_SELECTION, text, rect: rectOf(sel), trail: [], fromTouch });
       } else if (!text.trim() && lastText) {
         // 选区没了（点击别处 / Esc）—— 告诉顶层把按钮收掉
         lastText = '';
-        send({ type: 'rt-frame-sel', text: '', rect: null, trail: [] });
+        send({ type: RTProtocol.MSG.FRAME_SELECTION, text: '', rect: null, trail: [] });
       }
     }, 120);
-  });
+  };
 
   /* iframe 内部滚动不一定触发 selectionchange；同一文本也按新几何上报一次。 */
-  window.addEventListener('scroll', () => {
+  const onScroll = () => {
     if (!bridgeEnabled || !lastText) return;
     clearTimeout(debounce);
     debounce = setTimeout(() => {
       const sel = window.getSelection();
       const text = (sel && sel.toString()) || '';
       if (text === lastText && text.trim()) {
-        send({ type: 'rt-frame-sel', text, rect: rectOf(sel), trail: [], fromTouch });
+        send({ type: RTProtocol.MSG.FRAME_SELECTION, text, rect: rectOf(sel), trail: [], fromTouch });
       }
     }, 120);
-  }, true);
+  };
 
-  // 中转：更深一层的 iframe 的消息经我往上送（每层把自己的 offset 记进 trail）
-  window.addEventListener('message', (e) => {
-    const m = e.data;
-    if (!m || m.type !== 'rt-frame-sel') return;
+  /* 中转层接收：更深一层 iframe 的消息经我往上送（每层把自己的 offset 记进 trail）。
+     审计 14-security-authz P1-1：以前只查 type/text，且 {...m} 把任意多余字段透传给父页。
+     现在除来源窗口身份校验外，再做严格 schema 校验，不满足直接忽略：
+       - 必须是非空普通对象（postMessage 过来的是结构化克隆，原型为 Object.prototype）；
+       - type 白名单只有 'rt-frame-sel'，且不允许协议外的多余顶层字段；
+       - text 必须是字符串且有长度上限（畸形 / 超大消息 DoS 兜底，不是用户字数截断 ——
+         单次发送字数的唯一执行点在顶层 content.js 的 translate()，按 maxChars 截）；
+       - rect 只能是 null（选区清空）或四个有限数；trail 必须是数组；fromTouch 只认布尔 true。
+     转发时按白名单字段重新投影，绝不把未知 / 异常结构透传给父页。 */
+  const MAX_MESSAGE_TEXT = 1000000;
+  const MESSAGE_KEYS = ['type', 'text', 'rect', 'trail', 'fromTouch'];
+  const isFiniteNum = (v) => typeof v === 'number' && Number.isFinite(v);
+  const isValidRect = (r) => r === null || (
+    !!r && typeof r === 'object' && !Array.isArray(r) &&
+    isFiniteNum(r.left) && isFiniteNum(r.top) && isFiniteNum(r.right) && isFiniteNum(r.bottom)
+  );
+
+  const onMessage = (e) => {
+    const m = e && e.data;
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return;
+    if (m.type !== RTProtocol.MSG.FRAME_SELECTION) return;
+    if (Object.keys(m).some((k) => MESSAGE_KEYS.indexOf(k) === -1)) return;
+    if (typeof m.text !== 'string' || m.text.length > MAX_MESSAGE_TEXT) return;
+    if (!isValidRect(m.rect)) return;
+
+    /* 来源必须是本文档里真实存在的直接子 frame（e.source 是其子窗口）。
+       顶层页面自己发的消息 e.source === window，匹配不到任何子 frame，自然被拒；
+       跨源子 frame 也用 contentWindow 身份比对，不依赖可伪造的 origin 字符串。 */
     let fr = null;
-    for (const f of document.querySelectorAll('iframe, frame')) {
-      if (f.contentWindow === e.source) {
-        fr = f.getBoundingClientRect();
-        break;
+    if (e.source && typeof e.source === 'object') {
+      for (const f of document.querySelectorAll('iframe, frame')) {
+        if (f.contentWindow === e.source) {
+          fr = f.getBoundingClientRect();
+          // 子 frame 的内容区原点在边框里面，补上 clientLeft/clientTop 才是内容坐标。
+          fr = { left: fr.left + (f.clientLeft || 0), top: fr.top + (f.clientTop || 0) };
+          break;
+        }
       }
     }
     /* **``fr`` 可能是 null**：iframe 在消息发出后被移除、或者消息来自 srcdoc 中转，
@@ -118,7 +168,61 @@
        以前直接 fr.left → TypeError，整条桥接链从这层断掉（上面几层全收不到选区）。 */
     if (!fr) return;
     /* 只记 left/top —— 消费侧按层累加偏移量，right/bottom 是视口绝对值，累加会翻倍。 */
-    const trail = [...(m.trail || []), { left: fr.left, top: fr.top }];
-    send({ ...m, trail });
+    const incoming = Array.isArray(m.trail) ? m.trail.slice(0, MAX_TRAIL) : [];
+    const trail = incoming
+      .filter((t) => t && isFiniteNum(t.left) && isFiniteNum(t.top))
+      .map((t) => ({ left: t.left, top: t.top }))
+      .concat({ left: fr.left, top: fr.top });
+    // 白名单投影后再转发：只保留协议字段，多余 / 异常结构到此为止。
+    const out = { type: RTProtocol.MSG.FRAME_SELECTION, text: m.text, rect: m.rect, trail };
+    if (m.fromTouch === true) out.fromTouch = true;
+    send(out);
+  };
+
+  const attachListeners = () => {
+    if (listenersAttached) return;
+    listenersAttached = true;
+    document.addEventListener('pointerdown', onPointerDown, { capture: true, passive: true });
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('selectionchange', onSelectionChange);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('message', onMessage);
+  };
+  const detachListeners = () => {
+    if (!listenersAttached) return;
+    listenersAttached = false;
+    document.removeEventListener('pointerdown', onPointerDown, { capture: true });
+    document.removeEventListener('keydown', onKeyDown, true);
+    document.removeEventListener('selectionchange', onSelectionChange);
+    window.removeEventListener('scroll', onScroll, true);
+    window.removeEventListener('message', onMessage);
+  };
+  const setBridgeEnabled = (value) => {
+    const next = Boolean(value);
+    if (next === bridgeEnabled) {
+      if (!next) detachListeners();
+      return;
+    }
+    bridgeEnabled = next;
+    if (bridgeEnabled) {
+      attachListeners();
+    } else {
+      clearTimeout(debounce);
+      debounce = 0;
+      lastText = '';
+      detachListeners();
+    }
+  };
+  // 先挂监听（send 仍受 bridgeEnabled=false 挡着，不放选区）；读到明确关闭后再摘掉。
+  attachListeners();
+  try {
+    chrome.storage.local.get('state').then((got) => {
+      setBridgeEnabled(enabledFromState(got && got.state));
+    }).catch(() => { /* 扩展上下文失效时保持不发送、也不挂监听 */ });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.state) {
+        setBridgeEnabled(enabledFromState(changes.state.newValue));
+      }
     });
-  })();
+  } catch { /* 扩展上下文失效时保持不发送、也不挂监听 */ }
+})();

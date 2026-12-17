@@ -56,8 +56,15 @@
     "opt_hint_trigsvg": "完全な <code>&lt;svg&gt;…&lt;/svg&gt;</code> を貼り付けてください。「カスタム」を選ぶと、この SVG がボタンに使われます。他のスタイルに切り替えても、保存した SVG は保持されます。SVG はローカルの図形のみ使用してください。スクリプト、イベント属性、外部リンクは拒否されます。",
     "opt_hint_vars": "ここで定義した値は <code>{{name}}</code> として使用できます。同名の場合は後で定義したものが優先されます。",
     "opt_hist_empty": "翻訳履歴はまだありません。",
+    "opt_hist_load_more": "さらに表示（残り $1$ 件）",
     "opt_hist_nomatch_a": "「",
     "opt_hist_nomatch_b": "」に一致する履歴はありません。",
+    "opt_hist_days": "履歴の保持日数",
+    "opt_hist_days_help": "この日数を超えた履歴は自動的に削除されます。0 は日数による削除を行いません（上の件数上限は有効）。",
+    "opt_hist_encrypt_locked": "この履歴は暗号化されていますが、鍵が利用できないため現在は復号できません。",
+    "opt_hist_encrypt_title": "翻訳履歴を暗号化",
+    "opt_hist_encrypt_help": "有効にすると、翻訳履歴はローカルストレージ内に AES-GCM の暗号文として保存され、他の拡張機能、設定バックアップ、ストレージのエクスポート、ディスクからの直接読み取りから平文を守ります。鍵はこの拡張機能の IndexedDB に保存され、書き出しはできません。この機能は、拡張機能自体を完全に乗っ取ったマルウェアや、ブラウザのロックを解除済みのマルウェアからは守れません。サイトデータを消去すると鍵も削除され、古い履歴は復号できなくなります（データは削除されず、暗号文のまま残ります）。設定のエクスポートファイルは平文のままで、翻訳履歴は含まれません。",
+    "opt_hist_encrypt_failed": "翻訳履歴の暗号化を有効化または移行できませんでした。鍵が一時的に利用できないため、履歴は平文のまま保存され、失われていません。もう一度お試しください。繰り返し失敗する場合は、ブラウザがこの拡張機能の IndexedDB を許可しているか確認してください。",
     "opt_hotkey_unset": "未設定",
     "opt_img_badge": "画像リクエストテンプレートが入力されています。画像ダイレクトモードではこれが使用されます",
     "opt_imgtpl_hint": "<b>この設定を画像設定一覧に表示するには、メインリクエストかフォールバックのいずれかに画像リクエストテンプレートを入力してください。</b>画像を扱うのはこのテンプレートです。上のテンプレートは選択テキストを扱い、空欄の場合はそちらに切り替わります。<br>マルチモーダルリクエストとして書きます。例: <code>{\"role\":\"user\",\"content\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"{{image}}\"}},{\"type\":\"text\",\"text\":\"Translate the text in this image to {{target}}, output only the translation\"}]}</code><br>ここでは <code>{{text}}</code> は空です。ダイレクトモードでは画像自体が入力となります。",
@@ -69,6 +76,7 @@
     "opt_label_name": "名前",
     "opt_lang_samehint": "パネルのヘッダーにもあり、値は共通です。一時的な言語切り替えのためにここに戻る必要はありません。",
     "opt_main_req": "メインリクエスト",
+    "opt_skip_main": "メインコンテンツへスキップ",
     "opt_mode_auto": "自動検出",
     "opt_mode_json": "JSON 全体",
     "opt_mode_sse": "SSE ストリーム",
@@ -214,6 +222,7 @@
     "panel_cfg_title": "エンドポイント",
     "panel_cfg_with": "エンドポイント: $1$",
     "panel_close": "閉じる (Esc)",
+    "panel_aria_label": "翻訳パネル",
     "panel_compare_note": " (結果 $1$ 件)",
     "panel_copy": "コピー",
     "panel_copy_title": "この翻訳をコピー",
@@ -275,6 +284,7 @@
     "opt_ui_lang_ok_post": "件。",
     "opt_ui_lang_reset": "中国語に戻しました。再読み込み中…",
     "opt_ui_lang_same": "すでに現在の言語です。",
+    "opt_ui_detect_lang": "ブラウザの言語は $1$ です。上の言語メニューから対応する言語パックをダウンロードできます。",
     "diag_first": "最初の文字",
     "diag_first_hint": "最初の翻訳チャンクが現れるまでの時間。待っていたのはこれです",
     "diag_total": "合計時間",
@@ -346,6 +356,7 @@
     "panel_ext_updated": "拡張が更新されました。ページを再読み込みして再度お試しください",
     "panel_copied": "コピーしました",
     "panel_copy_failed": "コピーに失敗しました",
+    "panel_save_failed": "設定の保存に失敗しました。もう一度お試しください。",
     "panel_slot_collapsed": "「$1$」を折りたたみました (今回のみ。デフォルトの組み合わせは変更されません)",
     "panel_tts_unsupported": "このブラウザーは読み上げに対応していません",
     "panel_target_lang": "目標言語: $1$",
@@ -446,6 +457,10 @@
     "opt_import_failed": "インポートに失敗しました: ",
     "opt_export_failed": "エクスポートに失敗しました: ",
     "opt_import_no_config": "インポートに失敗しました: ファイルに構成がありません",
+    "opt_import_too_large": "インポートに失敗しました: ファイルが 5MB の上限を超えています",
+    "opt_import_too_many": "インポートに失敗しました: 構成が 200 件の上限を超えています",
+    "opt_import_risk_extra": "このファイルには $1$ 個の変数（うち $2$ 個はシークレットの可能性）と $3$ 件の OCR プロバイダー設定があります。選択した構成は、あなたの変数/シークレットを次のドメインへ送信する可能性があります: $4$。信頼できる提供元の構成だけをインポートしてください。",
+    "opt_import_nohost": "（アドレス未入力）",
     "opt_import_done_n": "インポート完了 ($1$ 件の構成)",
     "opt_save_failed": "保存に失敗しました: ",
     "opt_chip_target_code_desc": "API が期待するコードにマッピングします。ビルトインは DeepL の言語コードを使用します。他のサービスでは、リクエスト本文に言語コードをキーにした #@lang 表を書いてください。",
@@ -478,6 +493,7 @@
     "popup_copy": "コピー",
     "popup_clear": "クリア",
     "popup_open_full_settings": "すべての設定を開く",
+    "popup_open_options": "設定を開く",
     "panel_retry_one": "再試行",
     "panel_no_text_hint": "まずテキストを選択するか、スクリーンショット翻訳を使用してください",
     "opt_test_fail_n": "$1$ 回試しましたが翻訳できませんでした",
@@ -551,6 +567,7 @@
     "opt_ui_search": "設定を検索",
     "opt_ui_search_clear": "設定の検索をクリア",
     "opt_ui_search_empty": "一致する設定が見つかりません。",
+    "opt_ui_search_count": "$1$ 件の設定が見つかりました",
     "opt_ui_summary_selection": "選択時の動作、ショートカット、コンテキストメニュー",
     "opt_ui_summary_translation": "目標言語、文字数制限",
     "opt_ui_summary_trigger": "ボタンのスタイル、非表示までの時間",
@@ -681,6 +698,8 @@
     "opt_preview_logo": "Logo"
   },
   "placeholders": {
+    "opt_ui_detect_lang": { "1": { "content": "$1" } },
+    "opt_ui_search_count": { "1": { "content": "$1" } },
     "opt_code_json": { "1": { "content": "$1" }, "2": { "content": "$2" } },
     "opt_code_mismatch": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } },
     "opt_code_unclosed": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
@@ -834,6 +853,12 @@
         "content": "$2"
       }
     },
+    "opt_import_risk_extra": {
+      "1": { "content": "$1" },
+      "2": { "content": "$2" },
+      "3": { "content": "$3" },
+      "4": { "content": "$4" }
+    },
     "opt_import_note_when": {
       "1": {
         "content": "$1"
@@ -944,6 +969,11 @@
       }
     },
     "opt_history_count_all": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_hist_load_more": {
       "1": {
         "content": "$1"
       }

@@ -67,7 +67,7 @@ Whether or not the extension "supports" tweaking some parameter — the request 
 | Firefox | [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/requesttranslate/) |
 
 Both are feature-identical, and use the same permissions: read the clipboard, capture selections on any page, and reach whatever translation endpoint you configure.
-The package is under 230 KB zipped, with no third-party runtime dependencies.
+The package is under 260 KB zipped, with no third-party runtime dependencies.
 
 Not using the store? Download a release, unzip it, and load it via "Load unpacked" on Edge / Chrome.
 For Firefox, install the official build from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/requesttranslate/);

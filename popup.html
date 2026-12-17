@@ -9,13 +9,47 @@
 <link rel="stylesheet" href="lib/vendor/mdui.css">
 <link rel="stylesheet" href="lib/ui.css">
 <link rel="stylesheet" href="lib/popup-ui.css">
+<!-- 无障碍语义修复（审计 P1-8）：弹窗标题改为 h1、译文标题改为 h2 后，
+     用本页内联样式补齐被 lib/ui.css 全局 h1/h2 规则覆盖的视觉，
+     不改动 lib/popup-ui.css（该文件由其他工作包维护）。 -->
+<style>
+  /* 顶栏唯一标题：语义是 h1，视觉沿用原 mdui-tab 标签的 title-small 排版
+     （slotted 节点从 .label 插槽继承字号/字重/颜色，这里显式 inherit 兜底）。 */
+  .popup-top-tabs .popup-title {
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    overflow-wrap: normal;
+  }
+  /* 译文卡片标题：语义降为 h2，视觉保持原 #translation h3 的 14px/500 次要色。 */
+  #translation h2.popup-result-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 21px;
+    letter-spacing: normal;
+    color: var(--m3-on-surface-variant);
+  }
+</style>
 <script src="lib/vendor/mdui.global.js" defer></script>
+<!-- 耗时/字节/时间格式化与网页面板共用 lib/panel-core.js（普通脚本挂 window.RTPanelCore）。
+     panel-core 加载时就要读 RT_UI_ICONS，故图标清单必须排在前面。popup 只加载由
+     tools/generate-icons.mjs 按 popup.html/popup.js/panel-core.js 实际用到的语义名
+     自动裁剪出的子集（与全量产物共用同一全局 RT_UI_ICONS），options/content 仍用全量。
+     两者均 defer，按文档顺序先于 body 末尾的 popup.js module 执行。 -->
+<script src="lib/ui-icons.popup.generated.js" defer></script>
+<script src="lib/panel-core.js" defer></script>
 </head>
 <body>
 <main class="popup-frame">
   <mdui-top-app-bar id="popup-top-bar" class="popup-top" variant="small">
-    <mdui-tabs id="popup-tabs" class="popup-top-tabs" variant="primary" placement="top" value="text" role="tablist">
-      <mdui-tab class="tab is-active" id="tab-text" role="tab" aria-selected="true" aria-controls="popup-panel-text" inline value="text" aria-current="page"><span slot="icon" data-ui-icon="translate"></span><span data-i18n="popup_tab_text">文本翻译</span></mdui-tab>
+    <!-- 弹窗只有一个标签，不构成 tabs 模式：移除 tablist/tab 角色与
+         aria-selected/aria-current/aria-controls（MDUI 2.1.5 的 mdui-tabs/mdui-tab
+         本身不注入 ARIA 角色）。保留 id/class 与 mdui 视觉结构，e2e 选择器与
+         popup-ui.css 的 ::part 样式仍依赖它们；弹窗标题用语义化 h1（样式见 head）。 -->
+    <mdui-tabs id="popup-tabs" class="popup-top-tabs" variant="primary" placement="top" value="text">
+      <mdui-tab class="tab is-active" id="tab-text" inline value="text"><span slot="icon" data-ui-icon="translate"></span><h1 class="popup-title" data-i18n="popup_tab_text">文本翻译</h1></mdui-tab>
     </mdui-tabs>
     <div class="popup-top-actions">
       <mdui-tooltip placement="bottom-end"><mdui-button-icon variant="standard" id="btn-ocr-clipboard" data-ui-icon="clipboardImage" data-ui-label="popup_clipboard_image" aria-label="剪贴板图片翻译"></mdui-button-icon></mdui-tooltip>
@@ -23,7 +57,7 @@
       <mdui-tooltip placement="bottom-end"><mdui-button-icon variant="standard" id="link-options" data-ui-icon="settings" data-ui-label="popup_open_full_settings" aria-label="打开完整设置"></mdui-button-icon></mdui-tooltip>
     </div>
   </mdui-top-app-bar>
-  <div class="popup" id="popup-panel-text" role="tabpanel" aria-labelledby="tab-text">
+  <div class="popup" id="popup-panel-text">
     <mdui-card variant="filled" class="popup-card popup-compose" id="compose-card">
       <mdui-text-field id="txt" variant="outlined" rows="3" aria-labelledby="popup-source-label" placeholder="输入或粘贴原文" data-i18n-ph="popup_input_ph">
         <span id="popup-source-label" slot="prefix" data-i18n="popup_source">原文</span>
@@ -40,22 +74,30 @@
     <div class="popup-loading" id="loading" role="status" data-i18n="popup_loading_status" hidden>正在翻译…</div>
     <mdui-card variant="filled" class="popup-card popup-result" id="translation" hidden>
       <div class="row-flex">
-        <h3 data-i18n="popup_result">译文</h3>
+        <h2 class="popup-result-title" data-i18n="popup_result">译文</h2>
         <div class="popup-result-actions">
           <mdui-tooltip placement="left"><mdui-button-icon variant="standard" id="btn-copy" class="card-action copy-result" data-ui-icon="copy" data-ui-label="popup_copy" aria-label="复制"></mdui-button-icon></mdui-tooltip>
           <mdui-tooltip placement="left" hidden><mdui-button-icon variant="standard" id="btn-request-details" class="card-action" data-ui-icon="info" data-ui-label="popup_request_details" aria-label="请求详情" aria-expanded="false" aria-controls="success-diagnostic"></mdui-button-icon></mdui-tooltip>
         </div>
       </div>
-      <div id="out" class="popup-result-body" tabindex="0"><p id="out-text"></p></div>
+      <div id="out" class="popup-result-body" tabindex="0" aria-live="polite"><p id="out-text"></p></div>
       <div id="success-diagnostic" class="popup-request-details" tabindex="0" hidden>
         <dl id="request-details" class="popup-diagnostic-fields"></dl>
       </div>
     </mdui-card>
-    <mdui-card variant="filled" class="popup-card popup-result error" id="failure" hidden>
+    <!-- 失败卡专用的 mdui-button / mdui-collapse 只在首次失败时由 popup.js 从下面的惰性
+         <template> 克隆进 #failure：<template> 内容不进入文档树，custom element 不会在
+         首屏被升级/Lit 渲染，正常翻译路径也不实例化这些隐藏组件（零新增包体、无额外 chunk）。
+         克隆后 DOM 结构与原先静态写法完全一致，CSS 类选择器与 popup.js 逻辑不变。 -->
+    <mdui-card variant="filled" class="popup-card popup-result error" id="failure" hidden></mdui-card>
+    <template id="failure-components-tpl">
       <div class="popup-error-heading"><strong data-i18n="popup_failed">翻译失败</strong><mdui-button variant="text" class="inline-retry" id="btn-retry"><span slot="icon" data-ui-icon="retry"></span><span data-i18n="popup_retry">重试</span></mdui-button></div>
       <p class="subtle" id="error-message" role="alert"></p>
+      <!-- 无配置（popup_no_config）时不显示注定失败的「重试」，改给主按钮引导去设置页；
+           其他失败仍走 #btn-retry。默认 hidden，由 popup.js 的 showFailure 控制。 -->
+      <mdui-button variant="filled" class="popup-open-options" id="btn-open-options" data-i18n="popup_open_options" hidden>打开设置</mdui-button>
       <mdui-collapse id="diagnostic" accordion hidden><mdui-collapse-item value="open"><button type="button" slot="header" class="collapse-trigger" aria-expanded="false"><span data-ui-icon="chevron"></span><span data-i18n="popup_request_details">请求详情</span></button><pre class="preview" id="diagnostic-text"></pre></mdui-collapse-item></mdui-collapse>
-    </mdui-card>
+    </template>
     <p class="popup-result error popup-inline-msg" id="empty-input" role="status" data-i18n="popup_need_text" hidden>请先输入要翻译的内容。</p>
     <span id="status" role="status"></span>
   </div>

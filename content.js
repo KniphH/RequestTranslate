@@ -16,6 +16,8 @@
 
   /* ---- 读取设置 ---- */
 
+  let lastAppliedRelevant = '';
+
   function applyState(state) {
     if (!state) return;
     if (Array.isArray(state.configs)) {
@@ -24,6 +26,11 @@
       const nextSnapshot = JSON.stringify([state.configs, state.vars]);
       if (configsSnapshot && nextSnapshot !== configsSnapshot) resultCache.clear();
       configsSnapshot = nextSnapshot;
+      // 历史记录追加等无关写入也会触发 storage.onChanged 的整份 state 新值；
+      // 面板只关心这几块，没变就整段跳过，别每次翻译完又重算一遍外观/下拉。
+      const relevant = JSON.stringify([state.settings, state.configs, state.vars, state.ocr, state.activeConfigId]);
+      if (lastAppliedRelevant === relevant) return;
+      lastAppliedRelevant = relevant;
       // img 得在这儿现算：设置页里刚填/刚清掉「图片请求模板」时，面板要跟着变
       // （ready 只在连端口那一刻发一次，靠它就会停在旧的一版）
       applyConfigList(state.configs.map((c) => ({ ...c, img: imageCapable(c) })));
@@ -46,18 +53,43 @@
   }
 
   try {
-    /* 语言包先载入再渲染 —— 否则面板会先按中文画一遍再改（用户看得见闪）。 */
-    const loadPack = window.RTI18n && window.RTI18n.loadPack ? window.RTI18n.loadPack() : Promise.resolve(null);
-    Promise.all([loadPack, chrome.storage.local.get('state')])
-      .then(([, raw]) => applyState(raw && raw.state))
+    /* P0-1 启动只读设置：语言包延后到首次需要界面文案（首次显示划词触发钮 / 首次
+       showPanel）再惰性加载，避免每个页面都多一次 chrome.storage 读。面板默认
+       display:none，中文骨架先渲染，包到达后由 ensurePackLoaded 补刷，用户看不到闪。 */
+    chrome.storage.local.get('state')
+      .then((raw) => applyState(raw && raw.state))
       .catch(() => {});
   } catch { /* 忽略 */ }
+
+  /* 语言包惰性加载门控：整页生命周期只发一次 rt_i18n 读。
+     触发点：content-dom.js 里 trigger 首次加 .show 的 MutationObserver，以及
+     showPanel()。加载成功且拿到包才调 refreshLiveI18n 补刷已渲染文案；失败 / 无包
+     保持中文 fallback（T() 自己回落 chrome.i18n 中文），不抛错、不重复加载。 */
+  let packLoadStarted = false;
+  let packLoadPromise = null;
+  function ensurePackLoaded() {
+    if (packLoadStarted) return packLoadPromise;
+    packLoadStarted = true;
+    const api = window.RTI18n;
+    if (!api || typeof api.loadPack !== 'function') {
+      packLoadPromise = Promise.resolve(null);
+      return packLoadPromise;
+    }
+    packLoadPromise = Promise.resolve()
+      .then(() => api.loadPack())
+      .then((pack) => {
+        if (pack) refreshLiveI18n();
+        return pack || null;
+      })
+      .catch(() => null);
+    return packLoadPromise;
+  }
 
   function refreshLiveI18n() {
     refreshShellText();
     refreshShotTip();
-    renderConfigOptions();
-    renderLangOptions();
+    renderConfigOptions(true);
+    renderLangOptions(true);
     if (outBox.classList.contains('empty')) {
       outBox.dataset.placeholder = busy
         ? T('panel_waiting', '等待结果…')
@@ -87,7 +119,7 @@
         if (window.RTI18n && window.RTI18n.setPack) window.RTI18n.setPack(changes.rt_i18n.newValue || null);
         refreshLiveI18n();
       }
-      if (changes.state) applyState(changes.state.newValue);
+      if (changes.state && !window.RT_OPTIONS_PREVIEW) applyState(changes.state.newValue);
     });
   } catch { /* 忽略 */ }
 
@@ -98,5 +130,17 @@
     mount();
     syncSrcBtn();
     applyAppearance();
-    syncZoom();
+    // P0-2：启动不再主动 syncZoom()（每页一次 rt-get-zoom 消息），
+    // 改到首次 showPanel 由 ensureZoomSynced() 发起；setZoom/syncZoom 函数保留。
+  }
+
+  /* 设置页的效果预览通过 window.* 驱动这份真实 content 栈。源码加载时顶层函数声明
+     本来就在全局；打包会把 content 栈合成 IIFE，这里显式挂出去（只在设置页预览模式，
+     普通网页不暴露）。 */
+  if (window.RT_OPTIONS_PREVIEW) {
+    window.applyState = applyState;
+    if (typeof previewShowSample === 'function') window.previewShowSample = previewShowSample;
+    if (typeof showPanel === 'function') window.showPanel = showPanel;
+    if (typeof hidePanel === 'function') window.hidePanel = hidePanel;
+    if (typeof setZoom === 'function') window.setZoom = setZoom;
   }

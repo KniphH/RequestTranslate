@@ -2,16 +2,63 @@
  * popup：配置快切 + 手动翻译
  */
 
-import { loadState, updateState, buildVars, getConfig } from './lib/store.js';
+import { loadState, updateState, sameStateValue, buildVars, getConfig } from './lib/store.js';
 import { orderedLangCodes, langDisplayName } from './lib/template.js';
 import { maskRequest, runRequest } from './lib/engine.js';
+import { redactUrlQuery } from './lib/redact.js';
 import { requestFields } from './lib/request-fields.js';
 import { enrichEnPack } from './lib/i18n-msg.js';
 
-import { fillUiIcons } from './lib/ui-icons.js';
+/* store.js 已副作用导入 lib/protocol.js；弹窗只用其中的消息 type / reason。 */
+const { MSG: PROTO_MSG, REASON: PROTO_REASON } = globalThis.RTProtocol;
+
 import { setSelectItems, keepSingleValue, syncTooltips, bindClippedTextTooltip, showSnackbar, setCollapseOpen, bindCollapseA11y, bindAdaptiveSelectMenus } from './lib/mdui-helpers.js';
 
-fillUiIcons();
+/* popup 不能 import lib/ui-icons.js：该模块顶部副作用会 import 全量
+   lib/ui-icons.generated.js，把 51 个图标的全量清单拉进 popup，与 popup.html
+   加载的子集 lib/ui-icons.popup.generated.js 冲突（同一全局会被覆盖）。这里内置一份
+   只读子集全局 RT_UI_ICONS 的填充实现，行为与 lib/ui-icons.js 的 fillUiIcons 一致
+   （brand 内置 SVG 特判 + 宿主 requestUpdate）。子集由 tools/generate-icons.mjs
+   按 popup.html/popup.js/panel-core.js 实际用到的语义名自动扫描生成。 */
+const POPUP_BRAND_MARK_SVG =
+  '<svg class="icon brand-mark" viewBox="-1.5 -1.5 21 21" fill="currentColor" stroke="currentColor" stroke-width="1.45" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path paint-order="stroke" d="M4.4 6.5h7M13.7 6.5l-2.9-1.9v3.8zM13.6 11.5h-7M4.3 11.5l2.9 1.9V9.6z"/>' +
+  '</svg>';
+
+function popupUiIcon(name) {
+  if (name === 'brand') return POPUP_BRAND_MARK_SVG;
+  const map = globalThis.RT_UI_ICONS;
+  if (!map || !Object.hasOwn(map, name)) {
+    throw new Error(`Unknown popup UI icon: "${name}"`);
+  }
+  const { viewBox, body } = map[name];
+  return `<svg class="icon" viewBox="${viewBox}" aria-hidden="true">${body}</svg>`;
+}
+
+function fillUiIcons(root = document) {
+  for (const element of root.querySelectorAll('[data-ui-icon]')) {
+    const name = element.dataset.uiIcon;
+    if (!name) continue;
+    let markup;
+    try {
+      markup = popupUiIcon(name);
+    } catch (err) {
+      // 单个图标名写错/子集缺项时不要把整页渲染打断成白屏。
+      console.warn('[RequestTranslate] popup icon skipped:', err);
+      continue;
+    }
+    element.innerHTML = markup;
+    element.requestUpdate?.();
+    const host = element.parentElement?.closest?.('mdui-button-icon, mdui-button, mdui-text-field, mdui-select, mdui-list-item');
+    host?.requestUpdate?.();
+  }
+}
+
+/* 冷启动只同步填充首屏（顶栏 + 输入卡片）图标；结果卡/失败卡/诊断折叠里的图标
+   延迟到对应区域首次显示时再填（ensureDeferredIcons），避免首屏处理隐藏节点。 */
+fillUiIcons(document.getElementById('popup-top-bar'));
+fillUiIcons(document.getElementById('compose-card'));
 bindCollapseA11y();
 // Keep Escape inside an open <mdui-select> from dismissing the native toolbar popup window.
 document.addEventListener('keydown', (e) => {
@@ -22,6 +69,15 @@ document.addEventListener('keydown', (e) => {
   if (openSelect) e.preventDefault();
 }, true);
 const $ = (s) => document.querySelector(s);
+
+/* 耗时格式化统一走 panel-core（popup.html 已把它作为普通脚本加载）；
+   万一脚本没加载成功，保留与历史一致的本地兜底，不破坏 popup 独立性。 */
+const formatDuration = (ms) => {
+  if (window.RTPanelCore && typeof window.RTPanelCore.formatDuration === 'function') {
+    return window.RTPanelCore.formatDuration(ms);
+  }
+  return typeof ms === 'number' ? (ms / 1000).toFixed(2) + ' s' : '—';
+};
 
 const sel = $('#sel');
 const langSel = $('#lang');
@@ -48,13 +104,22 @@ async function loadPopupPack() {
   }
 }
 
+const popupMsgCache = new Map();
+
 function uiText(key, params, fallback = key) {
   let out = null;
   if (packStrings && typeof packStrings[key] === 'string') out = packStrings[key];
   if (out == null) {
     try {
-      const got = chrome.i18n && chrome.i18n.getMessage(key, params);
-      if (got) out = got;
+      if (!params && popupMsgCache.has(key)) {
+        out = popupMsgCache.get(key);
+      } else {
+        const got = chrome.i18n && chrome.i18n.getMessage(key, params);
+        if (got) {
+          out = got;
+          if (!params) popupMsgCache.set(key, got);
+        }
+      }
     } catch { /* 忽略 */ }
   }
   if (out == null) out = fallback;
@@ -70,7 +135,8 @@ function uiText(key, params, fallback = key) {
 function applyPopupI18n(root) {
   const scope = root || document;
   for (const el of scope.querySelectorAll('[data-i18n]')) {
-    el.textContent = uiText(el.dataset.i18n);
+    // 用 HTML 里的默认文案当 fallback：新 key 尚未进语言包时不至于把 key 本身显示出来。
+    el.textContent = uiText(el.dataset.i18n, null, el.textContent);
   }
   for (const el of scope.querySelectorAll('[data-ui-label]')) {
     const label = uiText(el.dataset.uiLabel);
@@ -111,7 +177,32 @@ const copyBtn = $('#btn-copy');
 const requestDetailsBtn = $('#btn-request-details');
 const requestDetailsTip = requestDetailsBtn.parentElement;
 const requestDetails = $('#success-diagnostic');
+const translationCard = $('#translation');
+const failureCard = $('#failure');
 const resultPanels = ['loading', 'translation', 'failure', 'empty-input'];
+
+/* 延迟填充的图标作用域：每个卡片只填一次（WeakSet 去重），
+   首次显示结果/失败卡时才写入 SVG，冷启动不处理隐藏节点。 */
+const deferredIconScopes = new WeakSet();
+function ensureDeferredIcons(scope) {
+  if (!scope || deferredIconScopes.has(scope)) return;
+  deferredIconScopes.add(scope);
+  fillUiIcons(scope);
+}
+
+/* 失败卡专用的 mdui-button / mdui-collapse 放在 popup.html 的惰性 <template> 里，
+   首屏不进入文档树、不触发 custom element 升级；首次 showFailure 时克隆进 #failure
+   并补一次文案翻译。图标仍由紧随其后的 ensureDeferredIcons(failureCard) 填充，
+   折叠的 a11y 由 bindCollapseA11y 在 document 上的事件委托覆盖（无需重复绑定）。 */
+let failureComponentsInjected = false;
+function ensureFailureComponents() {
+  if (failureComponentsInjected) return;
+  const tpl = document.getElementById('failure-components-tpl');
+  if (!tpl || !failureCard) return;
+  failureCard.appendChild(tpl.content.cloneNode(true));
+  failureComponentsInjected = true;
+  applyPopupI18n(failureCard);
+}
 
 const popupFrame = $('.popup-frame');
 bindAdaptiveSelectMenus(document, {
@@ -147,17 +238,28 @@ function syncPopupViewport() {
 
 new ResizeObserver(syncPopupViewport).observe(popupFrame);
 window.addEventListener('resize', syncPopupViewport);
+window.addEventListener('pagehide', () => {
+  ++runSeq;
+  controller?.abort();
+  preferenceWrites = Promise.resolve(preferenceWrites).catch(() => {});
+});
 
 function showResult(panel) {
   for (const key of resultPanels) $(`#${key}`).hidden = key !== panel;
+  // 卡片首次显示时再补填其中的图标（复制/请求详情/重试/诊断折叠）。
+  if (panel === 'translation') ensureDeferredIcons(translationCard);
+  else if (panel === 'failure') ensureDeferredIcons(failureCard);
   syncClearSourceControl();
 }
 
 let retryAction = run;
 let refreshFailure = null;
 
-function showFailure(message, details, onRetry = run) {
+function showFailure(message, details, onRetry = run, options = {}) {
+  // 首次失败先把惰性模板里的失败卡组件注入文档（之后幂等），再查询其节点。
+  ensureFailureComponents();
   const diagnostic = $('#diagnostic');
+  const openOptionsBtn = $('#btn-open-options');
   refreshFailure = () => {
     const title = message();
     const text = details?.() || '';
@@ -165,11 +267,15 @@ function showFailure(message, details, onRetry = run) {
     $('#diagnostic-text').textContent = text;
     diagnostic.hidden = !text || text === title;
   };
+  // 先取消隐藏再写入 alert，部分读屏才会播报。
+  showResult('failure');
+  ensureDeferredIcons(failureCard);
   refreshFailure();
   setCollapseOpen(diagnostic, false);
   retryAction = typeof onRetry === 'function' ? onRetry : null;
   $('#btn-retry').hidden = !retryAction;
-  showResult('failure');
+  // 无配置这类「重试注定失败」的错误：隐藏重试，改显主按钮引导打开设置页。
+  if (openOptionsBtn) openOptionsBtn.hidden = !options.openOptions;
 }
 
 function formatDiagBytes(b) {
@@ -219,12 +325,12 @@ function setRequestDetailsAvailable(available) {
 }
 
 function showRequestDetails(result, vars) {
+  ensureDeferredIcons(translationCard);
   lastDiagRender = result ? { result, vars } : null;
-  const secs = (v) => (typeof v === 'number' ? (v / 1000).toFixed(2) + ' s' : '—');
   const rows = [];
   if (result.status) rows.push(['HTTP', String(result.status)]);
-  rows.push([uiText('diag_first', null, '首字'), secs(result.firstDeltaMs)]);
-  rows.push([uiText('diag_total', null, '总耗时'), secs(result.ms)]);
+  rows.push([uiText('diag_first', null, '首字'), formatDuration(result.firstDeltaMs)]);
+  rows.push([uiText('diag_total', null, '总耗时'), formatDuration(result.ms)]);
   if (result.mode) rows.push([uiText('diag_mode', null, '响应格式'), String(result.mode).toUpperCase()]);
   if (typeof result.chunks === 'number') rows.push([uiText('diag_chunks', null, '分片'), String(result.chunks)]);
   if (result.bytes) rows.push([uiText('diag_bytes', null, '响应大小'), formatDiagBytes(result.bytes)]);
@@ -271,6 +377,12 @@ function syncTranslateLabel() {
 function setBusy(busy) {
   goBtn.disabled = busy;
   goBtn.loading = busy;
+  // 翻译进行中给按钮与加载/结果区域标 aria-busy，结束（成功/失败/取消）时清除。
+  goBtn.setAttribute('aria-busy', String(busy));
+  const loadingEl = $('#loading');
+  if (loadingEl) loadingEl.setAttribute('aria-busy', String(busy));
+  const outEl = $('#out');
+  if (outEl) outEl.setAttribute('aria-busy', String(busy));
   syncTranslateLabel();
   syncClearSourceControl();
 }
@@ -323,11 +435,18 @@ function resetResult() {
   $('#request-details').replaceChildren();
   refreshFailure = null;
   retryAction = run;
-  $('#error-message').textContent = '';
-  $('#diagnostic-text').textContent = '';
+  const openOptionsBtn = $('#btn-open-options');
+  if (openOptionsBtn) openOptionsBtn.hidden = true;
+  // 失败卡组件首次失败时才注入；reset 早于首次失败时这些节点尚不存在，逐个判空。
+  const errorMessage = $('#error-message');
+  if (errorMessage) errorMessage.textContent = '';
+  const diagnosticText = $('#diagnostic-text');
+  if (diagnosticText) diagnosticText.textContent = '';
   const diagnostic = $('#diagnostic');
-  diagnostic.hidden = true;
-  setCollapseOpen(diagnostic, false);
+  if (diagnostic) {
+    diagnostic.hidden = true;
+    setCollapseOpen(diagnostic, false);
+  }
 }
 
 function applyOut() {
@@ -356,7 +475,8 @@ function applyTheme() {
   const settings = state?.settings;
   const mode = window.RTM3Theme.resolveMode(settings?.theme);
   document.documentElement.dataset.theme = mode;
-  window.RTM3Theme.apply(document.documentElement, settings?.themeColor, mode);
+  // 与 m3-theme.js 启动引导的首次 apply 签名一致时跳过重复 style.setProperty/class 切换。
+  window.RTM3Theme.applyIfChanged(document.documentElement, settings?.themeColor, mode);
 }
 
 async function init() {
@@ -367,6 +487,8 @@ async function init() {
   state = state0;
   applyTheme();
   renderSelectors();
+  // 先把焦点交给输入框，别等标签页查询/注入往返，否则用户立刻打字会丢字。
+  txt.focus();
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -387,23 +509,32 @@ async function init() {
   if (txt.value.trim()) txt.focus();
 }
 
+/* 菜单数据签名：当前值 + 每项 value/text（配置 id/name、语言 code/显示名）。
+   签名不变就不重建 mdui-select 菜单项 —— storage 无关写入也会触发 onChanged。
+   语言包切换导致显示名变化时签名随之变化，仍会重建。 */
+function selectItemsSignature(items, value) {
+  return JSON.stringify([value, items.map(item => [item.value, item.text])]);
+}
+
+function renderSelectItemsIfChanged(select, items, value) {
+  const signature = selectItemsSignature(items, value);
+  if (select.dataset.rtItemsSig === signature) return false;
+  select.dataset.rtItemsSig = signature;
+  setSelectItems(select, items, value);
+  return true;
+}
+
 function renderSelectors() {
   configTip.open = false;
-  setSelectItems(
-    sel,
-    state.configs.map(c => ({ value: c.id, text: c.name })),
-    state.activeConfigId
-  );
+  const configItems = state.configs.map(c => ({ value: c.id, text: c.name }));
+  renderSelectItemsIfChanged(sel, configItems, state.activeConfigId);
 
   if (langSel) {
     const codes = orderedLangCodes(state.settings && state.settings.langOrder);
     const curLang = String(state.settings.targetLang || '');
     if (curLang && !codes.includes(curLang)) codes.unshift(curLang);
-    setSelectItems(
-      langSel,
-      codes.map(code => ({ value: code, text: langNameOf(code) })),
-      curLang || codes[0]
-    );
+    const langItems = codes.map(code => ({ value: code, text: langNameOf(code) }));
+    renderSelectItemsIfChanged(langSel, langItems, curLang || codes[0]);
   }
 }
 
@@ -424,6 +555,7 @@ langSel.addEventListener('change', () => {
   const value = langSel.value;
   updatePreference(latest => { latest.settings.targetLang = value; });
 });
+let popupStateLoadSeq = 0;
 chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area !== 'local') return;
   if (changes.rt_i18n) {
@@ -437,8 +569,17 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
     if (statusKey) statusEl.textContent = uiText(statusKey);
   }
   if (!changes.state || !state) return;
+  /* 只关心配置/变量/设置/OCR 的变化；历史记录追加等无关写入不要重读整份 state 重建菜单。 */
+  const oldS = changes.state.oldValue;
+  const newS = changes.state.newValue;
+  if (oldS && newS && ['settings', 'configs', 'vars', 'ocr', 'activeConfigId']
+    .every((k) => sameStateValue(oldS[k], newS[k]))) return;
   await preferenceWrites;
-  state = await loadState();
+  // 连续写入会并发触发多个 onChanged；只让最后一次 loadState 结果落地，避免旧值覆盖新值。
+  const seq = ++popupStateLoadSeq;
+  const nextState = await loadState();
+  if (seq !== popupStateLoadSeq || !state) return;
+  state = nextState;
   renderSelectors();
   applyTheme();
 });
@@ -458,9 +599,8 @@ copyBtn.addEventListener('click', async () => {
   if (!out.textContent) return;
   try {
     await navigator.clipboard.writeText(out.textContent);
-    setStatus('popup_copied');
+    // Snackbar 自带 live region，不再同时写 #status，避免读屏重复播报“已复制”。
     showSnackbar(uiText('popup_copied'));
-    statusTimer = setTimeout(() => setStatus(''), 1500);
   } catch {
     setStatus('popup_copy_failed', true);
   }
@@ -484,8 +624,16 @@ clearBtn.addEventListener('click', () => {
   txt.focus();
 });
 
-$('#btn-retry').addEventListener('click', () => {
-  if (retryAction) retryAction();
+// #btn-retry / #btn-open-options 是首次失败才从模板注入的节点，启动时直接
+// addEventListener 会拿到 null；改为委托到常驻的 #failure 卡片，注入前后都生效。
+failureCard.addEventListener('click', (event) => {
+  if (event.target.closest?.('#btn-retry')) {
+    if (retryAction) retryAction();
+    return;
+  }
+  if (event.target.closest?.('#btn-open-options')) {
+    chrome.runtime.openOptionsPage();
+  }
 });
 $('#link-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
@@ -525,20 +673,20 @@ async function triggerPageShortcut(type, button) {
     );
     const diagParts = [];
     if (res && res.detail) {
-      diagParts.push(String(res.detail));
+      diagParts.push(redactUrlQuery(String(res.detail)));
     } else {
       diagParts.push(`type=${type}`);
       if (tab && typeof tab.id === 'number') diagParts.push(`tabId=${tab.id}`);
-      diagParts.push(`res=${res === undefined ? 'undefined' : JSON.stringify(res)}`);
+      diagParts.push(`res=${res === undefined ? 'undefined' : redactUrlQuery(JSON.stringify(res))}`);
     }
     showFailure(
       () => {
         const error = res?.error;
         switch (res?.reason) {
-          case 'unsupported-page': return uiText('popup_page_unsupported', undefined, error);
-          case 'need-refresh': return uiText('popup_page_refresh', undefined, error);
-          case 'no-tab': return uiText('popup_tab_unavailable', undefined, error);
-          case 'capture-failed': return uiText('popup_page_capture_failed', undefined, error);
+          case PROTO_REASON.UNSUPPORTED_PAGE: return uiText('popup_page_unsupported', undefined, error);
+          case PROTO_REASON.NEED_REFRESH: return uiText('popup_page_refresh', undefined, error);
+          case PROTO_REASON.NO_TAB: return uiText('popup_tab_unavailable', undefined, error);
+          case PROTO_REASON.CAPTURE_FAILED: return uiText('popup_page_capture_failed', undefined, error);
           default: return error || fallbackError();
         }
       },
@@ -564,10 +712,10 @@ async function triggerPageShortcut(type, button) {
 }
 
 $('#btn-ocr-clipboard').addEventListener('click', () => {
-  triggerPageShortcut('rt-popup-ocr-clipboard', $('#btn-ocr-clipboard'));
+  triggerPageShortcut(PROTO_MSG.POPUP_OCR_CLIPBOARD, $('#btn-ocr-clipboard'));
 });
 $('#btn-shot-translate').addEventListener('click', () => {
-  triggerPageShortcut('rt-popup-shot-translate', $('#btn-shot-translate'));
+  triggerPageShortcut(PROTO_MSG.POPUP_SHOT_TRANSLATE, $('#btn-shot-translate'));
 });
 
 async function run() {
@@ -579,7 +727,8 @@ async function run() {
   }
   const cfg = state && getConfig(state, sel.value);
   if (!cfg) {
-    showFailure(() => uiText('popup_no_config'));
+    // 无配置时重试没有意义：隐藏 #btn-retry，改显「打开设置」主按钮。
+    showFailure(() => uiText('popup_no_config'), null, null, { openOptions: true });
     return;
   }
 
@@ -619,14 +768,14 @@ async function run() {
       return;
     }
 
-    setOut(result.text);
-    copyBtn.disabled = false;
-    showRequestDetails(result, diagnosticVars);
     showResult('translation');
+    copyBtn.disabled = false;
+    setOut(result.text);
+    showRequestDetails(result, diagnosticVars);
   } catch (error) {
     if (myRun !== runSeq) return;
     cancelStreamRender();
-    showFailure(() => uiText('popup_check_config'), () => maskRequest({ body: String(error.message || error) }, diagnosticVars).body);
+    showFailure(() => uiText('popup_check_config'), () => redactUrlQuery(maskRequest({ body: String(error.message || error) }, diagnosticVars).body));
   } finally {
     if (myRun === runSeq) {
       controller = null;
@@ -635,4 +784,4 @@ async function run() {
   }
 }
 
-init().catch((error) => showFailure(() => uiText('popup_init_failed'), () => String(error.message || error)));
+init().catch((error) => showFailure(() => uiText('popup_init_failed'), () => redactUrlQuery(String(error.message || error))));

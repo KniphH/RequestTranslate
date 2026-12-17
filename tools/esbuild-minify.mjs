@@ -68,7 +68,7 @@ for (const abs of walk(OUT)) {
   let min;
   try {
     /* Windows 上 .cmd 必须过 shell；execFileSync 直接调会 EINVAL。 */
-    execSync('"' + exe + '" "' + tmpIn + '" --minify --target=chrome100 --outfile="' + tmpOut + '"', {
+    execSync('"' + exe + '" "' + tmpIn + '" --minify --charset=utf8 --target=chrome100 --outfile="' + tmpOut + '"', {
       stdio: 'pipe',
       maxBuffer: 32 * 1024 * 1024,
     });

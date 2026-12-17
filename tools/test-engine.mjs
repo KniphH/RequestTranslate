@@ -237,6 +237,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (path === '/pretty') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(JSON.stringify({ choices: [{ message: { content: '你好世界' } }] }, null, 2));
+    return;
+  }
+
   res.writeHead(404);
   res.end('not found');
 });
@@ -382,6 +388,17 @@ console.log('\n12. 报错与异常');
   eq('ok 为 false', r.ok, false);
   check('错误信息里带上了服务端返回', (r.error || '').includes('Invalid API key'), r.error);
   check('原始响应可查看', r.raw.includes('Invalid API key'), r.raw);
+}
+{
+  const r = await runRequest({ requestText: curlFor('/pretty'), vars });
+  eq('未知 Content-Type + 多行美化 JSON 正确识别', r.mode, 'json');
+  eq('多行美化 JSON 不混入原始碎片', r.text, '你好世界');
+}
+{
+  const r = await runRequest({ requestText: curlFor('/404'), vars });
+  eq('非 2xx 纯文本不产出译文', r.text, '');
+  eq('非 2xx 判失败', r.ok, false);
+  check('非 2xx 错误带状态码和响应体', (r.error || '').includes('404') && (r.error || '').includes('not found'), r.error);
 }
 {
   const r = await runRequest({ requestText: curlFor('/weird'), vars });

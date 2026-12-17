@@ -30,6 +30,7 @@
   },
   "permissions": [
     "storage",
+    "unlimitedStorage",
     "contextMenus",
     "scripting",
     "activeTab",
@@ -45,7 +46,7 @@
     "type": "module"
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'"
+    "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
   },
   "action": {
     "default_popup": "popup.html",
@@ -86,6 +87,7 @@
         "lib/i18n.js",
         "lib/ui-icons.generated.js",
         "lib/panel-core.js",
+        "lib/protocol.js",
         "lib/content-state.js",
         "lib/content-dom.js",
         "lib/content-panel.js",
@@ -102,6 +104,7 @@
         "<all_urls>"
       ],
       "js": [
+        "lib/protocol.js",
         "frame-bridge.js"
       ],
       "run_at": "document_idle",

@@ -24,6 +24,46 @@
   --options-navigation-easing: var(--mdui-motion-easing-standard, cubic-bezier(.2, 0, 0, 1));
 }
 
+/* ---- a11y：跳转主内容链接 + 视觉隐藏的 live region 播报节点 ----
+   skip-link 默认移出视口且 fixed 不占布局（不影响 body padding / e2e 几何断言），
+   键盘聚焦时回到左上角，z-index 高于顶栏（.top z-index:10）。 */
+.skip-link {
+  position: fixed;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  z-index: 2000;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--m3-primary, #1a73e8);
+  color: var(--m3-on-primary, #ffffff);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  transform: translateY(-170%);
+  transition: transform 140ms ease;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 3px solid var(--m3-primary, #1a73e8);
+  outline-offset: 2px;
+}
+/* 仅供屏幕阅读器：1px 裁剪，不占视觉布局；用于搜索结果计数等 role=status 播报。 */
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Desktop Top App Bar & Primary MDUI Tabs */
 mdui-top-app-bar.top {
   position: relative;
@@ -145,7 +185,7 @@ mdui-dropdown > mdui-tooltip[slot=trigger] {
     flex: 1 1 auto;
     min-width: 0;
   }
-  mdui-top-app-bar[data-mobile-app-bar] > :not(:last-child) { margin-right: 0; }
+  mdui-top-app-bar[data-mobile-app-bar] > :not(:last-child) { margin-inline-end: 0; }
 }
 
 /* Sidebar titles & small FAB */
@@ -218,6 +258,49 @@ mdui-dropdown > mdui-tooltip[slot=trigger] {
 .cfg-mv .cfg-mv-btn{width:26px;height:26px;color:var(--muted)}
 .cfg-mv .cfg-mv-btn:hover{color:var(--ink)}
 .cfg-mv-btn .icon{width:14px;height:14px}
+/* 超长配置列表的「显示更多」：风格对齐历史记录的 .history-load-more，
+   它不是 .cfg-row，不会进入既有行选择器 / 拖拽命中。 */
+.cfg-load-more{
+  width:100%;
+  padding:9px 12px;
+  border:1px solid var(--line-soft);
+  border-radius:var(--list-item-radius,12px);
+  background:var(--bg);
+  color:var(--fg-dim);
+  font:inherit;
+  font-size:13px;
+  cursor:pointer;
+}
+.cfg-load-more:hover{color:var(--fg);border-color:var(--line)}
+.cfg-load-more:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+
+/* ===== 真·虚拟滚动窗口（仅大列表进入 .is-virtual；小数据 DOM 与旧版完全一致）=====
+   .vlist-sizer 以 in-flow 占位撑起完整滚动高度，保证滚动条高度 / 滚动位置稳定；
+   行节点绝对定位到累计偏移（含原 grid gap，由 JS 计入），离屏行被回收复用，DOM 子节点数有界。
+   用 ID 选择器压过桌面端媒体查询里的 .list-body / .history-list padding，底部留白改由 sizer 承担。 */
+#cfg-list.is-virtual,
+#history-list.is-virtual{
+  position:relative;
+  padding:0;
+}
+.vlist-sizer{
+  position:relative;
+  width:100%;
+  pointer-events:none;
+}
+#cfg-list.is-virtual > .cfg-row,
+#history-list.is-virtual > .history-item{
+  position:absolute;
+  left:0;
+  right:0;
+  margin:0;
+}
+/* 「显示更多」按钮保持 in-flow 末位（sizer 之后），不参与绝对定位回收。 */
+#cfg-list.is-virtual > .cfg-load-more,
+#history-list.is-virtual > .history-load-more{
+  position:relative;
+  z-index:1;
+}
 
 /* Editor headings & title edit discoverability */
 .editor-title{display:flex;align-items:center;gap:10px;justify-content:space-between;min-height:40px}
@@ -272,7 +355,7 @@ mdui-text-field[toggle-password]::part(container) { padding-inline-end: var(--se
 .vars-divider { margin: 4px 0; }
 .builtin-row{--shape-corner-rounded:14px}
 .builtin-row::part(container){min-height:40px;padding:4px 8px}
-.builtin-row::part(end-icon){margin-left:6px}
+.builtin-row::part(end-icon){margin-inline-start:6px}
 .builtin-row .builtin-collapse{min-width:0;width:100%}
 .builtin-row .collapse-trigger{display:flex;gap:6px;justify-content:space-between;align-items:center;width:100%;padding:4px 2px;min-height:32px}
 .builtin-row .collapse-trigger code{font-size:12px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:var(--brand-ink)}
@@ -299,13 +382,13 @@ mdui-text-field[toggle-password]::part(container) { padding-inline-end: var(--se
   box-shadow: inset 0 0 0 2px var(--m3-primary);
 }
 .settings-search mdui-text-field::part(input){padding-block:10px}
-.settings-search mdui-text-field::part(icon){margin-right:8px}
+.settings-search mdui-text-field::part(icon){margin-inline-end:8px}
 .settings-index-list{min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px}
 .category-list,.settings-results{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
 .settings-entry{--shape-corner-rounded:var(--list-item-radius)}
 .settings-entry::part(container){min-height:var(--list-item-height);padding:7px var(--list-item-pad)}
 .settings-entry::part(icon){margin-inline-end:var(--list-item-icon-gap);color:var(--brand-ink)}
-.settings-entry::part(end-icon){margin-left:8px;color:var(--muted)}
+.settings-entry::part(end-icon){margin-inline-start:8px;color:var(--muted)}
 .settings-entry-chevron .icon{width:14px;height:14px}
 @media (width < 768px) {
   .settings-entry[active]{background:transparent}
@@ -897,6 +980,18 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
 
 /* History card, toolbar, responsive full-height desktop layout & item cards */
 .history-card-head { width: 100%; justify-content: space-between; gap: 12px; }
+.history-encrypt-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-inline-start: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.history-encrypt-inline label { cursor: pointer; }
 .history-count {
   flex: none;
   font-size: 12px;
@@ -976,6 +1071,21 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
     padding-block-end: 16px;
   }
 }
+/* 历史分组的两个数字设置（条数上限 / 保留天数）：窄屏上下堆叠，宽屏并排为一行，
+   不额外占用下方历史列表的纵向弹性高度（e2e-history 几何断言按单行设置校准）。 */
+.history-limits-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--setting-card-gap, 10px);
+  flex: none;
+  min-width: 0;
+}
+@media (width >= 768px) and (min-height: 540px) {
+  .history-limits-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+}
 
 .history-item {
   min-width: 0;
@@ -985,6 +1095,18 @@ mdui-collapse, mdui-collapse-item { min-width: 0; max-width: 100%; }
   border-radius: 12px;
   font-size: 13px;
 }
+.history-load-more {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.history-load-more:hover { color: var(--fg); border-color: var(--line); }
 .history-item .h-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1257,6 +1379,15 @@ mdui-card.detail-card {
 .add-fallback::part(button) { width: 100%; height: 40px; min-height: 40px; }
 .request-modes { margin-bottom: 16px; }
 .request-modes:has(+ .request-mode-help:not([hidden])) { margin-bottom: 6px; }
+/* 切换高亮时淡入淡出，而不是硬切 —— 像顶栏页签那样有「切过去」的感觉 */
+.request-modes mdui-segmented-button {
+  transition: background-color .2s var(--mdui-motion-easing-standard, cubic-bezier(.2, 0, 0, 1)),
+              color .2s var(--mdui-motion-easing-standard, cubic-bezier(.2, 0, 0, 1)),
+              border-color .2s var(--mdui-motion-easing-standard, cubic-bezier(.2, 0, 0, 1));
+}
+/* 只保留切换高亮，不在选中的一段前面显示 MDUI 自带的打勾与缩进 */
+.request-modes mdui-segmented-button::part(selected-icon) { display: none; }
+.request-modes mdui-segmented-button::part(label) { padding-inline-start: 0; }
 .request-mode-help { margin: 0 0 16px; }
 
 .basic-fields {
@@ -1830,7 +1961,7 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   mdui-top-app-bar[data-mobile-app-bar].settings-title {
     padding-inline: var(--mobile-content-inset);
   }
-  mdui-top-app-bar[data-mobile-app-bar] > :not(:last-child) { margin-right: 0; }
+  mdui-top-app-bar[data-mobile-app-bar] > :not(:last-child) { margin-inline-end: 0; }
   mdui-top-app-bar[data-mobile-app-bar] > .editor-heading-copy {
     flex: 1 1 auto;
     min-width: 0;

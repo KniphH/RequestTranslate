@@ -22,6 +22,11 @@ import {
   getConfig,
   DEFAULT_SETTINGS,
   normalizeSlots,
+  normalizeHistoryDays,
+  sameStateValue,
+  getOrCreateHistoryKey,
+  getHistoryEncryptionStatus,
+  isEncryptedHistoryEntry,
 } from './lib/store.js';
 
 /* 两个样式表都由 lib/panel-core.js 提供（普通脚本、挂在 window.RTPanelCore 上，
@@ -108,6 +113,11 @@ let externalStatePending = false;
 let externalStateReading = false;
 /** OCR 测试要用的那张本地图片（没选就用剪切板里的） */
 let ocrTestFile = null;
+/** 最近一次「配置测试」的渲染快照（只存重绘所需数据，不存请求）。
+ *  热切换语言时用当前语言重绘结果区，不重新发请求；null = 没有可重绘的完整结果。 */
+let lastTestSnapshot = null;
+/** 最近一次 OCR 测试的渲染快照（结构同上，含无图错误态）。 */
+let lastOcrTestSnapshot = null;
 /** 最后一处获得焦点的模板输入框（文字 / 图片两个框共用一排标签） */
 let focusedTemplate = null;
 /** 每个请求块展开还是收起（块 id → 布尔）。**没记过的一律收起（主请求也一样，
@@ -296,10 +306,12 @@ function ensureTabReady(tab) {
     fillTargetLangOptions();
     renderSettings();
     updateSettingHelpLabels(panel);
-    settingsDir = bindSettingsDirectory(panel, key => T(key, ''), settingHelp, key => {
+    /* text 透传 fallback 与 params（搜索结果计数等带 $1$ 的文案要用）；
+       单参调用时 fallback 仍默认 ''，与旧的 key => T(key, '') 行为逐字一致。 */
+    settingsDir = bindSettingsDirectory(panel, (key, fallback = '', params) => T(key, fallback, params), settingHelp, key => {
       if (key === 'translation') ensureLangMapReady();
       if (key === 'panel') renderPanelPreview();
-      if (key === 'history') updateHistoryExpanders();
+      if (key === 'history') renderHistory();
     });
   }
   window.RTI18n?.applyI18n?.(panel, { onlyMissing: true });
@@ -326,6 +338,15 @@ function applyLiveLocale() {
   const savedTestHidden = els.testResult ? els.testResult.hidden : true;
   const savedOcrNodes = [...els.ocrTestResult.childNodes];
   const savedOcrHidden = els.ocrTestResult ? els.ocrTestResult.hidden : true;
+  // 最近一次测试结果快照 + 折叠块展开状态：切语言时用新语言重绘，而不是原样恢复旧语言节点。
+  const testSnapshot = lastTestSnapshot;
+  const ocrSnapshot = lastOcrTestSnapshot;
+  const savedTestFoldOpen = els.testResult
+    ? [...els.testResult.querySelectorAll('mdui-collapse.test-fold-collapse')].map(c => isCollapseOpen(c))
+    : [];
+  const savedOcrFoldOpen = els.ocrTestResult
+    ? [...els.ocrTestResult.querySelectorAll('mdui-collapse.test-fold-collapse')].map(c => isCollapseOpen(c))
+    : [];
   const savedCfgPreviewOpen = isCollapseOpen($('#panel-configs .preview-collapse'));
   const savedOcrPreviewOpen = isCollapseOpen($('#panel-ocr .preview-collapse'));
   const savedTplOpenIds = new Set(
@@ -364,8 +385,18 @@ function applyLiveLocale() {
   renderEditor();
   if (els.testText) els.testText.value = savedTestText;
   if (els.testResult) {
-    els.testResult.replaceChildren(...savedTestNodes);
-    els.testResult.hidden = savedTestHidden;
+    if (testSnapshot && !savedTestHidden) {
+      // 有最近一次完整结果且结果区原本可见：用当前语言重绘（不重新发请求）；
+      // 重绘若意外失败，回退到保存的旧节点，保证结果区不空白。
+      els.testResult.hidden = false;
+      renderTestResultSnapshot(testSnapshot, savedTestFoldOpen).catch(() => {
+        els.testResult.replaceChildren(...savedTestNodes);
+        els.testResult.hidden = savedTestHidden;
+      });
+    } else {
+      els.testResult.replaceChildren(...savedTestNodes);
+      els.testResult.hidden = savedTestHidden;
+    }
   }
   setCollapseOpen($('#panel-configs .preview-collapse'), savedCfgPreviewOpen);
   for (const b of document.querySelectorAll('#req-blocks .req-block')) {
@@ -377,8 +408,18 @@ function applyLiveLocale() {
     renderOcrList();
     renderOcrEditor();
     if (els.ocrTestResult) {
-      els.ocrTestResult.replaceChildren(...savedOcrNodes);
-      els.ocrTestResult.hidden = savedOcrHidden;
+      if (ocrSnapshot && !savedOcrHidden) {
+        els.ocrTestResult.hidden = false;
+        try {
+          renderOcrTestSnapshot(ocrSnapshot, savedOcrFoldOpen);
+        } catch {
+          els.ocrTestResult.replaceChildren(...savedOcrNodes);
+          els.ocrTestResult.hidden = savedOcrHidden;
+        }
+      } else {
+        els.ocrTestResult.replaceChildren(...savedOcrNodes);
+        els.ocrTestResult.hidden = savedOcrHidden;
+      }
     }
     setCollapseOpen($('#panel-ocr .preview-collapse'), savedOcrPreviewOpen);
     for (const b of document.querySelectorAll('#ocr-blocks .req-block')) {
@@ -422,7 +463,7 @@ function refreshReadyTabs() {
 
 init().catch((err) => {
   document.body.innerHTML =
-    '<pre style="padding:24px;color:#f87171">' + inline(T('opt_err_boot', '设置页初始化失败：')) + escapeHtml(err && err.message) + '</pre>';
+    '<pre style="padding:24px;color:#b91c1c">' + inline(T('opt_err_boot', '设置页初始化失败：')) + escapeHtml(err && err.message) + '</pre>';
 });
 
 async function init() {
@@ -479,9 +520,10 @@ async function init() {
   renderConfigList();
   renderEditor();
   applyTheme();
-  setSaveStatus(() => T('opt_ui_saved', '已保存'), true);
   if (i18nApi && i18nApi.applyI18n) i18nApi.applyI18n($('#panel-configs'), { onlyMissing: true });
   bindSettingHelp($('#panel-configs'));
+  /* 效果预览要跟设置页自己的页面缩放保持一致（和网页上的真面板同一套补偿）。 */
+  pvInitZoom();
 }
 
 /* ---- Tab & Navigation Bar (共享单一导航状态) ---- */
@@ -528,7 +570,7 @@ function activateTab(tab) {
   } else {
     closeOptionsDetail(targetPanel);
   }
-  if (tab === 'configs') renderConfigList();
+  if (tab === 'configs' && configListSignature() !== lastConfigListSignature) renderConfigList();
   if (tab === 'ocr' && state.ocr && state.ocr.disabled) {
     renderImageConfigList();
     renderOcrPreview();
@@ -651,31 +693,628 @@ function syncCompareViews() {
   }
 }
 
+/* ============================================================================
+ * 真·虚拟滚动窗口（历史记录 / 配置列表共用）
+ *
+ * 小数据（< VIRTUAL_LIST_THRESHOLD）走原有整表 / 分页 / 增量路径，DOM 完全不变；
+ * 大数据时只渲染视口 + 上下缓冲内的行：
+ *   - 一个 in-flow 的 .vlist-sizer 撑起完整滚动高度（滚动条高度稳定、滚动位置可还原）；
+ *   - 行节点绝对定位到各自累计偏移，离屏行从 DOM 摘除并按 key 缓存复用（DOM 子节点数有界）；
+ *   - 滚动 / resize 用 rAF 合并；行高变化（历史展开 / 收起）由 ResizeObserver 重算偏移。
+ * 不依赖固定行高：高度按实测缓存，未测到的用 estimateHeight 兜底，挂载后立即校正一次。
+ * ==========================================================================*/
+const VIRTUAL_LIST_THRESHOLD = 60;
+const VIRTUAL_BUFFER_PX = 260;
+const VIRTUAL_OVERSCAN_ROWS = 6;
+const VIRTUAL_POOL_CAP = 48;
+// 头部前插后，锚点在随后多少帧内反复二次校正：新行内 mdui 组件升级 / ResizeObserver
+// 会在首帧之后继续修正行高，单次校正会残留十几 px 漂移，需要等高度收敛。
+const VIRTUAL_ANCHOR_SETTLE_FRAMES = 4;
+
+function createVirtualList(host, opts) {
+  const {
+    keyOf, estimateHeight, buildRow, patchRow,
+    createFooter, bottomPad = 0, rowGap = 0, onAfterRender
+  } = opts;
+
+  let items = [];
+  let sizer = null;
+  let footer = null;
+  let hostRO = null;
+  let rafId = 0;
+  let resizeRaf = 0;
+  let destroyed = false;
+  let active = false;
+  const attached = new Map();   // key -> 正在 DOM 里的行
+  const pool = new Map();       // key -> 已摘除、可按同 key 复用的行
+  const rowObservers = new Map();
+  const heights = new Map();    // key -> 实测行高（始终是该 key 最新一次高度）
+  // 未测量行的统一估计取「已实测行高的中位数」：配置行等高、折叠历史行也等高，中位数能在
+  // 首帧 mdui 组件升级 / 展开按钮显隐造成的一次性测量偏差后迅速收敛到真实行高，且少数展开的
+  // 高行不会把统一估计带偏。不能只锁首个同步测量值——它可能早于布局收敛（偏小），之后
+  // ResizeObserver 只更新已挂载行的 per-key 缓存，未测行仍用陈旧值，滚动时 sizer 总高会
+  // 持续单调增长、滚动条高度随之抖动。
+  let uniformMeasured = 0;
+  function recomputeUniform() {
+    if (heights.size === 0) { uniformMeasured = 0; return; }
+    const vals = [];
+    for (const h of heights.values()) if (h > 0) vals.push(h);
+    if (!vals.length) { uniformMeasured = 0; return; }
+    vals.sort((a, b) => a - b);
+    uniformMeasured = vals[vals.length >> 1];
+  }
+  let pendingEnsureKey = null;
+  let anchorReq = null;         // 头部前插时保持视口锚点
+  let scrollTopReq = null;      // 下一次渲染后把滚动条放到指定位置
+
+  function resolveScroller() {
+    // 桌面端两个列表自身 overflow-y:auto；窄屏可能是祖先滚动，动态找最近的可滚动祖先。
+    let el = host;
+    while (el && el !== document.documentElement) {
+      const oy = getComputedStyle(el).overflowY;
+      if (oy === 'auto' || oy === 'scroll') return el;
+      el = el.parentElement;
+    }
+    return host;
+  }
+
+  function isHidden() {
+    return !host.isConnected || host.closest('[hidden]') ||
+      (host.offsetParent === null && host.getClientRects().length === 0);
+  }
+
+  function heightOf(item, index) {
+    const k = keyOf(item, index);
+    const cached = heights.get(k);
+    if (cached) return cached;
+    if (uniformMeasured > 0) return uniformMeasured;
+    return estimateHeight(item, index) || 60;
+  }
+
+  function computeOffsets() {
+    const off = new Array(items.length + 1);
+    off[0] = 0;
+    for (let i = 0; i < items.length; i++) {
+      // 行间距（原 grid gap）计入累计偏移，保证绝对定位行与非虚拟布局视觉一致。
+      off[i + 1] = off[i] + heightOf(items[i], i) + (i < items.length - 1 ? rowGap : 0);
+    }
+    return off;
+  }
+
+  function viewMetrics(sc) {
+    const hostRect = host.getBoundingClientRect();
+    const scRect = sc.getBoundingClientRect();
+    if (sc === host) {
+      return { top: sc.scrollTop, bottom: sc.scrollTop + sc.clientHeight };
+    }
+    // 祖先滚动：把视口换算成 host 内容坐标
+    const top = Math.max(0, scRect.top - hostRect.top);
+    return { top, bottom: top + sc.clientHeight };
+  }
+
+  function rangeFor(off, top, bottom) {
+    const lo = Math.max(0, top - VIRTUAL_BUFFER_PX);
+    const hi = bottom + VIRTUAL_BUFFER_PX;
+    let start = 0;
+    while (start < items.length && off[start + 1] < lo) start++;
+    let end = start;
+    while (end < items.length && off[end] < hi) end++;
+    start = Math.max(0, start - VIRTUAL_OVERSCAN_ROWS);
+    end = Math.min(items.length, end + VIRTUAL_OVERSCAN_ROWS);
+    return { start, end };
+  }
+
+  function observeRow(key, el) {
+    if (typeof ResizeObserver !== 'function') return;
+    let ro = rowObservers.get(key);
+    if (!ro) {
+      ro = new ResizeObserver(() => {
+        if (destroyed) return;
+        const h = el.getBoundingClientRect().height;
+        if (h > 0 && Math.abs((heights.get(key) || 0) - h) > 0.5) {
+          heights.set(key, h);
+          recomputeUniform();
+          scheduleRender();
+        }
+      });
+      rowObservers.set(key, ro);
+    }
+    ro.observe(el);
+  }
+
+  function unobserveRow(key) {
+    const ro = rowObservers.get(key);
+    if (ro) { ro.disconnect(); rowObservers.delete(key); }
+  }
+
+  function detach(key, el) {
+    // 焦点在该行内时保留节点，避免滚动回收把键盘焦点弄丢
+    if (el.contains(document.activeElement)) return false;
+    unobserveRow(key);
+    el.remove();
+    attached.delete(key);
+    if (pool.size >= VIRTUAL_POOL_CAP) {
+      const oldest = pool.keys().next().value;
+      pool.get(oldest)?.remove();
+      pool.delete(oldest);
+    }
+    pool.set(key, el);
+    return true;
+  }
+
+  function render() {
+    if (destroyed || !active || isHidden()) return;
+    const sc = resolveScroller();
+    const off = computeOffsets();
+    const total = off[items.length] + bottomPad;
+
+    if (!sizer) {
+      sizer = document.createElement('div');
+      sizer.className = 'vlist-sizer';
+    }
+    sizer.style.height = `${total}px`;
+    host.prepend(sizer);
+
+    const { top, bottom } = viewMetrics(sc);
+    const { start, end } = rangeFor(off, top, bottom);
+
+    const wanted = new Set();
+    const order = [];
+    for (let i = start; i < end; i++) {
+      const item = items[i];
+      const key = keyOf(item, i);
+      wanted.add(key);
+      order.push({ i, item, key });
+    }
+
+    // 摘除离屏行（含焦点的行保留）
+    for (const [key, el] of [...attached]) {
+      if (!wanted.has(key)) detach(key, el);
+    }
+
+    // 挂载 / 复用 / 同步窗口内行，并定位到累计偏移。
+    // 用「游标」只在节点位置不对时才移动：已按数据顺序就位的行跳过 insertBefore。
+    // 对已在同一父节点下的节点反复 insertBefore 会触发 disconnected/connected，行内
+    // mdui-tooltip 的 ResizeObserver 句柄在同一次渲染里可能被二次 unobserve（重连的
+    // 异步 setup 尚未执行），触发 mdui 内部 coArr 异常，也造成不必要的组件拆建抖动。
+    let cursor = sizer;
+    for (const { i, item, key } of order) {
+      let el = attached.get(key);
+      if (!el) {
+        el = pool.get(key);
+        if (el) pool.delete(key);
+        else el = buildRow(item, i);
+        el.dataset.vkey = key;
+        attached.set(key, el);
+        observeRow(key, el);
+      }
+      // 先 patch（可能返回全新替换节点），再做定位移动：避免「先移动旧节点、同任务内又移除」
+      // 让行内 mdui-tooltip 在重连 setup 微任务执行前被二次 unobserve（coArr 异常）。
+      const replacement = patchRow ? patchRow(el, item, i) : null;
+      if (replacement && replacement !== el) {
+        unobserveRow(key);
+        replacement.dataset.vkey = key;
+        attached.set(key, replacement);
+        observeRow(key, replacement);
+        if (el.parentNode) el.replaceWith(replacement);
+        el = replacement;
+      }
+      if (el.previousElementSibling !== cursor) {
+        cursor.insertAdjacentElement('afterend', el);
+      }
+      cursor = el;
+      el.style.top = `${off[i]}px`;
+      el.style.left = '0';
+      el.style.right = '0';
+      const measured = el.getBoundingClientRect().height;
+      if (measured > 0) heights.set(key, measured);
+    }
+    // 本窗口行已同步实测：用中位数刷新统一估计，供 off2 与后续未测行使用。
+    recomputeUniform();
+
+    // 实测高度校正后再算一次偏移，回写 sizer 与行位置（一次收敛，避免滚动条抖动）
+    const off2 = computeOffsets();
+    const total2 = off2[items.length] + bottomPad;
+    if (Math.abs(total2 - total) > 0.5) {
+      sizer.style.height = `${total2}px`;
+      for (const { i, key } of order) {
+        const el = attached.get(key);
+        if (el) el.style.top = `${off2[i]}px`;
+      }
+    }
+
+    // footer（「显示更多」）始终在最后；已在末尾就不移动，避免无谓的断开/重连。
+    if (footer && footer.nextElementSibling) host.appendChild(footer);
+
+    // 待保证可见的行（新建配置 / 移动后）：把它滚进视口
+    if (pendingEnsureKey) {
+      const idx = items.findIndex((it, i) => keyOf(it, i) === pendingEnsureKey);
+      if (idx >= 0) {
+        const target = off2[idx];
+        const h = heights.get(pendingEnsureKey) || estimateHeight(items[idx], idx) || 60;
+        const scRect = sc.getBoundingClientRect();
+        const hostRect = host.getBoundingClientRect();
+        const viewTop = sc === host ? sc.scrollTop : Math.max(0, scRect.top - hostRect.top);
+        const viewBottom = viewTop + sc.clientHeight;
+        if (target < viewTop + 4 || target + h > viewBottom - 4) {
+          const want = Math.max(0, target - 8);
+          if (sc === host) sc.scrollTop = want;
+          else sc.scrollTop = Math.max(0, sc.scrollTop + (want - viewTop));
+        }
+      }
+      pendingEnsureKey = null;
+    }
+
+    // 头部前插锚点：渲染后让锚点行保持在渲染前的视口位置（抵消插入高度）。
+    // 新插入行内的 mdui 组件升级 / ResizeObserver 会在随后几帧继续修正行高，单次校正会
+    // 残留漂移；因此在 VIRTUAL_ANCHOR_SETTLE_FRAMES 帧内反复二次校正，直到高度收敛。
+    if (anchorReq) {
+      const el = attached.get(anchorReq.key);
+      if (el) {
+        const sc2 = resolveScroller();
+        const scRect2 = sc2.getBoundingClientRect();
+        const nowTop = el.getBoundingClientRect().top - scRect2.top;
+        sc2.scrollTop += nowTop - anchorReq.viewportTop;
+        anchorReq.frames = (anchorReq.frames || 0) + 1;
+        if (anchorReq.frames < VIRTUAL_ANCHOR_SETTLE_FRAMES) scheduleRender();
+        else anchorReq = null;
+      } else {
+        anchorReq = null;
+      }
+    }
+    if (scrollTopReq != null) {
+      const sc3 = resolveScroller();
+      sc3.scrollTop = scrollTopReq;
+      scrollTopReq = null;
+    }
+
+    if (onAfterRender) onAfterRender();
+  }
+
+  function captureAnchor() {
+    const sc = resolveScroller();
+    const scRect = sc.getBoundingClientRect();
+    for (const [key, el] of attached) {
+      const r = el.getBoundingClientRect();
+      if (r.bottom >= scRect.top && r.top <= scRect.bottom) {
+        anchorReq = { key, viewportTop: r.top - scRect.top, frames: 0 };
+        return;
+      }
+    }
+    anchorReq = null;
+  }
+
+  function scheduleRender() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => { rafId = 0; render(); });
+  }
+
+  function onScroll(e) {
+    const t = e.target;
+    // 只关心 host 自身 / 其内部 / 其滚动祖先的滚动，忽略页面上其它滚动容器
+    if (t && t !== host && !host.contains(t) && !t.contains(host)) return;
+    scheduleRender();
+  }
+  function onResize() {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; render(); });
+  }
+
+  function activate() {
+    if (active) return;
+    active = true;
+    host.classList.add('is-virtual');
+    if (createFooter && !footer) {
+      footer = createFooter();
+      host.appendChild(footer);
+    }
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize, true);
+    if (typeof ResizeObserver === 'function') {
+      hostRO = new ResizeObserver(() => scheduleRender());
+      hostRO.observe(host);
+    }
+    render();
+  }
+
+  function deactivate() {
+    if (!active) return;
+    active = false;
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    if (resizeRaf) { cancelAnimationFrame(resizeRaf); resizeRaf = 0; }
+    window.removeEventListener('scroll', onScroll, true);
+    window.removeEventListener('resize', onResize, true);
+    if (hostRO) { hostRO.disconnect(); hostRO = null; }
+    for (const key of [...rowObservers.keys()]) unobserveRow(key);
+    for (const el of attached.values()) el.remove();
+    for (const el of pool.values()) el.remove();
+    attached.clear();
+    pool.clear();
+    heights.clear();
+    if (sizer) { sizer.remove(); sizer = null; }
+    if (footer) { footer.remove(); footer = null; }
+    host.classList.remove('is-virtual');
+    items = [];
+  }
+
+  return {
+    activate,
+    deactivate,
+    render: scheduleRender,
+    renderNow(opts) {
+      if (opts && opts.scrollTop != null) scrollTopReq = opts.scrollTop;
+      render();
+    },
+    captureAnchor,
+    setItems(next) {
+      items = Array.isArray(next) ? next : [];
+      // 丢弃已不在数据里的行高缓存（删除 / 过滤 / 前缀收缩），避免旧高度污染中位数估计。
+      if (heights.size) {
+        const live = new Set();
+        for (let i = 0; i < items.length; i++) live.add(keyOf(items[i], i));
+        for (const k of [...heights.keys()]) if (!live.has(k)) heights.delete(k);
+        recomputeUniform();
+      }
+    },
+    get active() { return active; },
+    get footer() { return footer; },
+    ensureKeyVisible(key) { pendingEnsureKey = key; scheduleRender(); }
+  };
+}
+
+let lastConfigListSignature = '';
+/** 上次全量渲染时的结构指纹（界面语言 + 对比开关）。变化时即使 id 顺序相同也走全量，
+ *  保证行内闭包（对比回调 / 本地化标签）与新建行一致。 */
+let lastConfigListStructKey = '';
+/** 超长配置列表的分页窗口：首屏 CONFIG_PAGE_SIZE 条 + 「显示更多」。
+ *  未超过阈值时窗口 = 全部，DOM 与旧版完全一致。 */
+const CONFIG_PAGE_SIZE = 50;
+let configVisibleCount = CONFIG_PAGE_SIZE;
+/** 配置列表的虚拟滚动控制器（仅大列表启用）；configVirtualEnsureKey 是新建 / 移动后要滚入视口的行。 */
+let configVList = null;
+let configVirtualEnsureKey = null;
+/** 控制器只创建一次，行构造 / patch 闭包读这份每次渲染刷新的上下文，避免捕获过期的 total / 对比开关。 */
+let configVirtualCtx = { total: 0, compareEnabled: false };
+
+function configListStructKey(compareEnabled) {
+  return [window.RTI18n?.currentPack?.()?.lang || '', compareEnabled ? '1' : '0'].join('\u0001');
+}
+
+function configListSignature() {
+  const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
+  const validIds = new Set(state.configs.map((c) => c.id));
+  const compare = compareEnabled ? new Set(slotConfigIds().filter((id) => validIds.has(id))) : new Set();
+  const rows = state.configs.map((cfg) => [
+    cfg.id,
+    cfg.name || '',
+    cfg.adapter ? adapterLabel(cfg.adapter) : summarizeUrl(cfg.request, T('opt_empty', '空')),
+    cfg.id === editingId,
+    compare.has(cfg.id)
+  ].join('\u0001')).join('\u0002');
+  return [window.RTI18n?.currentPack?.()?.lang || '', compareEnabled, compare.size, rows].join('\u0003');
+}
+
+/** 构造一条配置行（全量重建与增量追加共用，保证两处参数一致）。 */
+function createConfigRow(d, total, compareEnabled) {
+  return sortableRow({
+    id: d.cfg.id,
+    name: d.name,
+    sub: d.sub,
+    active: d.active,
+    inCompare: d.inCompare,
+    index: d.idx,
+    total,
+    listEl: els.cfgList,
+    onSelect: () => selectConfig(d.cfg.id),
+    onMove: moveConfig,
+    onAddToCompare: compareEnabled ? toggleSlotConfig : null,
+    onRemoveFromCompare: compareEnabled ? (cid) => toggleSlotConfig(cid, { force: false }) : null
+  });
+}
+
+/** 对比徽标增删：结构与 sortableRow 新建时一致（mdui-tooltip.cfg-compare-tip 包 .cfg-compare-badge）。 */
+function syncConfigCompareBadge(item, inCompare) {
+  const nameEl = item?.querySelector('.name');
+  if (!nameEl) return;
+  const tip = nameEl.querySelector('.cfg-compare-tip');
+  if (inCompare) {
+    if (tip) return;
+    const compareLabel = T('opt_compare_badge', '在面板中显示结果');
+    const removeHint = T('opt_compare_remove_hint', '右键此条目可移出');
+    const badge = document.createElement('span');
+    badge.className = 'cfg-compare-badge';
+    badge.setAttribute('role', 'img');
+    badge.setAttribute('aria-label', compareLabel);
+    badge.innerHTML = uiIcon('compare');
+    const newTip = tooltipFor(badge, `${compareLabel} | ${removeHint}`);
+    newTip.classList.add('cfg-compare-tip');
+    newTip.placement = 'top';
+    nameEl.append(newTip);
+  } else if (tip) {
+    tip.remove();
+  }
+}
+
+/** 就地 patch 一行：名称 / 摘要 / 选中 / 对比态 / 序号 / 按钮禁用态。
+ *  节点本身不重建，行上的事件监听与焦点都保留。 */
+function patchConfigRow(row, d, total) {
+  const { idx, name, sub, active, inCompare } = d;
+  // 同步实时全局下标，供复用行内移动按钮的点击闭包读取（虚拟滚动下节点不重建）。
+  row._rowIndex = idx;
+  // 名称 / 摘要 / 手柄与移动按钮的 aria-label 复用既有修补逻辑。
+  patchSortableRow(els.cfgList, d.cfg.id, name, sub);
+
+  row.classList.toggle('current', active);
+  row.classList.toggle('in-compare', inCompare);
+  const item = row.querySelector('.cfg-item');
+  if (item) {
+    item.classList.toggle('is-active', active);
+    item.classList.toggle('in-compare', inCompare);
+    if (item.active !== active) item.active = active;
+    const pressed = String(active);
+    if (item.getAttribute('aria-pressed') !== pressed) item.setAttribute('aria-pressed', pressed);
+    syncConfigCompareBadge(item, inCompare);
+  }
+
+  const orderEl = row.querySelector('.order');
+  if (orderEl) {
+    const next = String(idx + 1).padStart(2, '0');
+    if (orderEl.textContent !== next) orderEl.textContent = next;
+  }
+  const grip = row.querySelector('.cfg-grip');
+  if (grip && grip.disabled !== (total < 2)) grip.disabled = total < 2;
+  for (const button of row.querySelectorAll('.cfg-mv-btn')) {
+    const delta = Number(button.dataset.mv);
+    const disabled = delta < 0 ? idx === 0 : idx === total - 1;
+    if (button.disabled !== disabled) button.disabled = disabled;
+  }
+  // 行内事件闭包读这个实时状态（sortableRow 的 activate / 右键取消），
+  // 不更新它的话，就地 patch 后左键 / 右键仍按创建时的对比态走。
+  if (row._rowState) row._rowState.inCompare = inCompare;
+}
+
+/** 同步「显示更多」按钮（data-act 委托；它不是 .cfg-row，不影响既有行选择器测试）。 */
+function syncConfigLoadMoreButton(remaining) {
+  let btn = els.cfgList.querySelector(':scope > [data-act="cfg-load-more"]');
+  if (remaining > 0) {
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cfg-load-more';
+      btn.dataset.act = 'cfg-load-more';
+      els.cfgList.appendChild(btn);
+    }
+    // 复用历史列表的「显示更多（剩余 N 条）」文案，避免新增 i18n key（本任务不改语言包）。
+    btn.textContent = T('opt_hist_load_more', '显示更多（剩余 $1$ 条）', [String(remaining)]);
+  } else if (btn) {
+    btn.remove();
+  }
+}
+
+/** 增量修补：现有行是 visible 前缀、id 顺序一致且结构指纹未变时，就地 patch 已有行，
+ *  窗口扩大时追加新行。返回 true 表示已处理；false 表示调用方需要全量重建。 */
+function tryPatchConfigList(visible, { total, compareEnabled }) {
+  if (lastConfigListStructKey !== configListStructKey(compareEnabled)) return false;
+  const rows = [...els.cfgList.querySelectorAll(':scope > .cfg-row')];
+  const moreBtn = els.cfgList.querySelector(':scope > [data-act="cfg-load-more"]');
+  // 列表里只允许 .cfg-row 与可选的「显示更多」按钮，出现别的节点就回退全量。
+  if (els.cfgList.children.length !== rows.length + (moreBtn ? 1 : 0)) return false;
+  if (rows.length > visible.length) return false;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].dataset.id !== visible[i].cfg.id) return false;
+  }
+  for (let i = 0; i < rows.length; i++) patchConfigRow(rows[i], visible[i], total);
+  // 窗口扩大（点「显示更多」/ 选中项在窗口外自动扩窗）时追加新行，插在按钮之前。
+  if (rows.length < visible.length) {
+    const frag = document.createDocumentFragment();
+    for (const d of visible.slice(rows.length)) frag.appendChild(createConfigRow(d, total, compareEnabled));
+    // insertAdjacentElement 只收 Element，DocumentFragment 要用 insertBefore。
+    if (moreBtn) moreBtn.parentNode.insertBefore(frag, moreBtn);
+    else els.cfgList.appendChild(frag);
+  }
+  return true;
+}
+
 function renderConfigList() {
+  lastConfigListSignature = configListSignature();
   const total = state.configs.length;
   $('#cfg-count').textContent = total;
-  els.cfgList.innerHTML = '';
   syncSlotsHint();
   const compareEnabled = clampSlots(state.settings.panelSlots) > 1;
   const validIds = new Set(state.configs.map((c) => c.id));
   const compareSet = new Set(compareEnabled ? slotConfigIds().filter((id) => validIds.has(id)) : []);
 
-  state.configs.forEach((cfg, idx) => {
-    els.cfgList.appendChild(sortableRow({
-      id: cfg.id,
-      name: cfg.name,
-      sub: cfg.adapter ? adapterLabel(cfg.adapter) : summarizeUrl(cfg.request, T('opt_empty', '空')),
-      active: cfg.id === editingId,
-      inCompare: compareSet.has(cfg.id),
-      index: idx,
-      total,
-      listEl: els.cfgList,
-      onSelect: () => selectConfig(cfg.id),
-      onMove: moveConfig,
-      onAddToCompare: compareEnabled ? toggleSlotConfig : null,
-      onRemoveFromCompare: compareEnabled ? (cid) => toggleSlotConfig(cid, { force: false }) : null
-    }));
-  });
+  const allDescs = state.configs.map((cfg, idx) => ({
+    cfg,
+    idx,
+    name: cfg.name || '',
+    sub: cfg.adapter ? adapterLabel(cfg.adapter) : summarizeUrl(cfg.request, T('opt_empty', '空')),
+    active: cfg.id === editingId,
+    inCompare: compareSet.has(cfg.id)
+  }));
+
+  // 大列表走真虚拟滚动（sizer + 绝对定位 + 节点回收）；小数据保持下面的原路径，DOM 完全不变。
+  if (allDescs.length >= VIRTUAL_LIST_THRESHOLD) {
+    renderConfigListVirtual(allDescs, { total, compareEnabled, compareSet });
+    return;
+  }
+  if (configVList) { configVList.deactivate(); configVList = null; }
+
+  // 分页窗口：未超阈值时窗口 = 全部（DOM 与旧版完全一致）；超阈值时首屏 50 条，
+  // 当前编辑选中的配置若在窗口外则自动扩窗，保证它在 DOM 里。
+  let windowSize = allDescs.length;
+  if (allDescs.length > CONFIG_PAGE_SIZE) {
+    const activeIdx = allDescs.findIndex((d) => d.active);
+    const minWindow = activeIdx >= 0 ? Math.max(CONFIG_PAGE_SIZE, activeIdx + 1) : CONFIG_PAGE_SIZE;
+    windowSize = Math.min(allDescs.length, Math.max(configVisibleCount, minWindow));
+  }
+  configVisibleCount = windowSize;
+  const visible = allDescs.slice(0, windowSize);
+  const remaining = allDescs.length - windowSize;
+
+  if (tryPatchConfigList(visible, { total, compareEnabled })) {
+    syncConfigLoadMoreButton(remaining);
+    renderConfigCompareFooter(compareSet.size);
+    return;
+  }
+
+  // 全量重建（首次渲染 / 顺序变化 / 增删 / 语言或对比开关变化）。
+  els.cfgList.innerHTML = '';
+  for (const d of visible) els.cfgList.appendChild(createConfigRow(d, total, compareEnabled));
+  syncConfigLoadMoreButton(remaining);
+  lastConfigListStructKey = configListStructKey(compareEnabled);
+  renderConfigCompareFooter(compareSet.size);
+}
+
+/** 配置列表虚拟滚动：在「已加载前缀」(configVisibleCount) 内再做视口窗口回收。
+ *  行节点仍由 createConfigRow / patchConfigRow 构造与同步，移动按钮、对比、选中、拖拽闭包都不变。 */
+function renderConfigListVirtual(allDescs, { total, compareEnabled, compareSet }) {
+  configVirtualCtx = { total, compareEnabled };
+  const activeIdx = allDescs.findIndex((d) => d.active);
+  const minLoaded = activeIdx >= 0 ? Math.max(CONFIG_PAGE_SIZE, activeIdx + 1) : CONFIG_PAGE_SIZE;
+  const loadedCount = Math.min(total, Math.max(configVisibleCount, minLoaded));
+  configVisibleCount = loadedCount;
+  const loaded = allDescs.slice(0, loadedCount);
+  const remaining = total - loadedCount;
+
+  if (!configVList) {
+    // 从非虚拟路径（<60）首次跨入虚拟时，清掉旧的全量 / 增量行，避免孤儿节点与
+    // 虚拟行叠加（控制器只回收它自己创建的节点）。
+    els.cfgList.innerHTML = '';
+    configVList = createVirtualList(els.cfgList, {
+      keyOf: (d) => d.cfg.id,
+      estimateHeight: () => 58,
+      buildRow: (d) => createConfigRow(d, configVirtualCtx.total, configVirtualCtx.compareEnabled),
+      patchRow: (el, d) => patchConfigRow(el, d, configVirtualCtx.total),
+      createFooter: () => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cfg-load-more';
+        b.dataset.act = 'cfg-load-more';
+        return b;
+      },
+      bottomPad: 8,
+      rowGap: 6
+    });
+    configVList.activate();
+  }
+  const v = configVList;
+  v.setItems(loaded);
+  const footer = v.footer;
+  if (footer) {
+    if (remaining > 0) {
+      footer.hidden = false;
+      footer.textContent = T('opt_hist_load_more', '显示更多（剩余 $1$ 条）', [String(remaining)]);
+    } else {
+      footer.hidden = true;
+    }
+  }
+  if (configVirtualEnsureKey) {
+    v.ensureKeyVisible(configVirtualEnsureKey);
+    configVirtualEnsureKey = null;
+  }
+  v.renderNow();
+  lastConfigListStructKey = configListStructKey(compareEnabled);
   renderConfigCompareFooter(compareSet.size);
 }
 
@@ -785,6 +1424,12 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   const row = document.createElement('div');
   row.className = 'cfg-row' + (active ? ' current' : '') + (inCompare ? ' in-compare' : '');
   row.dataset.id = id;
+  /** 行的实时状态：增量 patch 会就地更新它，行内事件闭包读这里而不是创建时的参数，
+   *  这样不重建节点也能让「左键加入对比 / 右键移出对比」按最新对比态走。 */
+  row._rowState = { id, inCompare: Boolean(inCompare), active: Boolean(active) };
+  // 实时全局下标：虚拟滚动复用节点、移动后只 patch 不重建，移动按钮闭包里的 index 会过期，
+  // 点击时改读这个由 patchConfigRow 维护的最新值（非虚拟列表不更新它时回退闭包 index）。
+  row._rowIndex = index;
 
   const rowRipple = document.createElement('mdui-ripple');
   rowRipple.className = 'cfg-row-ripple';
@@ -853,7 +1498,9 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   btn.setAttribute('aria-pressed', String(active));
   btn.append(order, nameEl, subEl);
   const activate = () => {
-    if (!inCompare && typeof onAddToCompare === 'function') {
+    // 读行上的实时状态：增量 patch 后节点不重建，闭包创建时的 inCompare 会过期。
+    const liveInCompare = row._rowState ? row._rowState.inCompare : inCompare;
+    if (!liveInCompare && typeof onAddToCompare === 'function') {
       onAddToCompare(id, { redraw: false });
     }
     if (typeof onSelect === 'function') onSelect();
@@ -867,7 +1514,8 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   });
   if (typeof onRemoveFromCompare === 'function') {
     btn.addEventListener('contextmenu', (e) => {
-      if (!inCompare) return;
+      const liveInCompare = row._rowState ? row._rowState.inCompare : inCompare;
+      if (!liveInCompare) return;
       e.preventDefault();
       onRemoveFromCompare(id);
     });
@@ -911,8 +1559,8 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
   const mv = document.createElement('div');
   mv.className = 'cfg-mv';
   mv.append(
-    moveButton({ listEl, id, name, index, delta: -1, total, onMove }),
-    moveButton({ listEl, id, name, index, delta: 1, total, onMove })
+    moveButton({ row, listEl, id, name, index, delta: -1, total, onMove }),
+    moveButton({ row, listEl, id, name, index, delta: 1, total, onMove })
   );
 
   row.append(rowRipple, tooltipFor(grip, orderLabel), btn, mv);
@@ -920,7 +1568,7 @@ function sortableRow({ id, name, sub, active, inCompare, index, total, listEl, o
 }
 
 /** 上移 / 下移按钮。头尾各禁用一边，省得点了没反应还不知道为什么 */
-function moveButton({ listEl, id, name, index, delta, total, onMove }) {
+function moveButton({ row, listEl, id, name, index, delta, total, onMove }) {
   const b = document.createElement('mdui-button-icon');
   b.variant = 'standard';
   b.className = 'cfg-mv-btn';
@@ -932,14 +1580,46 @@ function moveButton({ listEl, id, name, index, delta, total, onMove }) {
 
   b.addEventListener('click', (e) => {
     e.stopPropagation();
-    onMove(id, index + delta);
-    const moved = listEl.children[index + delta];
+    // 虚拟复用行的闭包 index 可能已过期：优先用 patchConfigRow 维护的实时下标。
+    const liveIndex = row && Number.isInteger(row._rowIndex) ? row._rowIndex : index;
+    onMove(id, liveIndex + delta);
+    // 按行 id 找回移动后的行：分页窗口里 listEl.children 还混着「显示更多」按钮，
+    // 不能再用 children[index + delta] 下标；未分页时两种找法等价。
+    const moved = listEl.querySelector(`.cfg-row[data-id="${id}"]`);
     const same = moved?.querySelector(`[data-mv="${delta}"]:not([disabled])`);
     const alternate = moved?.querySelector('.cfg-mv-btn:not([disabled])');
     (narrowOptions.matches ? moved?.querySelector('.cfg-grip') : same || alternate) &&
       focusWhenReady(narrowOptions.matches ? moved?.querySelector('.cfg-grip') : same || alternate, {preventScroll: true});
   });
   return tooltipFor(b, label);
+}
+
+/** 只更新排序列表里某一行的名字 / 描述 / 无障碍标签，避免输入时整表重建。 */
+function patchSortableRow(listEl, id, name, sub) {
+  if (!listEl) return false;
+  const row = [...listEl.children].find((el) => el.dataset.id === String(id));
+  if (!row) return false;
+  const shown = name || T('opt_unnamed', '未命名');
+  const nameEl = row.querySelector('.cfg-name-text');
+  if (nameEl && nameEl.textContent !== shown) nameEl.textContent = shown;
+  if (sub !== undefined) {
+    const subEl = row.querySelector('.sub');
+    if (subEl && subEl.textContent !== sub) subEl.textContent = sub;
+  }
+  const grip = row.querySelector('.cfg-grip');
+  if (grip) {
+    const orderLabel = T('opt_ui_order', '拖动或点按排序');
+    const next = orderLabel + ' | ' + shown;
+    if (grip.getAttribute('aria-label') !== next) grip.setAttribute('aria-label', next);
+  }
+  for (const button of row.querySelectorAll('.cfg-mv-btn')) {
+    const label = Number(button.dataset.mv) < 0
+      ? T('opt_move_up_word', '上移')
+      : T('opt_move_down_word', '下移');
+    const next = `${label} ${shown}`;
+    if (button.getAttribute('aria-label') !== next) button.setAttribute('aria-label', next);
+  }
+  return true;
 }
 
 /**
@@ -992,6 +1672,17 @@ function bindBlockInputs(container, after) {
     }
     after();
   });
+  /* 「基础配置 / 高级配置」是二选一的模式切换，不是可勾可取消的复选框：
+     MDUI 的 selects="single" 分组再点一次当前选中项会把 selectedKeys 清空（高亮全灭）。
+     在捕获阶段把这次点击直接拦掉，当前项保持高亮，内容也不动。 */
+  container.addEventListener('click', (e) => {
+    const item = e.target.closest?.('mdui-segmented-button');
+    if (!item || !item.closest('.request-modes')) return;
+    if (!item.selected) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
   container.addEventListener('change', (e) => {
     const t = e.target;
     if (t.classList.contains('request-modes')) {
@@ -1084,6 +1775,13 @@ function moveConfig(id, to) {
      以前只重排了文字那份，图片那份拖完还是老次序（第七版 §3 指出）。 */
   state.settings.slotConfigs = sortByConfigOrder(slotConfigIds());
   state.settings.imageSlotConfigs = sortByConfigOrder(imgSlotConfigIds());
+  // 分页窗口下把被移动的行纳入窗口，保证移动后的焦点归还能在 DOM 里找到它。
+  const movedIdx = next.findIndex((c) => c.id === id);
+  if (movedIdx >= 0) {
+    configVisibleCount = Math.max(configVisibleCount, movedIdx + 1);
+    // 虚拟滚动下把移动后的行滚进视口（非虚拟路径会忽略这个标记）。
+    configVirtualEnsureKey = id;
+  }
   renderConfigList();
   persist();
   return true;
@@ -1112,11 +1810,22 @@ function dropSpot(listEl, y, itemSel) {
  * `opts.grid` = 变量卡片那种**二维网格**：一行的卡 Y 相同，按 Y 算落点会分不清落在哪一列，
  * 所以改成「离指针最近的卡 + 它左半边还是右半边」。同一个函数，不另写第二套。
  */
+const sortDragEndTasks = new Set();
+const sortDragCancelTasks = new Set();
+let sortDragWindowBound = false;
+function bindSortDragWindow() {
+  if (sortDragWindowBound) return;
+  sortDragWindowBound = true;
+  window.addEventListener('pointerup', (e) => { for (const fn of sortDragEndTasks) fn(e); });
+  window.addEventListener('pointercancel', (e) => { for (const fn of sortDragCancelTasks) fn(e); });
+}
+
 function bindSortDrag(listEl, applyMove, opts = {}) {
   const ITEM = opts.itemSel || '.cfg-row';
   const GRIP = opts.gripSel || '.cfg-grip';
   const isGrid = !!opts.grid;
   let drag = null; // { id, pointerId, y0, y, x, moved }
+  let moveFrame = 0;
 
   const clearMarks = () => {
     for (const row of listEl.querySelectorAll(ITEM)) {
@@ -1182,19 +1891,27 @@ function bindSortDrag(listEl, applyMove, opts = {}) {
       drag.grip.dataset.dragged = 'true';
       listEl.classList.add('is-dragging');
     }
-
-    const navTop = $('.bottom-nav')?.getBoundingClientRect().top ?? innerHeight;
-    if (e.clientY < 26) window.scrollBy(0, -12);
-    else if (e.clientY > navTop - 26 && e.clientY < navTop) window.scrollBy(0, 12);
-    const spot = spotAt(e.clientX, e.clientY);
-    clearMarks();
-    if (!spot) return;
-    spot.row.classList.add(spot.after ? 'drop-after' : 'drop-before');
-    const self = listEl.querySelector(`[data-id="${drag.id}"]`);
-    if (self) self.classList.add('dragging');
+    // 合并到下一帧：pointermove 仍可高频到达，但命中计算与 bbox 读取每帧最多一次。
+    if (moveFrame) return;
+    moveFrame = requestAnimationFrame(() => {
+      moveFrame = 0;
+      if (!drag) return;
+      const y = drag.y;
+      const x = drag.x;
+      const navTop = $('.bottom-nav')?.getBoundingClientRect().top ?? innerHeight;
+      if (y < 26) window.scrollBy(0, -12);
+      else if (y > navTop - 26 && y < navTop) window.scrollBy(0, 12);
+      const spot = spotAt(x, y);
+      clearMarks();
+      if (!spot) return;
+      spot.row.classList.add(spot.after ? 'drop-after' : 'drop-before');
+      const self = listEl.querySelector(`[data-id="${drag.id}"]`);
+      if (self) self.classList.add('dragging');
+    });
   });
 
   const finish = () => {
+    if (moveFrame) { cancelAnimationFrame(moveFrame); moveFrame = 0; }
     if (!drag) return;
     const d = drag;
     drag = null;
@@ -1206,24 +1923,30 @@ function bindSortDrag(listEl, applyMove, opts = {}) {
     if (d.x < listBounds.left || d.x > listBounds.right || d.y < listBounds.top || d.y > listBounds.bottom) return;
     const spot = spotAt(d.x, d.y);
     if (!spot) return;
-    const ids = [...listEl.querySelectorAll(ITEM)].map((r) => r.dataset.id);
+    // 虚拟窗口下 DOM 里只有可见行；若调用方提供全量 id 顺序，用它算全局落点下标，
+    // 否则沿用 DOM 行顺序（非虚拟列表 / OCR / 变量等其它列表行为不变）。
+    const ids = opts.getAllIds
+      ? opts.getAllIds()
+      : [...listEl.querySelectorAll(ITEM)].map((r) => r.dataset.id);
     const to = dropIndex(ids, d.id, spot.row.dataset.id, spot.after);
     if (to < 0) return;
     applyMove(d.id, to);
   };
 
   listEl.addEventListener('pointerup', finish);
-  // 指针拖到列表外面才松手时也要收尾 —— 万一 setPointerCapture 没成功，
-  // 事件就落不到 listEl 上了，drag 会一直挂着，下一次 pointermove 会接着上次的拖
-  window.addEventListener('pointerup', finish);
   const abort = () => {
+    if (moveFrame) { cancelAnimationFrame(moveFrame); moveFrame = 0; }
     if (!drag) return;
     drag = null;
     listEl.classList.remove('is-dragging');
     clearMarks();
   };
   listEl.addEventListener('pointercancel', abort);
-  window.addEventListener('pointercancel', abort);
+  // 指针拖到列表外面才松手时也要收尾 —— 万一 setPointerCapture 没成功，
+  // 事件就落不到 listEl 上了。所有列表共用两条 window 监听，避免每绑定一次列表就多挂 4 个。
+  sortDragEndTasks.add(finish);
+  sortDragCancelTasks.add(abort);
+  bindSortDragWindow();
 }
 
 /** 列表里那行小字：请求模板里第一个 URL，够认人就行。
@@ -1673,9 +2396,18 @@ function collectEditor() {
 }
 
 function bindConfigList() {
-  // 「配置」栏和 OCR 栏那份「图片配置」共用同一套拖动 —— 逻辑一样，只是挪动落到哪不同
-  bindSortDrag(els.cfgList, moveConfig);
+  // 「配置」栏和 OCR 栏那份「图片配置」共用同一套拖动 —— 逻辑一样，只是挪动落到哪不同。
+  // 配置列表虚拟滚动时 DOM 仅含可见行，getAllIds 提供全量顺序以计算正确的全局落点下标。
+  bindSortDrag(els.cfgList, moveConfig, { getAllIds: () => state.configs.map((c) => c.id) });
   bindSortDrag(els.imgcfgList, moveImageConfig);
+
+  // 超长配置列表的「显示更多」：事件委托，按钮不是 .cfg-row，不影响既有行选择器测试。
+  els.cfgList.addEventListener('click', (e) => {
+    const more = e.target.closest('[data-act="cfg-load-more"]');
+    if (!more) return;
+    configVisibleCount = Math.min(state.configs.length, configVisibleCount + CONFIG_PAGE_SIZE);
+    renderConfigList();
+  });
 
   els.btnCfgListAdjust?.addEventListener('click', () => {
     activateTab('settings');
@@ -1700,6 +2432,8 @@ function bindConfigList() {
     state.configs.push(cfg);
     editingId = cfg.id;
     state.activeConfigId = cfg.id;
+    // 虚拟滚动下新建的末尾配置要自动滚进视口并选中（非虚拟路径忽略此标记）。
+    configVirtualEnsureKey = cfg.id;
     refreshConfigViews();
     openOptionsDetail(els.editor.closest('.tabpanel'), listScroll);
     els.name.focus();
@@ -1743,8 +2477,9 @@ function bindEditor() {
     collectEditor();
     updatePreview();
     scheduleSave();
-    // 名字改了要同步左栏
-    renderConfigList();
+    // 名字改了要同步左栏（只改动这一行，不整表重建，避免输入时丢焦点/强制布局）
+    const cur = currentConfig();
+    if (cur && !patchSortableRow(els.cfgList, cur.id, cur.name)) renderConfigList();
   });
 
   /* 块的输入事件 —— 和 OCR 栏共用一套（`bindBlockInputs`），只差收尾刷什么 */
@@ -1881,9 +2616,22 @@ function bindTemplateBox(el) {
     focusedTemplate = el;
   });
   el.addEventListener('keydown', (e) => {
-    if (e.key !== 'Tab') return;
-    e.preventDefault();
-    insertAtCursor(el, '  ');
+    if (e.key === 'Tab') {
+      /* Shift+Tab 放行，保证键盘用户能离开编辑框；Tab 仍保留缩进。 */
+      if (e.shiftKey) return;
+      e.preventDefault();
+      insertAtCursor(el, '  ');
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') {
+      e.preventDefault();
+      el.blur();
+      return;
+    }
+    if (e.key === 'Escape' && !e.isComposing) {
+      e.preventDefault();
+      el.blur();
+    }
   });
 }
 
@@ -2031,6 +2779,7 @@ async function runTest() {
   const btn = $('#btn-test');
   if (btn.disabled) return;
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
   setTestCaption('#btn-test-label', 'opt_sending');
 
   try {
@@ -2057,6 +2806,9 @@ async function runTest() {
 
   els.testResult.hidden = false;
   els.testResult.innerHTML = '';
+  // 新一轮测试开始：旧快照作废，跑完后再存新的（语言切换若发生在请求途中，走旧节点恢复）。
+  lastTestSnapshot = null;
+  const testSnapshot = { chainLength: chain.length, total, rotating, got: false, success: null, items: [] };
   const head = document.createElement('div');
   head.className = 'result-head test-head';
   /* 这枚徽章只交代「这条链上一共有几条」—— 不是「要试几条」。
@@ -2088,25 +2840,31 @@ async function runTest() {
       }
       const displayResult = await localizeResult({ ...result }, T);
       sent += 1;
+      const itemOpts = {
+        model: attempts.length > 1 ? model : '',
+        fallbackNumber: cfg.fallbacks.findIndex(fallback => fallback.id === item.id) + 1,
+        displayError: displayResult.error
+      };
       els.testResult.insertAdjacentHTML(
         'beforeend',
-        testItemHtml(item, result, {
-          model: attempts.length > 1 ? model : '',
-          fallbackNumber: cfg.fallbacks.findIndex(fallback => fallback.id === item.id) + 1,
-          displayError: displayResult.error
-        })
+        testItemHtml(item, result, itemOpts)
       );
+      // 存重绘所需的最小数据：原始结果 + 当时的本地化错误 + 渲染参数（不存请求 / 不重发）。
+      testSnapshot.items.push({ item, result, displayError: displayResult.error, ...itemOpts });
 
       if (result && result.text) {
         /* 和面板上一样：拿到译文就收工，后面压根不会发 —— 明说「第几条成的、后面多少没跑」，
            别让人以为漏跑了（也别让人以为上面那条「共 N 条」是「发了 N 条」）。 */
         got = true;
         const left = total - sent;
-        const at = attempts.length > 1
+        const multiModel = attempts.length > 1;
+        const at = multiModel
           ? localizedTextHtml('opt_attempt_n_m', '第 $1$ 条第 $2$ 个 model 拿到译文', [i + 1, j + 1])
           : localizedTextHtml('opt_attempt_n', '第 $1$ 条拿到译文', [i + 1]);
         const tail = left ? localizedTextHtml(rotating ? 'opt_left_rotating' : 'opt_left_queued', '', [left]) : '';
         head.insertAdjacentHTML('beforeend', `<span class="badge ok">${at}${tail}</span>`);
+        testSnapshot.got = true;
+        testSnapshot.success = { i, j, multiModel, left };
         break;
       }
     }
@@ -2120,13 +2878,70 @@ async function runTest() {
         : localizedTextHtml('opt_test_fail_chain_n', '$1$ 条都没拿到译文', [chain.length])}</span>`
     );
   }
+  // 完整跑完才存快照；中途异常 / early return 时保持 null，语言切换走旧节点恢复。
+  lastTestSnapshot = testSnapshot;
 
   } finally {
     /* 任何 early return 都要把按钮还回去，否则「发送中…」永久卡住 */
     btn.disabled = false;
+    btn.removeAttribute('aria-busy');
     setTestCaption('#btn-test-label', 'opt_send');
   }
 }
+
+/**
+ * 用最近一次 runTest 的快照按**当前语言**重绘配置测试结果区（不重新发请求 / 消息）。
+ * 结构与 runTest 收尾时的 DOM 完全一致：头部徽章 + 每块 testItemHtml + 成功 / 失败状态行。
+ * 错误文案用 localizeResult 按当前 T 重新本地化（纯数据变换，无网络）。
+ * foldOpen 是重绘前各错误折叠块的展开状态，按序恢复，避免切语言后用户展开的错误块被收起。
+ */
+async function renderTestResultSnapshot(snap, foldOpen = []) {
+  const box = els.testResult;
+  if (!box || !snap) return;
+  const head = document.createElement('div');
+  head.className = 'result-head test-head';
+  head.innerHTML =
+    `<i class="spin" aria-hidden="true"></i><span class="badge">${localizedTextHtml('opt_chain', '链上共 $1$ 条请求', [snap.chainLength])}</span>` +
+    (snap.rotating ? `<span class="badge">${localizedTextHtml('opt_tryall', 'model 逐个试，最多发 $1$ 次', [snap.total])}</span>` : '');
+  box.replaceChildren(head);
+
+  for (const rec of snap.items) {
+    const displayResult = await localizeResult({ ...rec.result }, T);
+    box.insertAdjacentHTML(
+      'beforeend',
+      testItemHtml(rec.item, rec.result, {
+        model: rec.model,
+        fallbackNumber: rec.fallbackNumber,
+        displayError: displayResult.error
+      })
+    );
+  }
+
+  head.querySelector('.spin')?.remove();
+  if (snap.got && snap.success) {
+    const { i, j, multiModel, left } = snap.success;
+    const at = multiModel
+      ? localizedTextHtml('opt_attempt_n_m', '第 $1$ 条第 $2$ 个 model 拿到译文', [i + 1, j + 1])
+      : localizedTextHtml('opt_attempt_n', '第 $1$ 条拿到译文', [i + 1]);
+    const tail = left ? localizedTextHtml(snap.rotating ? 'opt_left_rotating' : 'opt_left_queued', '', [left]) : '';
+    head.insertAdjacentHTML('beforeend', `<span class="badge ok">${at}${tail}</span>`);
+  } else {
+    head.insertAdjacentHTML(
+      'beforeend',
+      `<span class="badge err">${snap.rotating
+        ? localizedTextHtml('opt_test_fail_n', '$1$ 次都没拿到译文', [snap.total])
+        : localizedTextHtml('opt_test_fail_chain_n', '$1$ 条都没拿到译文', [snap.chainLength])}</span>`
+    );
+  }
+
+  window.RTI18n?.applyI18n?.(box);
+  prepareScope(box);
+  const folds = box.querySelectorAll('mdui-collapse.test-fold-collapse');
+  folds.forEach((collapse, idx) => {
+    if (foldOpen[idx]) setCollapseOpen(collapse, true);
+  });
+}
+
 /* 测试结果里的「实际请求」那一块。配置栏和 OCR 栏摊的是同一份东西 —— 一处排版，两边共用。
    **打码不在这儿做**：产生 result 的那一层（engine 的 runRequest、lib/ocr.js 的 runOcr /
    runImageTranslate）早就把 Authorization 换成展示版了，这里再打一遍会叠成两层后缀。
@@ -2290,7 +3105,7 @@ function bindVars() {
     renderVars();
     openOptionsDetail(editor.closest('.tabpanel'), listScroll);
     $('#var-name').focus();
-    persist();
+    // 空白变量不落盘（store 规范化会过滤空名）；等用户输入名字后由 input 的 scheduleSave 保存。
   });
   bindSortDrag(els.varsBody, moveVariable);
 
@@ -2305,7 +3120,7 @@ function bindVars() {
     $('#var-validation').textContent = raw === name ? '' : T('opt_ui_invalid_var', '变量名仅支持字母、数字、下划线、点与连字符。');
     updateVarHeading(row);
     renderVarValue(row);
-    renderVariableList();
+    if (!patchSortableRow(els.varsBody, String(editingVarIdx), row.name, varValueSummary(row))) renderVariableList();
     syncModelChips();
     scheduleSave();
     updatePreview();
@@ -2314,7 +3129,7 @@ function bindVars() {
     const row = state.vars[editingVarIdx];
     if (!row || event.target.readonly || event.target.readOnly) return;
     row.value = event.target.value;
-    renderVariableList();
+    if (!patchSortableRow(els.varsBody, String(editingVarIdx), row.name, varValueSummary(row))) renderVariableList();
     syncModelChips();
     scheduleSave();
     updatePreview();
@@ -2625,6 +3440,13 @@ function moveImageConfig(id, to) {
      和存档不一致（e2e 的「配置栏跟着一起重排」当场抓住）。 */
   state.settings.slotConfigs = sortByConfigOrder(slotConfigIds());
   state.settings.imageSlotConfigs = sortByConfigOrder(imgSlotConfigIds());
+  // 分页窗口下把被移动的行纳入窗口（图片列表是过滤视图，动的仍是 state.configs 顺序）。
+  const movedIdx = next.findIndex((c) => c.id === id);
+  if (movedIdx >= 0) {
+    configVisibleCount = Math.max(configVisibleCount, movedIdx + 1);
+    // 虚拟滚动下把移动后的行滚进视口（非虚拟路径会忽略这个标记）。
+    configVirtualEnsureKey = id;
+  }
   renderConfigList();
   renderImageConfigList();
   persist();
@@ -2803,8 +3625,8 @@ function bindOcr() {
     const p = currentOcrProvider();
     if (!p) return;
     p.name = els.oName.value;
-    // 名称出现在列表那行
-    renderOcrList();
+    // 名称出现在列表那行：只更新当前行，避免输入时重建整个供应商列表。
+    if (!patchSortableRow(els.ocrList, p.id, p.name, summarizeOcr(p))) renderOcrList();
     scheduleSave();
   });
 
@@ -2812,7 +3634,8 @@ function bindOcr() {
   /* 和配置栏共用一套输入委托（`bindBlockInputs`）—— 只差收尾刷什么 */
   bindBlockInputs(els.ocrBlocks, () => {
     collectOcrEditor();
-    renderOcrList();
+    const p = currentOcrProvider();
+    if (p && !patchSortableRow(els.ocrList, p.id, p.name, summarizeOcr(p))) renderOcrList();
     renderOcrPreview();
     scheduleSave();
   });
@@ -2964,6 +3787,7 @@ async function runOcrTest() {
   /* **必须在 await 之前禁用**：下面 collectOcrEditor + await persist 期间按钮要是能点，
      双击就会起两轮，两个结果交替写 #ocr-test-result。 */
   btn0.disabled = true;
+  btn0.setAttribute('aria-busy', 'true');
     setTestCaption('#btn-ocr-test-label', 'opt_testing');
   try {
   /* 两块活儿共用一个按钮：
@@ -2993,6 +3817,8 @@ async function runOcrTest() {
   btn.disabled = true;
   const box = els.ocrTestResult;
   box.hidden = false;
+  // 新一轮测试开始：旧快照作废，跑完（含无图错误态）再存新的。
+  lastOcrTestSnapshot = null;
 
   let shot = null;
   try {
@@ -3005,6 +3831,7 @@ async function runOcrTest() {
       `<span class="badge">${label}</span></div>` +
     '<div class="result-body"><div class="row"><div class="row-title">' + localizedTextHtml('opt_reason', '原因') + '</div>' +
       `<pre class="err-text">${resultErrorHtml(err)}</pre></div></div>`;
+    lastOcrTestSnapshot = { kind: 'no-image', err, label };
     return;
   }
 
@@ -3029,17 +3856,16 @@ async function runOcrTest() {
   btn.disabled = false;
     setTestCaption('#btn-ocr-test-label', 'opt_test');
   const ocrFallback = /^后备 (\d+)$/.exec(r?.from || '');
-  renderOcrTestResult({
-    // 是后备成的就带上那一跳：不然只看到供应商名，不知道该改哪段
-      name: label + (ocrFallback ? ' | ' + localizedTextHtml('opt_ui_fallback_index', '后备 $1$', [ocrFallback[1]]) : ''),
-    srcLabel,
-    r,
-    err,
-      textTitle: off ? localizedTextHtml('opt_translation', '译文') : localizedTextHtml('opt_recognized_text', '识别到的文字')
-  });
+  // 是后备成的就带上那一跳：不然只看到供应商名，不知道该改哪段
+  const ocrName = label + (ocrFallback ? ' | ' + localizedTextHtml('opt_ui_fallback_index', '后备 $1$', [ocrFallback[1]]) : '');
+  const ocrTextTitle = off ? localizedTextHtml('opt_translation', '译文') : localizedTextHtml('opt_recognized_text', '识别到的文字');
+  renderOcrTestResult({ name: ocrName, srcLabel, r, err, textTitle: ocrTextTitle });
+  // 存重绘所需数据：语言切换时用同一渲染函数按当前语言重画，不重新发请求。
+  lastOcrTestSnapshot = { kind: 'result', name: ocrName, srcLabel, r, err, textTitle: ocrTextTitle };
   } finally {
     /* 任何一条 early return 都要把按钮还回去，否则「测试中…」永久卡住 */
     btn0.disabled = false;
+    btn0.removeAttribute('aria-busy');
     setTestCaption('#btn-ocr-test-label', 'opt_test');
   }
 }
@@ -3085,6 +3911,37 @@ async function runOcrTest() {
     body: rows.join(''),
     fold: !(r && r.text),
       why: shortError((err && err.message) || T('opt_no_text_recognized', '请求成功但没认出任何文字'))
+  });
+}
+
+/**
+ * 用最近一次 runOcrTest 的快照按当前语言重绘 OCR 结果区（不重新发请求）。
+ * 最终结果直接复用 renderOcrTestResult（标题 / 状态行 / 错误文案 / 折叠块全部走当前 T）；
+ * name / srcLabel / textTitle 里嵌的 data-i18n 片段再由 applyI18n 按新语言刷新。
+ */
+function renderOcrTestSnapshot(snap, foldOpen = []) {
+  const box = els.ocrTestResult;
+  if (!box || !snap) return;
+  if (snap.kind === 'no-image') {
+    box.innerHTML =
+      '<div class="result-head"><span class="badge err">' + localizedTextHtml('opt_no_image', '没拿到图片') + '</span>' +
+      `<span class="badge">${snap.label}</span></div>` +
+      '<div class="result-body"><div class="row"><div class="row-title">' + localizedTextHtml('opt_reason', '原因') + '</div>' +
+      `<pre class="err-text">${resultErrorHtml(snap.err)}</pre></div></div>`;
+  } else {
+    renderOcrTestResult({
+      name: snap.name,
+      srcLabel: snap.srcLabel,
+      r: snap.r,
+      err: snap.err,
+      textTitle: snap.textTitle
+    });
+  }
+  window.RTI18n?.applyI18n?.(box);
+  prepareScope(box);
+  const folds = box.querySelectorAll('mdui-collapse.test-fold-collapse');
+  folds.forEach((collapse, idx) => {
+    if (foldOpen[idx]) setCollapseOpen(collapse, true);
   });
 }
 
@@ -3135,7 +3992,36 @@ const SETTING_MAP = [
   },
   {
     sel: '#s-historymax', key: 'historyMax', kind: 'number',
-    load: (v) => v, save: (el) => Math.max(0, Math.round(Number(el.value) || 0)),
+    load: (v) => v, save: (el) => Math.min(200, Math.max(0, Math.round(Number(el.value) || 0))),
+    after: () => renderHistory()
+  },
+  {
+    // 历史保留天数（天）：0 = 不按时间清理；范围 0..3650 整数。
+    // 输入时先本地 clamp，persist 前还会再跑一次 normalizeHistoryDays 兜底。
+    sel: '#s-historydays', key: 'historyDays', kind: 'number',
+    load: (v) => (v == null ? 0 : v),
+    save: (el) => {
+      const n = Number(el.value);
+      return Number.isFinite(n) ? Math.min(3650, Math.max(0, Math.round(n))) : 0;
+    }
+  },
+  {
+    // 历史静态加密：开启前先确保不可导出的 AES-GCM 密钥已在扩展源 IndexedDB 中就绪；
+    // 密钥不可用时不翻转开关、不写设置，提示用户记录仍按明文保存没有丢失。
+    sel: '#s-historyencryption', key: 'historyEncryption', kind: 'checked',
+    load: (v) => v === true, save: (el) => el.checked === true,
+    beforeSave: async (el) => {
+      if (!el.checked) return true;
+      try {
+        await getOrCreateHistoryKey();
+        return true;
+      } catch (err) {
+        el.checked = false;
+        const detail = String((err && err.message) || err || '').trim();
+        say(T('opt_hist_encrypt_failed', '历史记录加密开启或迁移失败：密钥暂时不可用，记录仍按明文保存、没有丢失。请稍后重试；若多次失败，请检查浏览器是否允许本扩展使用 IndexedDB。') + (detail ? ' (' + detail + ')' : ''), true, true);
+        return false;
+      }
+    },
     after: () => renderHistory()
   },
   {
@@ -3173,19 +4059,19 @@ const SETTING_MAP = [
   },
   {
     sel: '#s-trigsize', key: 'triggerSize', kind: 'number',
-    load: (v) => clampTriggerSize(v), save: (el) => Number(el.value) || 0,
+    load: (v) => clampTriggerSize(v), save: (el) => clampInputNumber(el, DEFAULT_SETTINGS.triggerSize, 20, 96),
     // 按钮大小是即时可见的，改一下就刷预览
     after: () => renderPreview()
   },
   {
     // 缺席按 5 算 —— 这条是新加的，老存档里没有（5 就是它的默认值）
     sel: '#s-trigidle', key: 'triggerIdleSec', kind: 'number',
-    load: (v) => v ?? 5, save: (el) => Number(el.value) || 0
+    load: (v) => v ?? 5, save: (el) => { const n = Number(el.value); return Number.isFinite(n) ? Math.min(60, Math.max(0, n)) : DEFAULT_SETTINGS.triggerIdleSec; }
   },
   {
     // 缺席按 0.5 算 —— 同上
     sel: '#s-trigleave', key: 'triggerLeaveSec', kind: 'number',
-    load: (v) => v ?? 0.5, save: (el) => Number(el.value) || 0
+    load: (v) => v ?? 0.5, save: (el) => { const n = Number(el.value); return Number.isFinite(n) ? Math.min(60, Math.max(0, n)) : DEFAULT_SETTINGS.triggerLeaveSec; }
   },
   {
     sel: '#s-trigsvg', key: 'triggerSvg', kind: 'value',
@@ -3250,270 +4136,118 @@ const PV_SAMPLE_OUT =
   "\n\n第二段：多写几行，好让结果区真的出现滚动条，这样「结果区最大高度」也能看出区别。" +
   "\n\n第三段：如果内容不够长，面板高度设多大都撑不满，看着就像没生效 —— 所以这段故意写长。";
 
-let pvBuilt = false;
-/** 效果预览：设置变化 / 切到设置页时即时重绘，不再用延迟标记。 */
-function renderPanelPreview() {
-  const host = document.getElementById("panel-preview");
-  if (!host || !state) return;
-  const s = state.settings || {};
+/* ---- 效果预览：直接运行 manifest 里同一套 content 面板代码 ----
+   options.html 按 manifest 顺序加载 content 状态 / 面板 / 交互脚本；content-dom.js
+   在 RT_OPTIONS_PREVIEW 模式下把真实宿主挂到 #panel-preview。这里只负责把设置里的
+   state 喂给真实 applyState()，并用真实预览样本槽位渲染结果，不再复制一套面板实现。 */
+const PV_SAMPLE_DIAG = {
+  status: 200,
+  firstDeltaMs: 1020,
+  ms: 1150,
+  mode: "sse",
+  chunks: 4,
+  bytes: 1843,
+  usedPath: "choices[0].delta.content",
+  model: "deepseek-v4-flash-0731"
+};
 
-  /* 首次：建 shadow root + 样式表 + 和 content.js **完全相同**的 DOM 骨架。
-     这里不是"画个示意"，是把真面板搬过来 —— 所以顶栏的两个下拉、眼睛、✕、
-     底栏、诊断区全在，data-drag 也照抄，拖动才和网页上一个手感。 */
-  if (!pvBuilt) {
-    const shadow = host.attachShadow({ mode: "open" });
-    const style = document.createElement("style");
-    style.textContent = PANEL_CSS;
-    shadow.appendChild(style);
+let pvZoomFactor = 1;
+let pvZoomTabId = null;
+let pvZoomWired = false;
+let pvObserverWired = false;
 
-    const panel = document.createElement("div");
-    panel.className = "rt-panel";
-    panel.id = "rt-panel";
-    /* 骨架只有一份：lib/panel-core.js 的 shellHtml()，和网页上完全同源。
-       这里以前残留着旧骨架的字符串碎片（`</button>' + ...` 那几行），
-       语法上被上一句吞掉所以一直没报错 —— 纯死代码，已删（第八版 §1 指出）。 */
-    panel.innerHTML = RTPanelCore.shellHtml();
-    shadow.appendChild(panel);
-    RTPanelCore.mountSelects(shadow);
-    RTPanelCore.mountTooltips?.(shadow);
+function pvContentReady() {
+  return typeof window.applyState === "function" &&
+    typeof window.previewShowSample === "function" &&
+    typeof window.showPanel === "function";
+}
 
-    /* 真面板在网页上是 fixed 弹层；预览也照做 —— 不再塞进框里、不再 transform 缩放。
-       位置先给个默认（设置页右侧偏上），之后可以拖。 */
-    panel.style.position = "fixed";
-    panel.style.left = "auto";
-    panel.style.right = "32px";
-    panel.style.top = "80px";
-    panel.style.display = "flex";
-    panel.style.zIndex = "2147483647";
+function pvApplyZoom(next) {
+  const z = Math.min(5, Math.max(0.25, Number(next) || 1));
+  pvZoomFactor = z;
+  if (typeof window.setZoom === "function") window.setZoom(z);
+}
 
-    /* 拖动：和 content.js 的 head mousedown 同一套做法（排除按钮/下拉）。 */
-    pvBindDrag(panel);
-
-    /* ✕ 关闭：不是删面板，只是收起来 —— 按钮还在，再点就回来。 */
-    panel
-      .querySelector('[data-act="close"]')
-      .addEventListener("click", () => setPvVisible(false));
-
-    /* 眼睛：切「显示原文」看得见效果，但不写回设置（预览里的操作不该改存档）。 */
-    panel.querySelector('[data-act="src"]').addEventListener("click", () => {
-      const src = host.shadowRoot.querySelector(".rt-src");
-      if (src) {
-        const hidden = src.classList.toggle("hidden");
-        panel.querySelector('[data-act="src"]')?.classList.toggle("on", !hidden);
+/** 拿当前设置页标签的 zoom，并订阅后续缩放变化；缩放补偿由真实 content-dom 的 setZoom 完成。 */
+function pvInitZoom() {
+  if (pvZoomWired) return;
+  pvZoomWired = true;
+  try {
+    chrome.tabs.onZoomChange.addListener((info) => {
+      if (!info) return;
+      if (pvZoomTabId != null && info.tabId !== pvZoomTabId) return;
+      pvApplyZoom(info.newZoomFactor);
+    });
+  } catch {
+    /* 环境不支持就按 100% 算 */
+  }
+  try {
+    chrome.tabs.getCurrent((tab) => {
+      if (!tab || tab.id == null) return;
+      pvZoomTabId = tab.id;
+      try {
+        chrome.tabs.getZoom(tab.id, (z) => {
+          if (typeof z === "number") pvApplyZoom(z);
+        });
+      } catch {
+        /* 忽略 */
       }
     });
-
-    pvBuilt = true;
+  } catch {
+    /* 忽略 */
   }
-
-  const panel = host.shadowRoot.querySelector(".rt-panel");
-  const srcEl = host.shadowRoot.querySelector(".rt-src");
-  const outEl = host.shadowRoot.querySelector(".rt-out");
-
-  /* 自定义面板样式：和真面板同一套 —— 追加到 shadow root 末尾，排在预设之后。 */
-  {
-    const sh = host.shadowRoot;
-    let ucss = sh.querySelector("#rt-user-css");
-    const cssText = String(s.panelCss == null ? "" : s.panelCss);
-    if (!cssText.trim()) {
-      if (ucss) ucss.remove();
-    } else {
-      if (!ucss) {
-        ucss = document.createElement("style");
-        ucss.id = "rt-user-css";
-        sh.appendChild(ucss);
-      }
-      ucss.textContent = cssText;
-    }
-  }
-
-  /* 宽度 / 字号 / 高度 / 主题：语义与 content.js 的 applyPanelSize / applyFontSize 一致。
-     **不再有 maxWidth: 100% 和 transform 缩放** —— 真面板不会因为容器窄就缩自己，
-     放不下就由用户拖走，这正是"和网页上一样"的含义。 */
-  /* 兜底值必须和 DEFAULT_SETTINGS 一致（320 / 33 / 50），不能写自己那一套 */
-  const w = Math.min(1600, Math.max(280, Number(s.panelWidth) || DEFAULT_SETTINGS.panelWidth));
-  /* **不能用 `|| 50`**：0 是合法值（= 不限高度），`||` 会把它吞成默认值。
-     判据是「是不是有限数字」，不是「真不真」。 */
-  const smhRaw = Number(s.srcMaxHeight);
-  const smh = Math.min(100, Math.max(0, Number.isFinite(smhRaw) ? Math.round(smhRaw) : DEFAULT_SETTINGS.srcMaxHeight));
-  const mhRaw = Number(s.panelMaxHeight);
-  const mh = Math.min(100, Math.max(0, Number.isFinite(mhRaw) ? Math.round(mhRaw) : DEFAULT_SETTINGS.panelMaxHeight));
-  /* 字号和固定高度（原来这两行的定义被我改没了，函数里引用 fs / h 直接 ReferenceError） */
-  const fs = Math.min(32, Math.max(11, Number(s.fontSize) || DEFAULT_SETTINGS.fontSize));
-  const h = Math.max(0, Number(s.panelHeight) || 0);
-
-  panel.style.width = w + "px";
-  panel.style.maxWidth = "";
-  panel.style.transform = "";
-  panel.style.setProperty("--rt-fs", fs + "px");
-  panel.style.setProperty("--rt-fs-sm", (fs * 0.92).toFixed(2) + "px");
-  panel.style.setProperty("--rt-fs-xs", (fs * 0.85).toFixed(2) + "px");
-
-  panel.style.maxHeight = h > 0 ? h + "px" : "";
-  panel.classList.toggle("fixed-h", h > 0);
-  panel.classList.toggle("no-src-max-h", smh === 0);
-  panel.style.setProperty("--rt-src-max-h", smh + "vh");
-  panel.classList.toggle("no-max-h", mh === 0);
-  panel.style.setProperty("--rt-max-h", mh + "vh");
-
-  const mode = document.documentElement.dataset.theme;
-  window.RTM3Theme.apply(host, s.themeColor, mode);
-  panel.classList.toggle("light", mode === "light");
-  panel.dataset.rtTheme = mode;
-
-  /* 补齐「正在显示」这件事本身：真面板显示时是 .rt-panel.show、状态灯带 ok。
-     少了这两样，预览的布局和真面板就有差别（show 参与 CSS 的显示规则）。 */
-  panel.classList.add("show");
-  /* 眼睛按钮的 on 类 = 「原文区正显示着」。真面板靠它切换图标状态，
-     预览里原文是可见的，所以也要带上，否则和真面板差一个状态。 */
-  {
-    const eye = host.shadowRoot.querySelector('[data-act="src"]');
-    if (eye) eye.classList.toggle("on", s.showOriginal !== false);
-  }
-
-  /* 诊断区填几行示例 —— 用的是与真面板同一份画行代码（RTPanelCore.renderDiag）。
-     详情按钮也在下面一起放开，不然看不到它。 */
-  {
-    const diag = host.shadowRoot.querySelector(".rt-diag");
-    if (diag) {
-      RTPanelCore.renderDiag(diag, [
-        { k: "首字", v: "1.02 s", hint: "第一个译文分片出现的时间" },
-        { k: "总耗时", v: "1.15 s" },
-        { k: "响应格式", v: "SSE" },
-        { k: "分片", v: "4" },
-        { k: "响应大小", v: "1.8 KB" },
-        { k: "命中路径", v: "choices[0].delta.content" },
-        { k: "模型", v: "deepseek-v4-flash-0731" }
-      ]);
-      diag.hidden = true;
-    }
-  }
-  {
-    const dot = host.shadowRoot.querySelector(".rt-dot");
-    if (dot) dot.classList.add("ok");
-  }
-
-  /* 顶栏两个下拉填**真东西**：配置取 state.configs、语言取 targetLang。
-     只显示不联动 —— 拨它不该改存档（和眼睛按钮同一个原则）。 */
-  {
-    const cfgSel = host.shadowRoot.querySelector(".rt-cfg");
-    const langSel = host.shadowRoot.querySelector(".rt-lang");
-    const cfgs = (state.configs || []).filter((c) => c && c.name);
-    if (cfgSel) {
-  const list = cfgs.length ? cfgs : [{ id: "", name: T('opt_no_config', '(没有配置)') }];
-      cfgSel.textContent = "";
-      for (const c of list) {
-        const o = document.createElement("option");
-        o.value = c.id || "";
-        o.textContent = c.name;
-        cfgSel.appendChild(o);
-      }
-      /* **activeConfigId 在 state 顶层，不在 settings 里** —— 写成 s.activeConfigId
-         恒 undefined，预览的配置下拉永远停在第一条（第八版 §2 指出，第六版修过一次又回归）。 */
-      const wantId = state.activeConfigId || (list[0] && list[0].id) || "";
-      cfgSel.value = wantId;
-      const cur = list.find((c) => c.id === wantId) || list[0];
-  cfgSel.title = T('opt_cfg_title_prefixed', '翻译接口：$1$', [cur.name]);
-    }
-    if (langSel) {
-      /* 候选和真面板同一份（lib/template.js 的 TARGET_PRESETS）——
-         只填当前语言的话，预览的下拉是空的，点开看不到东西。 */
-  const lang = s.targetLang || 'ZH-HANS';
-      const rows = currentLangMap();
-      if (!rows.some((r) => r.code === lang)) rows.unshift({ code: lang, name: targetDisplayOf(lang) });
-      langSel.textContent = "";
-      for (const row of rows) {
-        const o = document.createElement("option");
-        o.value = row.code;
-        o.textContent = row.name || row.code;
-        langSel.appendChild(o);
-      }
-      langSel.value = lang;
-  langSel.title = T('opt_lang_title_prefixed', '目标语言：$1$', [lang]);
-    }
-  }
-
-  srcEl.textContent = PV_SAMPLE_SRC;
-  /* 结果区画成**真面板的槽位结构**，不是一坨纯文本 —— 否则作用在 .rt-slot* 上的
-     自定义样式（比如悬停展开）在预览里根本触发不了（kniph 2026-11-01 报的）。
-     两个槽位：一条「完成」、一条「失败」，这样 err 态的样式也能看到。 */
-  outEl.classList.remove("empty");
-  /* 结果区：**和网页上同一份 HTML**（lib/panel-core.js）。两个槽位 ——
-     一条「完成」一条「失败」，这样 err 态的样子也能看到。 */
-  const previewConfig = (state.configs || []).find(c => c.id === state.activeConfigId);
-  outEl.innerHTML = RTPanelCore.slotsHtml([
-    { configId: state.activeConfigId || 'preview', name: previewConfig?.name || '', state: 'done', text: PV_SAMPLE_OUT, error: '', statusText: '' }
-  ], {});
-  outEl.firstElementChild.dataset.singleMatch = 'true';
-  const previewDetail = outEl.querySelector('[data-act="detail-one"]');
-  if (previewDetail) {
-    previewDetail.disabled = false;
-    previewDetail.onclick = () => {
-      const diag = host.shadowRoot.querySelector(".rt-diag");
-      diag.hidden = !diag.hidden;
-      previewDetail.setAttribute('aria-expanded', String(!diag.hidden));
-    };
-  }
-  srcEl.classList.toggle("hidden", !(s.showOriginal !== false));
 }
 
-/** 预览面板的拖动：和 content.js 的 data-drag 逻辑同形（排除按钮与下拉）。 */
-function pvBindDrag(panel) {
-  const head = panel.querySelector("[data-drag]");
-  if (!head) return;
-  let dragging = false;
-  let sx = 0;
-  let sy = 0;
-  let px = 0;
-  let py = 0;
+const pvLabel = (on) => (on ? T('opt_hide_panel', '收起面板') : T('opt_show_panel', '显示面板'));
 
-  head.addEventListener("mousedown", (e) => {
-    if (e.target.closest(".rt-btn") || e.target.closest(".rt-select") || e.target.closest(".rt-cfg") || e.target.closest(".rt-lang")) return;
-    /* fixed + right 定位时 left 是 auto，先量出真实 left 再改成显式值，否则算不准。 */
-    const r = panel.getBoundingClientRect();
-    panel.style.left = r.left + "px";
-    panel.style.right = "auto";
-    panel.style.top = r.top + "px";
-    dragging = true;
-    sx = e.clientX;
-    sy = e.clientY;
-    px = r.left;
-    py = r.top;
-    e.preventDefault();
-  });
-
-  window.addEventListener("mousemove", (e) => {
-    if (!dragging) return;
-    const k = 1 / pvZoom();
-    const w = panel.offsetWidth * k;
-    const h = panel.offsetHeight * k;
-    const edge = 12 * k;
-    let nx = px + (e.clientX - sx) * k;
-    let ny = py + (e.clientY - sy) * k;
-    nx = Math.min(Math.max(nx, edge), Math.max(edge, window.innerWidth - w - edge));
-    ny = Math.min(Math.max(ny, edge), Math.max(edge, window.innerHeight - h - edge));
-    panel.style.left = nx + "px";
-    panel.style.top = ny + "px";
-  });
-
-  window.addEventListener("mouseup", () => {
-    dragging = false;
-  });
+function pvWirePanelObserver(host) {
+  if (pvObserverWired || !host || !host.shadowRoot) return;
+  const panel = host.shadowRoot.querySelector('[id="rt-panel"]');
+  if (!panel) return;
+  pvObserverWired = true;
+  /* 真面板自己的 ✕ / Esc 会走 content 的 hidePanel() 移除 .show；同步预览按钮状态。 */
+  new MutationObserver(() => {
+    const shown = panel.classList.contains('show');
+    if (!shown && !host.hidden) host.hidden = true;
+    const label = document.getElementById('pv-open-label');
+    if (label) label.textContent = pvLabel(shown && !host.hidden);
+  }).observe(panel, { attributes: true, attributeFilter: ['class'] });
 }
 
-/** 设置页没有被反向缩放（真面板那套 --rt-zs 补偿在 content.js 里），这里恒为 1。 */
-function pvZoom() {
-  return 1;
+/** 效果预览：设置变化 / 切到设置页时即时重绘，直接驱动真实 content 面板。 */
+function renderPanelPreview() {
+  const host = document.getElementById('panel-preview');
+  if (!host || !state || !pvContentReady()) return;
+  const s = state.settings || {};
+  window.applyState({
+    configs: state.configs || [],
+    vars: state.vars || {},
+    settings: s,
+    activeConfigId: state.activeConfigId || '',
+    ocr: state.ocr || {}
+  });
+  const cfgs = state.configs || [];
+  const cfgId = state.activeConfigId || (cfgs.find((c) => c && c.name) || {}).id || '';
+  window.previewShowSample(PV_SAMPLE_SRC, PV_SAMPLE_OUT, cfgId, PV_SAMPLE_DIAG);
+  if (typeof window.setZoom === 'function') window.setZoom(pvZoomFactor);
+  pvWirePanelObserver(host);
 }
 
-/** 显示 / 收起预览面板。收起只是隐藏 host，不动 DOM —— 再点回来位置/状态都还在。 */
+/** 显示 / 收起预览面板：由真实 content 面板的 showPanel / hidePanel 开关。 */
 function setPvVisible(on) {
-  const host = document.getElementById("panel-preview");
-  const label = document.getElementById("pv-open-label");
+  const host = document.getElementById('panel-preview');
+  const label = document.getElementById('pv-open-label');
   if (!host) return;
   host.hidden = !on;
-  if (label) label.textContent = on ? T('opt_hide_panel', '收起面板') : T('opt_show_panel', '显示面板');
-  if (on) renderPanelPreview();
+  if (label) label.textContent = pvLabel(on);
+  pvWirePanelObserver(host);
+  if (on) {
+    renderPanelPreview();
+    if (typeof window.showPanel === 'function') window.showPanel();
+  } else if (host.shadowRoot) {
+    const panel = host.shadowRoot.querySelector('[id="rt-panel"]');
+    if (panel && panel.classList.contains('show') && typeof window.hidePanel === 'function') window.hidePanel();
+  }
 }
 
 function syncSlotInsertRow() {
@@ -3634,8 +4368,8 @@ function renderSettings() {
   renderSettingsChoices();
   updateContextMenuLabels();
   updateTriggerSvgMsg();
-  renderPreview();
   renderHistory();
+  // applyTheme 末尾会统一刷新面板预览与当前预览项，这里不再重复 renderPreview 一次。
   applyTheme();
 }
 
@@ -3647,26 +4381,156 @@ function renderSettings() {
  * 为什么重翻要走 runRequest 而不是「再翻一次网页选区」：记录里存的是**当时那段原文**，
  * 用户想用**当前配置**重试它 —— 和网页上选没选中文字无关。
  */
+let historySearchTimer = 0;
+let historyVisibleCount = 40;
+const HISTORY_PAGE_SIZE = 40;
+/** 最近一次成功渲染（整表或增量）的快照，供下一次 renderHistory 判断能否只插新增节点。
+ *  items 是当时的**完整过滤视图**（未按可见窗口截断），shownCount 是实际挂在 DOM 里的
+ *  .history-item 条数。搜索词 / 语言 / 上限变化，或旧序列无法作为连续块嵌入新序列时，
+ *  一律回退整表重建，宁可慢也不能漏删 / 错序。 */
+let lastHistoryRender = null;
+
+function currentHistoryLang() {
+  return window.RTI18n?.currentPack?.()?.lang || '';
+}
+
+/** 记录内容指纹：id / 时间 / 原文 / 译文 / 配置名 / 语言任一变化都算「同一条被改过」。
+ *  重翻写回会改 dst/configName/ts，指纹随之变化 → 不视为纯新增，回退整表。 */
+function historyEntryFingerprint(h) {
+  return [
+    h?.id ?? '', h?.ts ?? '', String(h?.src ?? ''), String(h?.dst ?? ''),
+    String(h?.configName ?? ''), String(h?.lang ?? '')
+  ].join('\u0001');
+}
+
+/** 一条记录的不可变签名（身份 key + 内容指纹）。
+ *  注意：不能只存条目对象引用 —— store.syncStateValue 会**原地突变** state.history
+ *  里的对象（重翻写回就是这样改 dst/ts/configName 的），浅引用快照会跟着变成新值，
+ *  把「内容被改写」误判成「无变化」，增量路径就会跳过 DOM 更新。 */
+function historyEntrySig(h) {
+  return { key: historyEntryKey(h), fp: historyEntryFingerprint(h) };
+}
+
+function historyEntrySigEqual(sig, h) {
+  return Boolean(sig && h) &&
+    sig.key === historyEntryKey(h) &&
+    sig.fp === historyEntryFingerprint(h);
+}
+
+/** 旧过滤视图的签名序列 oldSigs 能否作为**连续块**嵌入新视图 newItems；能则返回块起点下标，否则 -1。
+ *  只允许头部新增（起点 >0）、尾部追加（块后还有）或两者同时；中间删除 / 重排 / 截断 / 改写都返回 -1。 */
+function findHistoryBlockOffset(oldSigs, newItems) {
+  if (!oldSigs.length || oldSigs.length > newItems.length) return -1;
+  const first = oldSigs[0];
+  for (let start = 0; start + oldSigs.length <= newItems.length; start++) {
+    if (!historyEntrySigEqual(first, newItems[start])) continue;
+    let matched = true;
+    for (let i = 1; i < oldSigs.length; i++) {
+      if (!historyEntrySigEqual(oldSigs[i], newItems[start + i])) { matched = false; break; }
+    }
+    if (matched) return start;
+  }
+  return -1;
+}
+/** 已展开的历史记录长文本块：entryKey（记录 id；老记录回退 ts+原文+配置名）→ 块类型集合。
+ *  纯界面状态、不进存档。搜索重绘 / 重翻写回 / 语言切换整表重建后按它恢复
+ *  .is-expanded、aria-expanded 与按钮文案；记录被清空或移除时在 renderHistory 里清理失效键。 */
+const historyExpanded = new Map();
+
+function historyEntryKey(h) {
+  if (h && h.id) return 'id:' + h.id;
+  return 'k:' + [h?.ts, String(h?.src || ''), String(h?.configName || '')].join('|');
+}
+function historyBlockExpanded(h, kind) {
+  return historyExpanded.get(historyEntryKey(h))?.has(kind) === true;
+}
+
+/** 密钥丢失时 store 会把无法解密的条目保留为密文信封（不删用户数据）。
+ *  这类记录不能按普通明文行渲染（src/dst 都是空的），只显示一条提示。 */
+function lockedHistoryItemHtml(h, idx) {
+  return (
+    `<div class="history-item history-item-locked" data-hi="${idx}" data-hk="${escapeHtml(historyEntryKey(h))}">` +
+    `<p class="hint">${escapeHtml(T('opt_hist_encrypt_locked', '这条记录已加密，但当前密钥不可用，暂时无法解密。'))}</p>` +
+    `</div>`
+  );
+}
+function setHistoryBlockExpandedKey(key, kind, expanded) {
+  if (!key || !kind) return;
+  let kinds = historyExpanded.get(key);
+  if (expanded) {
+    if (!kinds) { kinds = new Set(); historyExpanded.set(key, kinds); }
+    kinds.add(kind);
+  } else if (kinds) {
+    kinds.delete(kind);
+    if (!kinds.size) historyExpanded.delete(key);
+  }
+}
+function setHistoryBlockExpanded(h, kind, expanded) {
+  setHistoryBlockExpandedKey(historyEntryKey(h), kind, expanded);
+}
+/** 整表 innerHTML 重建前，把当前 DOM 里展开的块收进缓存（点击时已实时写过，这里兜底）。
+ *  同时按 data-hi（当前 all 视图下标）+ 原文采集一份：无 id 的旧记录在「重翻」后
+ *  ts/configName 会被 updateHistoryEntry 改掉，身份 key 随之变化，靠这份下标兜底迁移。 */
+function harvestHistoryExpanded(list) {
+  const byIndex = new Map();
+  for (const item of list.querySelectorAll('.history-item')) {
+    const key = item.dataset.hk;
+    const hi = item.dataset.hi;
+    const src = item.querySelector('.h-src')?.textContent || '';
+    const kinds = new Set();
+    for (const block of item.querySelectorAll('.h-block')) {
+      const kind = block.classList.contains('h-src-block') ? 'src'
+        : block.classList.contains('h-dst-block') ? 'dst' : '';
+      if (!kind) continue;
+      if (block.classList.contains('is-expanded')) {
+        kinds.add(kind);
+        if (key) {
+          let cached = historyExpanded.get(key);
+          if (!cached) { cached = new Set(); historyExpanded.set(key, cached); }
+          cached.add(kind);
+        }
+      } else if (key) {
+        historyExpanded.get(key)?.delete(kind);
+      }
+    }
+    if (hi !== undefined && hi !== '') byIndex.set(Number(hi), { src, kinds });
+  }
+  return byIndex;
+}
+/** 清掉已经不在 state.history 里的记录的展开状态（清空 / 删除 / 外部同步移除）。 */
+function pruneHistoryExpanded() {
+  const valid = new Set((Array.isArray(state?.history) ? state.history : []).map(historyEntryKey));
+  for (const key of [...historyExpanded.keys()]) {
+    if (!valid.has(key)) historyExpanded.delete(key);
+  }
+}
+
 function updateHistoryExpanders() {
   const list = $('#history-list');
   if (!list || list.closest('[hidden]')) return;
+  /* 先统一读高度，再统一写 DOM，避免逐条读写交错触发强制布局。 */
+  const pending = [];
   for (const block of list.querySelectorAll('.h-block')) {
     const textEl = block.querySelector('.h-text');
     const toggle = block.querySelector('.h-more');
     if (!textEl || !toggle) continue;
     const expanded = block.classList.contains('is-expanded');
     const overflowing = expanded || textEl.scrollHeight > textEl.clientHeight + 1;
-    toggle.hidden = !overflowing;
+    pending.push({ toggle, expanded, overflowing });
+  }
+  for (const { toggle, expanded, overflowing } of pending) {
+    if (toggle.hidden !== !overflowing) toggle.hidden = !overflowing;
     if (overflowing) {
-      toggle.textContent = T(expanded ? 'opt_hist_collapse' : 'opt_hist_expand', expanded ? '收起' : '展开');
-      toggle.setAttribute('aria-expanded', String(expanded));
+      const label = T(expanded ? 'opt_hist_collapse' : 'opt_hist_expand', expanded ? '收起' : '展开');
+      if (toggle.textContent !== label) toggle.textContent = label;
+      const aria = String(expanded);
+      if (toggle.getAttribute('aria-expanded') !== aria) toggle.setAttribute('aria-expanded', aria);
     }
   }
 }
 
-function renderHistory() {
-  const list = $('#history-list');
-  if (!list) return;
+/** 当前历史视图：按 historyMax 截断后的全部记录 + 搜索过滤结果（整表渲染与增量追加共用）。 */
+function getHistoryView() {
   const max = Math.max(0, Number(state.settings.historyMax) || 0);
   const all = (Array.isArray(state.history) ? state.history : []).slice(0, max);
 
@@ -3674,10 +4538,186 @@ function renderHistory() {
   const q = String($('#history-search')?.value || '').trim().toLowerCase();
   const items = q
     ? all.filter((h) =>
+        !isEncryptedHistoryEntry(h) &&
         [h.src, h.dst, h.configName, h.lang]
           .some((v) => String(v || '').toLowerCase().includes(q))
       )
     : all;
+  return { all, items, q };
+}
+
+function historyTimeText(ts) {
+  /* 优先走 panel-core 的本地化时间：en/ja/zh-TW 用 Intl.DateTimeFormat，跨年带年份；
+     zh（含缺省）由它返回与下面逐字一致的 MM-DD HH:mm。拿不到或抛错时回退内置实现，
+     保证中文默认输出不发生任何变化。语言热切换后 applyLiveLocale → renderSettings →
+     renderHistory 会整表重绘，这里自然跟随新语言。 */
+  try {
+    const lang = window.RTI18n?.currentPack?.()?.lang;
+    const localized = window.RTPanelCore?.formatTimestamp?.(ts, lang);
+    if (typeof localized === 'string' && localized) return localized;
+  } catch { /* 落到内置格式 */ }
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/* 「重翻」用当前选中的配置重发这条记录里的原文（不是当时那条配置 ——
+   用户的意图是「换了我现在的配置再试一次」）。 */
+function redoHint(h) {
+  const now = getConfig(state, state.activeConfigId);
+  const was = h.configName || '';
+  return now && was && now.name !== was
+    ? T('opt_redo_with_hint', '用「$1$」重翻这条 (当时用的是「$2$」)', [now.name, was])
+    : T('opt_redo_hint', '用当前配置重翻这条原文');
+}
+
+/** 单条历史记录 HTML。展开状态从 historyExpanded 缓存恢复（整表重绘 / 增量追加共用同一份模板）。 */
+function historyItemHtml(h, idx) {
+  if (isEncryptedHistoryEntry(h)) return lockedHistoryItemHtml(h, idx);
+  const expandLabel = escapeHtml(T('opt_hist_expand', '展开'));
+  const collapseLabel = escapeHtml(T('opt_hist_collapse', '收起'));
+  const copyLabel = escapeHtml(T('opt_copy_this_translation', '复制这条译文'));
+  const srcText = String(h.src || '');
+  const dstText = String(h.dst || '');
+  const hasSrc = srcText.trim().length > 0;
+  const srcExpanded = historyBlockExpanded(h, 'src');
+  const dstExpanded = historyBlockExpanded(h, 'dst');
+  const metaParts = [
+    `<span class="h-time">${escapeHtml(historyTimeText(h.ts))}</span>`,
+    h.configName ? `<span class="h-cfg">${escapeHtml(h.configName)}</span>` : '',
+    h.lang ? `<span class="h-lang">${escapeHtml(h.lang)}</span>` : ''
+  ].filter(Boolean);
+  const srcHtml = hasSrc
+    ? `<div class="h-block h-src-block${srcExpanded ? ' is-expanded' : ''}"><div class="h-text h-src">${escapeHtml(srcText)}</div>` +
+      `<button type="button" class="h-more" data-act="toggle-expand" data-block="src" aria-expanded="${srcExpanded ? 'true' : 'false'}" hidden>${srcExpanded ? collapseLabel : expandLabel}</button></div>`
+    : '';
+  const dstHtml =
+    `<div class="h-block h-dst-block${dstExpanded ? ' is-expanded' : ''}"><div class="h-text h-dst">${escapeHtml(dstText)}</div>` +
+    `<button type="button" class="h-more" data-act="toggle-expand" data-block="dst" aria-expanded="${dstExpanded ? 'true' : 'false'}" hidden>${dstExpanded ? collapseLabel : expandLabel}</button></div>`;
+  const redoLabel = escapeHtml(redoHint(h));
+  return (
+    `<div class="history-item" data-hi="${idx}" data-hk="${escapeHtml(historyEntryKey(h))}">` +
+    `<div class="h-head">` +
+    `<div class="h-meta">${metaParts.join('<span class="h-sep" aria-hidden="true">|</span>')}</div>` +
+    `<div class="h-acts">` +
+    `<mdui-tooltip content="${copyLabel}"><mdui-button-icon class="h-act" data-act="copy" data-ui-icon="copy" aria-label="${copyLabel}"></mdui-button-icon></mdui-tooltip>` +
+    `<mdui-tooltip content="${redoLabel}"><mdui-button-icon class="h-act" data-act="redo" data-ui-icon="retry" aria-label="${redoLabel}"></mdui-button-icon></mdui-tooltip>` +
+    `</div>` +
+    `</div>` +
+    srcHtml +
+    dstHtml +
+    `</div>`
+  );
+}
+
+/** 增量快路径：仅当 DOM 现有节点与快照一致、且新视图只是在头部 / 尾部新增时，
+ *  插入新增 .history-item 并就地更新计数与「显示更多」剩余数；已有节点对象不重建，
+ *  滚动位置 / 焦点 / 展开状态自然保留。返回 true 表示已处理（调用方不再整表重建）。 */
+function tryIncrementalHistory(list, { all, items, q }) {
+  const snap = lastHistoryRender;
+  if (!snap) return false;
+  // 搜索词 / 语言 / 条数上限任一变化都可能要求重排或重绘时间文案，回退整表。
+  if (snap.q !== q || snap.lang !== currentHistoryLang()) return false;
+  const max = Math.max(0, Number(state.settings.historyMax) || 0);
+  if (snap.max !== max) return false;
+
+  const domItems = [...list.querySelectorAll(':scope > .history-item')];
+  const moreBtn = list.querySelector(':scope > [data-act="load-more"]');
+  // DOM 结构必须与快照一致：只有条目 + 可选的「显示更多」按钮，数量与 data-hk 对得上。
+  if (domItems.length !== snap.shownCount) return false;
+  if (list.children.length !== domItems.length + (moreBtn ? 1 : 0)) return false;
+  for (let i = 0; i < domItems.length; i++) {
+    if (domItems[i].dataset.hk !== snap.sigs[i].key) return false;
+  }
+
+  // 旧视图必须作为连续块嵌在新视图里：头部新增 / 尾部追加 / 两者同时才放行；
+  // 删除、重排、超上限截断、重翻改写都会让这里找不到连续块。
+  const offset = findHistoryBlockOffset(snap.sigs, items);
+  if (offset < 0) return false;
+
+  const headAdd = offset;
+  const tailAdd = items.length - offset - snap.sigs.length;
+  // 旧列表当时已全部展示（没有「显示更多」窗口）时，尾部新条目直接挂出来；
+  // 窗口模式下尾部新条目仍在「显示更多」之后，只更新剩余数。
+  const wasFullyShown = snap.shownCount === snap.sigs.length;
+
+  // 头部插入前记录首个旧节点的视口位置与滚动位置；插入后做滚动锚定，
+  // 让用户正在看的内容不被顶走。滚动条本来就在顶部时不锚定，新条目自然露出来。
+  const firstOld = domItems[0] || null;
+  const prevScrollTop = list.scrollTop;
+  const anchorTopBefore = firstOld ? firstOld.getBoundingClientRect().top : 0;
+
+  const addedNodes = [];
+  if (headAdd > 0) {
+    const headHtml = items.slice(0, headAdd)
+      .map((h) => historyItemHtml(h, all.indexOf(h))).join('');
+    if (firstOld) firstOld.insertAdjacentHTML('beforebegin', headHtml);
+    else list.insertAdjacentHTML('beforeend', headHtml);
+    const allNow = [...list.querySelectorAll(':scope > .history-item')];
+    addedNodes.push(...allNow.slice(0, headAdd));
+  }
+
+  if (tailAdd > 0 && wasFullyShown) {
+    const tailItems = items.slice(offset + snap.sigs.length);
+    const tailHtml = tailItems.map((h) => historyItemHtml(h, all.indexOf(h))).join('');
+    if (moreBtn) moreBtn.insertAdjacentHTML('beforebegin', tailHtml);
+    else list.insertAdjacentHTML('beforeend', tailHtml);
+    const allNow = [...list.querySelectorAll(':scope > .history-item')];
+    addedNodes.push(...allNow.slice(allNow.length - tailItems.length));
+  }
+
+  // 头部插入会让旧条目的 all 下标整体后移：按 DOM 顺序重新对齐 data-hi，
+  // 事件委托 onHistoryAction 仍用它索引 state.history。
+  const renderedNodes = [...list.querySelectorAll(':scope > .history-item')];
+  renderedNodes.forEach((node, i) => {
+    const h = items[i];
+    if (h) node.dataset.hi = String(all.indexOf(h));
+  });
+
+  // 只对新增范围补图标 / 标签 / tooltip，不重扫已有节点。
+  for (const node of addedNodes) prepareScope(node);
+
+  if (headAdd > 0 && firstOld && prevScrollTop > 0) {
+    const anchorTopAfter = firstOld.getBoundingClientRect().top;
+    list.scrollTop = prevScrollTop + (anchorTopAfter - anchorTopBefore);
+  }
+
+  // 计数与「显示更多」剩余数（按钮节点保留，焦点不丢）。
+  const renderedCount = renderedNodes.length;
+  historyVisibleCount = Math.max(historyVisibleCount, renderedCount);
+  const remaining = items.length - renderedCount;
+  let btn = list.querySelector(':scope > [data-act="load-more"]');
+  if (remaining > 0) {
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'history-load-more';
+      btn.dataset.act = 'load-more';
+      list.appendChild(btn);
+    }
+    btn.textContent = T('opt_hist_load_more', '显示更多（剩余 $1$ 条）', [String(remaining)]);
+  } else if (btn) {
+    btn.remove();
+  }
+
+  lastHistoryRender = {
+    q,
+    lang: snap.lang,
+    max,
+    sigs: items.map(historyEntrySig),
+    shownCount: renderedCount
+  };
+  return true;
+}
+
+function renderHistory() {
+  clearTimeout(historySearchTimer);
+  historySearchTimer = 0;
+  const list = $('#history-list');
+  if (!list) return;
+  // 历史分类默认隐藏；切到该分类时再渲染，避免仅打开设置页就构建 200 条记录的重组件 DOM。
+  if (list.closest('.set-group')?.hidden) return;
+  const { all, items, q } = getHistoryView();
 
   const countEl = $('#history-count');
   if (countEl) {
@@ -3688,72 +4728,244 @@ function renderHistory() {
   const clearBtn = $('#btn-clear-history');
   if (clearBtn) clearBtn.disabled = all.length === 0;
 
+  // 清掉已删除记录的失效展开缓存（增量路径只增不删，这里是兜底；整表路径同样需要）。
+  pruneHistoryExpanded();
+  for (const tip of list.querySelectorAll('mdui-tooltip')) {
+    if (tip.open) tip.open = false;
+  }
+
+  // 大列表走真虚拟滚动（sizer + 绝对定位 + 节点回收）；小数据保持原增量 / 整表路径，DOM 完全不变。
+  if (items.length >= VIRTUAL_LIST_THRESHOLD) {
+    renderHistoryVirtual(list, { all, items, q });
+    return;
+  }
+  if (historyVList) { historyVList.deactivate(); historyVList = null; }
+
+  // 增量快路径：纯头部 / 尾部新增时只插节点，保留已有 DOM、滚动、焦点与展开状态。
+  if (tryIncrementalHistory(list, { all, items, q })) {
+    requestAnimationFrame(() => updateHistoryExpanders());
+    return;
+  }
+
+  // 整表 innerHTML 重建前先采集当前 DOM 的展开状态（搜索 / 删除 / 重排 / 语言切换 /
+  // 清空 / 超上限截断等不满足增量条件的变更都走这里）。
+  const harvestedByIndex = harvestHistoryExpanded(list);
+
   if (!all.length) {
     list.innerHTML = '<p class="hint">' + inline(T('opt_hist_empty', '暂无翻译记录。')) + '</p>';
+    lastHistoryRender = null;
     return;
   }
   if (!items.length) {
     list.innerHTML = '<p class="hint">' + inline(T('opt_hist_nomatch_a', '没有匹配「')) + escapeHtml(q) + inline(T('opt_hist_nomatch_b', '」的记录。')) + '</p>';
+    lastHistoryRender = null;
     return;
   }
 
-  const fmt = (ts) => {
-    const d = new Date(ts);
-    const p = (n) => String(n).padStart(2, '0');
-    return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-  };
-
-  /* 「重翻」用当前选中的配置重发这条记录里的原文（不是当时那条配置 ——
-     用户的意图是「换了我现在的配置再试一次」）。 */
-  const redoHint = (h) => {
-    const now = getConfig(state, state.activeConfigId);
-    const was = h.configName || '';
-    return now && was && now.name !== was
-      ? T('opt_redo_with_hint', '用「$1$」重翻这条 (当时用的是「$2$」)', [now.name, was])
-      : T('opt_redo_hint', '用当前配置重翻这条原文');
-  };
-
-  const expandLabel = escapeHtml(T('opt_hist_expand', '展开'));
-  const copyLabel = escapeHtml(T('opt_copy_this_translation', '复制这条译文'));
-
-  for (const tip of list.querySelectorAll('mdui-tooltip')) {
-    if (tip.open) tip.open = false;
+  const shown = items.slice(0, historyVisibleCount);
+  // 无 id 旧记录重翻后 key 会变（ts/configName 被更新）：用采集到的「下标 + 原文一致」
+  // 把展开态迁移到新 key；有 id 的记录 key 稳定，走不到这里。
+  for (const h of shown) {
+    const key = historyEntryKey(h);
+    if (historyExpanded.has(key)) continue;
+    const fb = harvestedByIndex.get(all.indexOf(h));
+    if (fb && fb.kinds.size && fb.src === String(h.src || '')) {
+      historyExpanded.set(key, new Set(fb.kinds));
+    }
   }
-  list.innerHTML = items
-    .map((h) => {
-      const idx = all.indexOf(h);
-      const metaParts = [
-        `<span class="h-time">${escapeHtml(fmt(h.ts))}</span>`,
-        h.configName ? `<span class="h-cfg">${escapeHtml(h.configName)}</span>` : '',
-        h.lang ? `<span class="h-lang">${escapeHtml(h.lang)}</span>` : ''
-      ].filter(Boolean);
-      const srcText = String(h.src || '');
-      const hasSrc = srcText.trim().length > 0;
-      const srcHtml = hasSrc
-        ? `<div class="h-block h-src-block"><div class="h-text h-src">${escapeHtml(srcText)}</div>` +
-          `<button type="button" class="h-more" data-act="toggle-expand" aria-expanded="false" hidden>${expandLabel}</button></div>`
-        : '';
-      const dstHtml =
-        `<div class="h-block h-dst-block"><div class="h-text h-dst">${escapeHtml(h.dst)}</div>` +
-        `<button type="button" class="h-more" data-act="toggle-expand" aria-expanded="false" hidden>${expandLabel}</button></div>`;
-      const redoLabel = escapeHtml(redoHint(h));
-      return (
-        `<div class="history-item" data-hi="${idx}">` +
-        `<div class="h-head">` +
-        `<div class="h-meta">${metaParts.join('<span class="h-sep" aria-hidden="true">|</span>')}</div>` +
-        `<div class="h-acts">` +
-        `<mdui-tooltip content="${copyLabel}"><mdui-button-icon class="h-act" data-act="copy" data-ui-icon="copy" aria-label="${copyLabel}"></mdui-button-icon></mdui-tooltip>` +
-        `<mdui-tooltip content="${redoLabel}"><mdui-button-icon class="h-act" data-act="redo" data-ui-icon="retry" aria-label="${redoLabel}"></mdui-button-icon></mdui-tooltip>` +
-        `</div>` +
-        `</div>` +
-        srcHtml +
-        dstHtml +
-        `</div>`
-      );
-    })
-    .join('');
+  const remaining = items.length - shown.length;
+  list.innerHTML = shown.map((h) => historyItemHtml(h, all.indexOf(h))).join('');
+
+  if (remaining > 0) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'history-load-more';
+    more.dataset.act = 'load-more';
+    more.textContent = T('opt_hist_load_more', '显示更多（剩余 $1$ 条）', [String(remaining)]);
+    list.appendChild(more);
+  }
 
   prepareScope(list, { force: true });
+  lastHistoryRender = {
+    q,
+    lang: currentHistoryLang(),
+    max: Math.max(0, Number(state.settings.historyMax) || 0),
+    sigs: items.map(historyEntrySig),
+    shownCount: shown.length
+  };
+  requestAnimationFrame(() => updateHistoryExpanders());
+}
+
+/** 历史列表虚拟滚动控制器（仅大列表启用）。 */
+let historyVList = null;
+/** 控制器只创建一次，行构造 / patch 闭包读这份每次渲染刷新的 all（data-hi 必须是 all 下标）。 */
+let historyVirtualAll = [];
+let historyVirtualPrevAllKeys = [];
+let historyVirtualMeta = { q: null, lang: '', max: 0 };
+
+/** 若 prevKeys 作为连续块完整出现在 nextKeys 中，返回其起始下标；否则 -1。
+ *  用于区分「头部前插」（块整体后移）与搜索 / 删除 / 重排（序列被破坏）。 */
+function findKeyBlockOffset(prevKeys, nextKeys) {
+  if (!prevKeys.length || prevKeys.length > nextKeys.length) return -1;
+  const first = prevKeys[0];
+  for (let start = 0; start + prevKeys.length <= nextKeys.length; start++) {
+    if (nextKeys[start] !== first) continue;
+    let ok = true;
+    for (let i = 1; i < prevKeys.length; i++) {
+      if (nextKeys[start + i] !== prevKeys[i]) { ok = false; break; }
+    }
+    if (ok) return start;
+  }
+  return -1;
+}
+
+/** 把一条历史行同步到外层复用节点：data-hi 随头部插入整体后移必须每次对齐；
+ *  内容指纹变化（重翻写回）时返回一个全新行节点，由虚拟器整节点替换（不能用 el.innerHTML
+ *  拆子节点：行内 mdui-tooltip/dropdown 被拆时会在 disconnectedCallback 里触发 mdui 的
+ *  ResizeObserver unobserve coArr 异常）。展开态由 historyItemHtml 读 historyExpanded 缓存恢复。 */
+function syncHistoryVirtualRow(el, h) {
+  const idx = historyVirtualAll.indexOf(h);
+  const tpl = document.createElement('template');
+  tpl.innerHTML = historyItemHtml(h, idx).trim();
+  const fresh = tpl.content.firstElementChild;
+  if (!fresh) return null;
+  const fp = historyEntryFingerprint(h);
+  if (el._histFp !== fp) {
+    fresh._histFp = fp;
+    prepareScope(fresh);
+    return fresh;
+  }
+  // 内容未变：仅对齐可能因头部前插而后移的 data-hi / data-hk（节点复用、不重建）。
+  el.dataset.hi = fresh.dataset.hi || '';
+  el.dataset.hk = fresh.dataset.hk || '';
+  return null;
+}
+
+/** 历史列表虚拟滚动：在「已加载前缀」(historyVisibleCount) 内做视口窗口回收。
+ *  行仍由 historyItemHtml 生成，事件委托 onHistoryAction / 重翻 / 复制 / 展开都不变。 */
+function renderHistoryVirtual(list, { all, items, q }) {
+  historyVirtualAll = all;
+  const max = Math.max(0, Number(state.settings.historyMax) || 0);
+  const lang = currentHistoryLang();
+  const loadedCount = Math.min(items.length, Math.max(historyVisibleCount, HISTORY_PAGE_SIZE));
+  historyVisibleCount = loadedCount;
+  const loaded = items.slice(0, loadedCount);
+  const remaining = items.length - loadedCount;
+
+  // 结构 / 滚动模式判定（基于完整过滤序列，避免前缀截断误判）。
+  const nextAllKeys = items.map(historyEntryKey);
+  let mode = 'keep';
+  if (!historyVirtualPrevAllKeys.length ||
+      historyVirtualMeta.q !== q || historyVirtualMeta.lang !== lang || historyVirtualMeta.max !== max) {
+    mode = 'top';
+  } else {
+    const offset = findKeyBlockOffset(historyVirtualPrevAllKeys, nextAllKeys);
+    if (offset > 0) mode = 'anchor';
+    else if (offset < 0) mode = 'top';
+  }
+  historyVirtualPrevAllKeys = nextAllKeys;
+  historyVirtualMeta = { q, lang, max };
+
+  if (!historyVList) {
+    // 从非虚拟路径（搜索 / 小数据）首次或重新进入虚拟时，清掉旧的整表 / 增量节点，
+    // 避免孤儿行与虚拟窗口行叠加（控制器只回收它自己创建的节点）。
+    list.innerHTML = '';
+    historyVList = createVirtualList(list, {
+      keyOf: (h) => historyEntryKey(h),
+      estimateHeight: () => 96,
+      buildRow: (h) => {
+        const tpl = document.createElement('template');
+        tpl.innerHTML = historyItemHtml(h, historyVirtualAll.indexOf(h)).trim();
+        const el = tpl.content.firstElementChild;
+        el._histFp = historyEntryFingerprint(h);
+        prepareScope(el);
+        return el;
+      },
+      patchRow: (el, h) => syncHistoryVirtualRow(el, h),
+      createFooter: () => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'history-load-more';
+        b.dataset.act = 'load-more';
+        return b;
+      },
+      bottomPad: 16,
+      rowGap: 8,
+      onAfterRender: () => requestAnimationFrame(() => updateHistoryExpanders())
+    });
+    historyVList.activate();
+  }
+
+  if (mode === 'anchor') historyVList.captureAnchor();
+  historyVList.setItems(loaded);
+  const footer = historyVList.footer;
+  if (footer) {
+    if (remaining > 0) {
+      footer.hidden = false;
+      footer.textContent = T('opt_hist_load_more', '显示更多（剩余 $1$ 条）', [String(remaining)]);
+    } else {
+      footer.hidden = true;
+    }
+  }
+  historyVList.renderNow(mode === 'top' ? { scrollTop: 0 } : {});
+  lastHistoryRender = {
+    q,
+    lang,
+    max,
+    sigs: items.map(historyEntrySig),
+    shownCount: loadedCount
+  };
+}
+
+/** 「显示更多」只追加下一页的新条目：不重建已有节点，展开状态 / 滚动位置 / 焦点都不丢。 */
+function appendHistoryPage() {
+  const list = $('#history-list');
+  if (!list || !state) return;
+  const { all, items, q } = getHistoryView();
+  // 虚拟模式：「显示更多」只扩大已加载前缀，视口窗口由控制器回收，不做手工 insertAdjacentHTML。
+  if (historyVList && historyVList.active) {
+    historyVisibleCount = Math.min(items.length, historyVisibleCount + HISTORY_PAGE_SIZE);
+    renderHistory();
+    return;
+  }
+  const currentCount = list.querySelectorAll('.history-item').length;
+  const next = items.slice(currentCount, currentCount + HISTORY_PAGE_SIZE);
+  if (!next.length) return;
+  historyVisibleCount = Math.max(historyVisibleCount, currentCount + next.length);
+  const moreBtn = list.querySelector('[data-act="load-more"]');
+  const html = next.map((h) => historyItemHtml(h, all.indexOf(h))).join('');
+  if (moreBtn) {
+    moreBtn.insertAdjacentHTML('beforebegin', html);
+  } else {
+    list.insertAdjacentHTML('beforeend', html);
+  }
+  const added = [...list.querySelectorAll('.history-item')].slice(currentCount, currentCount + next.length);
+  // 只对新增范围补图标 / 标签 / tooltip，不重扫已有节点。
+  for (const node of added) prepareScope(node);
+  // 同步增量快照：下一次 storage 增量前插时，DOM 数量与过滤视图要对得上。
+  if (lastHistoryRender) {
+    lastHistoryRender = {
+      q,
+      lang: currentHistoryLang(),
+      max: lastHistoryRender.max,
+      sigs: items.map(historyEntrySig),
+      shownCount: currentCount + next.length
+    };
+  }
+  const remaining = items.length - currentCount - next.length;
+  if (moreBtn) {
+    if (remaining > 0) {
+      moreBtn.textContent = T('opt_hist_load_more', '显示更多（剩余 $1$ 条）', [String(remaining)]);
+      // 按钮未被重建，焦点本就留在它上面；显式兜底，避免部分浏览器在插入兄弟节点后丢焦点。
+      try { moreBtn.focus({ preventScroll: true }); } catch { /* 忽略 */ }
+    } else {
+      moreBtn.remove();
+      // 最后一页加载完：把焦点交给新追加最后一条的「重翻」钮，键盘用户不丢上下文。
+      // mdui-button-icon 首次渲染前 focus() 可能是空操作，用 focusWhenReady 等它就绪。
+      const lastRedo = added[added.length - 1]?.querySelector('[data-act="redo"]');
+      try { focusWhenReady(lastRedo, { preventScroll: true }); } catch { /* 忽略 */ }
+    }
+  }
   requestAnimationFrame(() => updateHistoryExpanders());
 }
 
@@ -3776,6 +4988,10 @@ function flashHistoryCopyIcon(btn, ok) {
 
 /** 历史记录里的动作：展开长文本 / 复制译文 / 重翻。用事件委托，避免每次重渲染都绑定一遍 */
 async function onHistoryAction(e) {
+  if (e.target.closest('[data-act="load-more"]')) {
+    appendHistoryPage();
+    return;
+  }
   const expandBtn = e.target.closest('.h-more');
   if (expandBtn) {
     const block = expandBtn.closest('.h-block');
@@ -3783,6 +4999,11 @@ async function onHistoryAction(e) {
       const expanded = block.classList.toggle('is-expanded');
       expandBtn.textContent = T(expanded ? 'opt_hist_collapse' : 'opt_hist_expand', expanded ? '收起' : '展开');
       expandBtn.setAttribute('aria-expanded', String(expanded));
+      // 实时写缓存：之后任何整表重绘（搜索 / 重翻 / 切语言）都能恢复这条展开状态。
+      const item = expandBtn.closest('.history-item');
+      const kind = block.classList.contains('h-src-block') ? 'src'
+        : block.classList.contains('h-dst-block') ? 'dst' : '';
+      if (item?.dataset.hk && kind) setHistoryBlockExpandedKey(item.dataset.hk, kind, expanded);
     }
     return;
   }
@@ -3824,6 +5045,9 @@ async function onHistoryAction(e) {
         responseMode: cfg.responseMode,
       }), T);
       if (r && r.text) {
+        const entryId = h.id || '';
+        const entryTs = h.ts;
+        const entrySrc = h.src;
         /* 只改匹配到的那条记录；翻译记录可能同时被后台追加，不能整份数组覆盖。 */
         await updateHistoryEntry(
           h.id ? { id: h.id } : { ts: h.ts, src: h.src, configName: h.configName },
@@ -3831,6 +5055,10 @@ async function onHistoryAction(e) {
           state
         );
         renderHistory();
+        // 列表重画会替换掉原按钮，把焦点还给同一条记录的重翻钮（键盘连续重翻不丢位置）。
+        const idx = (state.history || []).findIndex((x) => (entryId ? x.id === entryId : x.ts === entryTs && x.src === entrySrc));
+        const nextBtn = idx >= 0 ? document.querySelector('#history-list .history-item[data-hi="' + idx + '"] [data-act="redo"]') : null;
+        try { nextBtn?.focus({ preventScroll: true }); } catch { /* ignore */ }
         return;
       }
       showSnackbar(T('opt_failed_prefix', '失败：') + String((r && r.error) || T('opt_no_translation', '没有译文')).slice(0, 48));
@@ -3955,12 +5183,12 @@ function updateTriggerSvgMsg() {
     }
     return;
   }
-  const { svg, reason } = parseTriggerSvg(raw);
+  const { svg, reason, reasonKey } = parseTriggerSvg(raw);
   els.trigSvgMsg.hidden = false;
   els.trigSvgMsg.className = 'trig-svg-msg' + (svg ? ' ok' : ' bad');
   els.trigSvgMsg.textContent = svg
       ? T('opt_icon_used', '这段用上了')
-      : T('opt_icon_not_used', '这段没用上 —— ') + reason + T('opt_icon_not_used_tail', '。修正前，网页按钮使用默认翻译图标。');
+      : T('opt_icon_not_used', '这段没用上 —— ') + (reasonKey ? T(reasonKey, reason) : reason) + T('opt_icon_not_used_tail', '。修正前，网页按钮使用默认翻译图标。');
 }
 
 /* 预览活在自己的 shadow root 里，注入的是和真实按钮**同一份** TRIGGER_CSS ——
@@ -4240,10 +5468,22 @@ function bindSettings() {
       new ResizeObserver(() => updateHistoryExpanders()).observe(histList);
     }
   }
-  /* 搜索框：输入即过滤。不防抖 —— 记录最多 200 条，同步过滤足够快 */
+  /* 搜索框：输入即过滤。记录少时同步更新；大列表（>50 条）才轻量防抖，避免逐键重建整表。 */
   const histSearch = $('#history-search');
   if (histSearch) {
-    histSearch.addEventListener('input', () => renderHistory());
+    const onHistorySearch = () => {
+      clearTimeout(historySearchTimer);
+      const count = Array.isArray(state.history) ? state.history.length : 0;
+      if (count <= 50) {
+        renderHistory();
+      } else {
+        historySearchTimer = setTimeout(() => {
+          historySearchTimer = 0;
+          renderHistory();
+        }, 150);
+      }
+    };
+    histSearch.addEventListener('input', onHistorySearch);
     histSearch.addEventListener('clear', () => renderHistory());
   }
   // 绑定也走同一张表 —— 加设置只改 SETTING_MAP 一行
@@ -4251,8 +5491,9 @@ function bindSettings() {
     const el = $(row.sel);
     const isSingleChoice = el.tagName === 'MDUI-SELECT' || el.tagName === 'MDUI-SEGMENTED-BUTTON-GROUP';
     const isChangeDriven = isSingleChoice || el.tagName === 'MDUI-SWITCH' || el.tagName === 'MDUI-CHECKBOX';
-    el.addEventListener(isChangeDriven ? 'change' : 'input', () => {
+    el.addEventListener(isChangeDriven ? 'change' : 'input', async () => {
       if (isSingleChoice && !keepSingleValue(el, String(row.load(state.settings[row.key])))) return;
+      if (row.beforeSave && !(await row.beforeSave(el))) return;
       state.settings[row.key] = row.save(el);
       scheduleSave();
       if (row.after) row.after();
@@ -4376,8 +5617,15 @@ function pickImportConfigs(parsed, exportedAt) {
     errEl.textContent = '';
     errEl.classList.remove('is-err');
     mergeBox.checked = false;
+    const varEntries = parsed.vars && typeof parsed.vars === 'object' ? Object.entries(parsed.vars) : [];
+    const secretCount = varEntries.filter(([k, v]) => isSecretVar(k) && String(v || '').trim()).length;
+    const ocrCount = Array.isArray(parsed.ocr && parsed.ocr.providers) ? parsed.ocr.providers.length : 0;
+    const importHosts = [...new Set(parsed.configs.map((c) => requestHostOf(c.request || '')).filter(Boolean))];
+    const riskExtra = T('opt_import_risk_extra', '该文件包含 $1$ 个变量（其中 $2$ 个是疑似密钥）和 $3$ 条 OCR 配置；所选配置可能把你的变量/密钥发送到这些域名：$4$。请只导入可信来源的配置。', [
+      varEntries.length, secretCount, ocrCount, importHosts.length ? importHosts.join('、') : T('opt_import_nohost', '（未填写地址）')
+    ]);
     const showRisk = () => {
-      riskEl.textContent = settingHelp(mergeBox.checked ? 'opt_import_merge_info' : 'opt_set_112');
+      riskEl.textContent = settingHelp(mergeBox.checked ? 'opt_import_merge_info' : 'opt_set_112') + '\n' + riskExtra;
     };
     refreshImportDialog = () => {
       const when = exportedAt ? T('opt_exported_at', '导出于 $1$', [exportedAt.slice(0, 16).replace('T', ' ')]) : '';
@@ -4720,6 +5968,21 @@ async function bindUiLang() {
       say(T('opt_ui_lang_fail', '下载失败：') + r.why, true);
     }
   });
+
+  /* 浏览器语言探测提示：当前没有已装语言包时，按浏览器 UI 语言提示可去上方语言菜单下载
+     对应语言包。只在初始化时探测一次、只提示不联网、不自动下载；菜单打开时的 probeOnce
+     仍独立触发，互不阻塞。已有语言包（cur.lang）时不提示。 */
+  if (!cur?.lang && typeof api.detectLanguage === 'function') {
+    Promise.resolve()
+      .then(() => api.detectLanguage())
+      .then((obj) => {
+        const code = obj && obj.code;
+        if (code === 'en' || code === 'ja' || code === 'zh-TW') {
+          say(T('opt_ui_detect_lang', '检测到你的浏览器语言是 $1$，可在上方语言菜单下载对应的语言包。', [obj.tag || obj.code]), false, true);
+        }
+      })
+      .catch(() => { /* 探测不可用 / 抛错时静默，不影响设置页 */ });
+  }
 }
 
 function bindImportExport() {
@@ -4872,7 +6135,13 @@ function bindImportExport() {
       templates.push(c.request, c.imageRequest);
       for (const f of c.fallbacks || []) templates.push(f.request, f.imageRequest);
     }
-    for (const p of (shared.ocr && shared.ocr.providers) || []) templates.push(p.request);
+    for (const p of (shared.ocr && shared.ocr.providers) || []) {
+      templates.push(p.request);
+      if (p.apiKey) {
+        p.apiKey = '';
+        cleared += 1;
+      }
+    }
     const hardcoded = templates.some(templateLooksLikeSecret);
     if (hardcoded && !await confirmAction(() => T('opt_set_107', '分享配置'), () => T('opt_export_share_hardcoded',
       '请求模板正文里像是写死了密钥。分享版只能清空变量里的值，无法安全改模板；仍要导出吗？'), () => T('opt_share_export', '导出分享版'))) return;
@@ -4914,6 +6183,10 @@ function bindImportExport() {
     if (!file || !ok) return;
 
     try {
+      if (file.size > 5 * 1024 * 1024) {
+        await showActionDialog(() => T('opt_set_110', '导入'), () => T('opt_import_too_large', '导入失败：文件超过 5MB 上限'));
+        return;
+      }
       const text = await file.text();
 
       /* 加密文件先过口令，解出来的明文走下面同一套确认 + 导入 ——
@@ -4937,6 +6210,10 @@ function bindImportExport() {
       const { exportedAt, ...parsed } = importState(plainText);
       if (!parsed.configs.length) {
         await showActionDialog(() => T('opt_set_110', '导入'), () => T('opt_import_no_config', '导入失败：文件里没有配置'));
+        return;
+      }
+      if (parsed.configs.length > 200) {
+        await showActionDialog(() => T('opt_set_110', '导入'), () => T('opt_import_too_many', '导入失败：配置数量超过 200 条上限'));
         return;
       }
 
@@ -4975,7 +6252,7 @@ function bindImportExport() {
 /* ---- 保存 ---- */
 
 function renderStateChanges(before) {
-  const changed = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+  const changed = (a, b) => !sameStateValue(a, b);
   const configsChanged = changed(before.configs, state.configs);
   const ocrChanged = changed(before.ocr, state.ocr);
   const varsChanged = changed(before.vars, state.vars);
@@ -5055,6 +6332,9 @@ async function persist(showStatus = true) {
   // 存之前把两个编辑器都收一遍：谁在打字谁就得落盘
   collectEditor();
   collectOcrEditor();
+  // 保存前再归一化一次历史保留天数（0..3650 整数，0=不按时间清理）；
+  // store.loadState / importState 也会归一化，这里是设置页输入路径的兜底。
+  try { normalizeHistoryDays(state.settings); } catch { /* 归一化失败不阻塞保存 */ }
   /* saveState 只提交相对加载快照的补丁，后台串行应用到最新存档；
      面板、popup 同时写入的字段不会因为这里没改过而被旧快照顶回去。 */
   const before = structuredClone(state);
