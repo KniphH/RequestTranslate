@@ -144,7 +144,7 @@ try {
           scrollWidth:doc.documentElement.scrollWidth, empty:!doc.querySelector('#empty-input').hidden,
           tagName:doc.querySelector('#sel').tagName,
           topBar:rect('#popup-top-bar'), tabs:rect('#popup-tabs'),
-          clip:rect('#btn-ocr-clipboard'), shot:rect('#btn-shot-translate'), settings:rect('#link-options'),
+          file:rect('#btn-file-translate'), shot:rect('#btn-shot-translate'), settings:rect('#link-options'),
           config:rect('#sel'), language:rect('#lang')
         });
       }
@@ -155,8 +155,8 @@ try {
   assert.equal(popup.width, 400);
   assert.equal(popup.scrollWidth, popup.width);
   assert.equal(popup.empty, true);
-  assert(popup.tabs.right < popup.clip.x && popup.clip.right <= popup.shot.x + 0.5 && popup.shot.right <= popup.settings.x + 0.5);
-  assert(Math.abs((popup.clip.y + popup.clip.height / 2) - (popup.settings.y + popup.settings.height / 2)) <= 2);
+  assert(popup.tabs.right < popup.file.x && popup.file.right <= popup.shot.x + 0.5 && popup.shot.right <= popup.settings.x + 0.5);
+  assert(Math.abs((popup.file.y + popup.file.height / 2) - (popup.settings.y + popup.settings.height / 2)) <= 2);
   assert(Math.abs((popup.shot.y + popup.shot.height / 2) - (popup.settings.y + popup.settings.height / 2)) <= 2);
   assert.equal(Math.round(popup.settings.width), 40);
   assert(popup.config.right < popup.language.x && popup.config.y === popup.language.y);

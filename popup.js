@@ -3,6 +3,7 @@
  */
 
 import { loadState, updateState, sameStateValue, buildVars, getConfig, commitStateOperation } from './lib/store.js';
+import { sniffImageMime, toDataUrl } from './lib/clipboard.js';
 import { orderedLangCodes, langDisplayName } from './lib/template.js';
 import { maskRequest, runRequest } from './lib/engine.js';
 import { redactUrlQuery } from './lib/redact.js';
@@ -60,15 +61,16 @@ function fillUiIcons(root = document) {
 fillUiIcons(document.getElementById('popup-top-bar'));
 fillUiIcons(document.getElementById('compose-card'));
 bindCollapseA11y();
-// Keep Escape inside an open <mdui-select> from dismissing the native toolbar popup window.
+const $ = (s) => document.querySelector(s);
+const fileMenu = $('#popup-file-menu');
+// Keep Escape inside an open menu from dismissing the native toolbar popup window.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   const openSelect = [...document.querySelectorAll('mdui-select')].some(
     el => el.shadowRoot?.querySelector('mdui-dropdown')?.open
   );
-  if (openSelect) e.preventDefault();
+  if (openSelect || fileMenu.open) e.preventDefault();
 }, true);
-const $ = (s) => document.querySelector(s);
 
 /* 耗时格式化统一走 panel-core（popup.html 已把它作为普通脚本加载）；
    万一脚本没加载成功，保留与历史一致的本地兜底，不破坏 popup 独立性。 */
@@ -673,6 +675,36 @@ failureCard.addEventListener('click', (event) => {
 $('#link-options').addEventListener('click', () => chrome.runtime.openOptionsPage());
 
 let shortcutPending = false;
+const fileButton = $('#btn-file-translate');
+const fileInput = $('#popup-image-file');
+const uploadImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+fileMenu.addEventListener('open', event => {
+  if (event.target !== fileMenu) return;
+  fileButton.setAttribute('aria-expanded', 'true');
+  fileButton.parentElement.open = false;
+});
+fileMenu.addEventListener('close', event => {
+  if (event.target !== fileMenu) return;
+  fileButton.setAttribute('aria-expanded', 'false');
+  if ($('#popup-file-actions').contains(document.activeElement)) fileButton.focus();
+});
+
+function chooseImage() {
+  if (shortcutPending) return;
+  fileInput.click();
+}
+
+async function readUploadImage(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const mime = sniffImageMime(bytes);
+  if (!uploadImageTypes.has(mime)) return '';
+
+  const image = await window.createImageBitmap(new Blob([bytes], { type: mime }));
+  image.close();
+  return toDataUrl(bytes, mime);
+}
+
 async function queryPopupActiveTab() {
   const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (current && typeof current.id === 'number') return current;
@@ -680,18 +712,26 @@ async function queryPopupActiveTab() {
   return focused && typeof focused.id === 'number' ? focused : null;
 }
 
-async function triggerPageShortcut(type, button) {
+async function triggerPageShortcut(type, button, file) {
   if (shortcutPending) return;
   shortcutPending = true;
-  if (button) button.disabled = true;
+  button.disabled = true;
+  const retry = file ? chooseImage : () => triggerPageShortcut(type, button);
   let tab = null;
   try {
+    const payload = { type };
+    if (file) {
+      try {
+        payload.dataUrl = await readUploadImage(file);
+      } catch { /* Unreadable or undecodable images use the same error card. */ }
+      if (!payload.dataUrl) {
+        showFailure(() => uiText('popup_invalid_image'), null, retry);
+        return;
+      }
+    }
     tab = await queryPopupActiveTab();
-    const payload = {
-      type,
-      tabId: tab && typeof tab.id === 'number' ? tab.id : undefined,
-      windowId: tab && typeof tab.windowId === 'number' ? tab.windowId : undefined
-    };
+    payload.tabId = tab?.id;
+    payload.windowId = tab?.windowId;
     let res = await chrome.runtime.sendMessage(payload);
     if (res == null) {
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -701,11 +741,6 @@ async function triggerPageShortcut(type, button) {
       window.close();
       return;
     }
-    const fallbackError = () => uiText(
-      'popup_shortcut_no_response',
-      undefined,
-      '扩展后台未响应快捷操作请求，请重试或重新加载扩展。'
-    );
     const diagParts = [];
     if (res && res.detail) {
       diagParts.push(redactUrlQuery(String(res.detail)));
@@ -722,32 +757,42 @@ async function triggerPageShortcut(type, button) {
           case PROTO_REASON.NEED_REFRESH: return uiText('popup_page_refresh', undefined, error);
           case PROTO_REASON.NO_TAB: return uiText('popup_tab_unavailable', undefined, error);
           case PROTO_REASON.CAPTURE_FAILED: return uiText('popup_page_capture_failed', undefined, error);
-          default: return error || fallbackError();
+          case PROTO_REASON.INVALID_IMAGE: return uiText('popup_invalid_image');
+          default: return error || shortcutNoResponse();
         }
       },
       () => diagParts.join(' | '),
-      () => triggerPageShortcut(type, button)
+      retry
     );
   } catch (error) {
-    const fallbackError = () => uiText(
-      'popup_shortcut_no_response',
-      undefined,
-      '扩展后台未响应快捷操作请求，请重试或重新加载扩展。'
-    );
     const detail = String((error && error.message) || error || '').trim();
     showFailure(
-      fallbackError,
-      () => detail || `type=${type} | tabId=${tab && typeof tab.id === 'number' ? tab.id : 'none'}`,
-      () => triggerPageShortcut(type, button)
+      shortcutNoResponse,
+      () => detail || `type=${type} | tabId=${tab?.id ?? 'none'}`,
+      retry
     );
   } finally {
     shortcutPending = false;
-    if (button) button.disabled = false;
+    button.disabled = false;
   }
 }
 
+function shortcutNoResponse() {
+  return uiText('popup_shortcut_no_response', undefined, '扩展后台未响应快捷操作请求，请重试或重新加载扩展。');
+}
+
+$('#btn-upload-image').addEventListener('click', () => {
+  fileMenu.open = false;
+  chooseImage();
+});
+fileInput.addEventListener('change', () => {
+  const [file] = fileInput.files;
+  fileInput.value = '';
+  if (file) triggerPageShortcut(PROTO_MSG.POPUP_UPLOAD_IMAGE, fileButton, file);
+});
 $('#btn-ocr-clipboard').addEventListener('click', () => {
-  triggerPageShortcut(PROTO_MSG.POPUP_OCR_CLIPBOARD, $('#btn-ocr-clipboard'));
+  fileMenu.open = false;
+  triggerPageShortcut(PROTO_MSG.POPUP_OCR_CLIPBOARD, fileButton);
 });
 $('#btn-shot-translate').addEventListener('click', () => {
   triggerPageShortcut(PROTO_MSG.POPUP_SHOT_TRANSLATE, $('#btn-shot-translate'));

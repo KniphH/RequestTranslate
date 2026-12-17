@@ -2948,6 +2948,8 @@ section('23. 框选截图：覆盖层不铺位图，滚动条只在裁的那一�
   check('有独立一层 .veil 铺满整屏接指针（不能只靠 box-shadow 那层）',
     src.includes('<div class="veil"></div>') && src.includes('.veil {') &&
     src.includes('position: fixed; inset: 0;') && src.includes('cursor: crosshair;'));
+  check('框选命中层接管触摸拖动，避免浏览器把它识别为页面滚动',
+    /\.veil\s*\{[^}]*touch-action:\s*none\s*;/.test(src));
   check('事件挂在 hostEl 上，不挂 shadow root（root 不是事件目标）',
     src.includes("hostEl.addEventListener('pointerdown'") &&
     !src.includes("root.addEventListener('pointerdown'"));
@@ -5629,7 +5631,7 @@ section('语言包下发 / 入口去重（2026-11-15 实测反馈）');
     return !/fetchAny|downloadPack|fetch\(/.test(body);
   })());
   check('Popup 设置入口位于顶栏快捷操作最右侧',
-    /<mdui-top-app-bar[\s\S]*class="popup-top-actions"[\s\S]*id="btn-ocr-clipboard"[\s\S]*id="btn-shot-translate"[\s\S]*id="link-options"[^>]*data-ui-icon="settings"[\s\S]*<\/mdui-top-app-bar>/.test(popupHtml2) &&
+    /<mdui-top-app-bar[\s\S]*class="popup-top-actions"[\s\S]*id="btn-file-translate"[\s\S]*id="btn-shot-translate"[\s\S]*id="link-options"[^>]*data-ui-icon="settings"[\s\S]*<\/mdui-top-app-bar>/.test(popupHtml2) &&
     !/class="selects"[\s\S]*id="link-options"/.test(popupHtml2));
   check('设置说明由 Info 按钮展示',
     /data-setting-help="opt_target_language_help"[^>\n]*>.*popup_lang_title/.test(optHtml2) &&
@@ -6093,7 +6095,7 @@ section('安全小项：background.js 全部 detail 出口在源头过 cleanDeta
   check('background.js 定义了 cleanDetail 统一入口',
     /function cleanDetail\(value\)\s*\{\s*return redactDetailText\(value\);\s*\}/.test(bg));
 
-  /* sendTabCommand 4 个 + 剪贴板 1 个 + 截图 4 个 = 9 个 detail 返回点 */
+  /* sendTabCommand 5 个 + 截图 4 个 = 9 个 detail 返回点 */
   const detailSites = (bg.match(/detail: cleanDetail\(/g) || []).length;
   check('全部 9 个 detail 返回点都包了 cleanDetail', detailSites === 9, '实际 ' + detailSites);
   check('不再有裸的 detail: detail || tabUrl 回传', !/detail:\s*detail\s*\|\|\s*tabUrl/.test(bg));
@@ -6104,10 +6106,10 @@ section('安全小项：background.js 全部 detail 出口在源头过 cleanDeta
     /type:\s*RTProtocol\.MSG\.SHOT_TRANSLATE,\s*error:\s*cleanDetail\(detail\)/.test(bg) &&
       globalThis.RTProtocol.MSG.SHOT_TRANSLATE === 'rt-shot-translate');
 
-  /* onMessage 两个 popup 快捷操作的 unexpected catch 兜底 */
+  /* onMessage 三个 popup 快捷操作的 unexpected catch 兜底 */
   const unexpectedSites = (bg.match(/reason:\s*RTProtocol\.REASON\.UNEXPECTED,\s*error:\s*cleanDetail\(/g) || []).length;
-  check('onMessage 两个 unexpected catch 的 error 都清洗',
-    unexpectedSites === 2 && globalThis.RTProtocol.REASON.UNEXPECTED === 'unexpected',
+  check('onMessage 三个 unexpected catch 的 error 都清洗',
+    unexpectedSites === 3 && globalThis.RTProtocol.REASON.UNEXPECTED === 'unexpected',
     '实际 ' + unexpectedSites);
 
   /* 端口 fatal / OCR catch / 翻译 fatal 的动态 message 都过 cleanDetail */
@@ -6235,6 +6237,7 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
     READY: 'ready', START: 'start', DELTA: 'delta', DONE: 'done', FATAL: 'fatal',
     OCR_STATUS: 'ocr-status', OCR_TEXT: 'ocr-text', OCR_ERROR: 'ocr-error', OCR_IMAGE: 'ocr-image',
     POPUP_OCR_CLIPBOARD: 'rt-popup-ocr-clipboard', POPUP_SHOT_TRANSLATE: 'rt-popup-shot-translate',
+    POPUP_UPLOAD_IMAGE: 'rt-popup-upload-image', TRANSLATE_IMAGE: 'rt-translate-image',
     STATE_WRITE: 'rt-state-write', CAPTURE: 'rt-capture', GET_ZOOM: 'rt-get-zoom', ZOOM: 'rt-zoom',
     HOTKEY_TRANSLATE: 'hotkey-translate', TRANSLATE_SELECTION: 'rt-translate-selection',
     OCR_CLIPBOARD: 'rt-ocr-clipboard', SHOT_TRANSLATE: 'rt-shot-translate',
@@ -6244,7 +6247,7 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
   const EXPECTED_REASON = {
     UNSUPPORTED_PAGE: 'unsupported-page', NEED_REFRESH: 'need-refresh', NO_TAB: 'no-tab',
     CAPTURE_FAILED: 'capture-failed', FORBIDDEN: 'forbidden', UNEXPECTED: 'unexpected',
-    UNAVAILABLE: 'unavailable', NO_IMAGE: 'no-image', NO_WINDOW: 'no window'
+    UNAVAILABLE: 'unavailable', INVALID_IMAGE: 'invalid-image', NO_IMAGE: 'no-image', NO_WINDOW: 'no window'
   };
   const sameTable = (actual, expected) => {
     const ak = Object.keys(actual);
@@ -6252,15 +6255,15 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
     return ak.length === ek.length && ek.every((k) => actual[k] === expected[k]) &&
       ak.every((k) => typeof actual[k] === 'string' && actual[k].length > 0);
   };
-  check('MSG 25 个字面值与线上协议逐字一致（无缺键/多键/空值）',
+  check('MSG 27 个字面值与线上协议逐字一致（无缺键/多键/空值）',
     sameTable(P.MSG, EXPECTED_MSG), { actual: P.MSG, expected: EXPECTED_MSG });
   check('CHANNEL 2 个通道名一致', sameTable(P.CHANNEL, EXPECTED_CHANNEL), P.CHANNEL);
-  check('REASON 9 个失败码一致', sameTable(P.REASON, EXPECTED_REASON), P.REASON);
+  check('REASON 10 个失败码一致', sameTable(P.REASON, EXPECTED_REASON), P.REASON);
 
   /* ---- 3) 叶子值无重复冲突（ERR 是别名，不重复计数） ---- */
   const allLeaves = [...Object.values(P.MSG), ...Object.values(P.CHANNEL), ...Object.values(P.REASON)];
   const duplicated = allLeaves.filter((v, i) => allLeaves.indexOf(v) !== i);
-  check('协议表 36 个叶子值全局唯一、无重复冲突', allLeaves.length === 36 && duplicated.length === 0,
+  check('协议表 39 个叶子值全局唯一、无重复冲突', allLeaves.length === 39 && duplicated.length === 0,
     { count: allLeaves.length, duplicated });
 
   /* ---- 4) 经典脚本形态 + background 副作用导入 ---- */

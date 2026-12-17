@@ -705,7 +705,10 @@
     "err_summary_no_url": "未能解析出請求 URL。",
     "err_summary_send": "傳送請求失敗。",
     "err_summary_send_reason": "傳送請求失敗：$1$",
-    "err_summary_unknown": "翻譯請求失敗，未取得具體錯誤資訊。"
+    "err_summary_unknown": "翻譯請求失敗，未取得具體錯誤資訊。",
+    "popup_file_translate": "檔案翻譯",
+    "popup_invalid_image": "無法讀取此圖片。請選擇有效的 JPEG、PNG 或 WebP 圖片。",
+    "popup_upload_image": "上傳圖片翻譯"
   },
   "placeholders": {
     "opt_ui_detect_lang": { "1": { "content": "$1" } },

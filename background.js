@@ -146,6 +146,14 @@ async function resolveTargetTab(msg) {
 }
 
 async function sendTabCommand(tab, payload) {
+  if (!tab || typeof tab.id !== 'number') {
+    return {
+      ok: false,
+      reason: RTProtocol.REASON.NO_TAB,
+      error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。'),
+      detail: cleanDetail(tab ? 'missing tab.id' : 'no active tab found')
+    };
+  }
   const tabUrl = tab.url || tab.pendingUrl || '';
   try {
     await chrome.tabs.sendMessage(tab.id, payload);
@@ -195,14 +203,6 @@ async function sendTabCommand(tab, payload) {
 }
 
 async function dispatchClipboardOcr(tab, via = '') {
-  if (!tab || typeof tab.id !== 'number') {
-    return {
-      ok: false,
-      reason: RTProtocol.REASON.NO_TAB,
-      error: await tMsg('popup_tab_unavailable', '未找到当前活动标签页。'),
-      detail: cleanDetail(tab ? 'missing tab.id' : 'no active tab found')
-    };
-  }
   return sendTabCommand(tab, via ? { type: RTProtocol.MSG.OCR_CLIPBOARD, via } : { type: RTProtocol.MSG.OCR_CLIPBOARD });
 }
 
@@ -331,6 +331,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     resolveTargetTab(msg)
       .then((tab) => dispatchClipboardOcr(tab, 'popup'))
       .then(sendResponse, (err) => sendResponse({ ok: false, reason: RTProtocol.REASON.UNEXPECTED, error: cleanDetail(String((err && err.message) || err || '')) }));
+    return true;
+  }
+
+  if (msg.type === RTProtocol.MSG.POPUP_UPLOAD_IMAGE) {
+    if (sender?.url !== chrome.runtime.getURL('popup.html')) return false;
+    if (typeof msg.dataUrl !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,./.test(msg.dataUrl)) {
+      sendResponse({ ok: false, reason: RTProtocol.REASON.INVALID_IMAGE });
+      return false;
+    }
+    resolveTargetTab(msg)
+      .then(tab => sendTabCommand(tab, { type: RTProtocol.MSG.TRANSLATE_IMAGE, dataUrl: msg.dataUrl }))
+      .then(sendResponse, err => sendResponse({ ok: false, reason: RTProtocol.REASON.UNEXPECTED, error: cleanDetail(String(err?.message || err)) }));
     return true;
   }
 
@@ -602,8 +614,7 @@ chrome.runtime.onConnect.addListener((port) => {
       return;
     }
 
-    /* 截图转文字。图片有两个来源：框选截图（页面裁好了把 dataUrl 带过来）、
-       剪切板（这里借 offscreen 文档读）。识别/直传的后半段两条路共用。
+    /* 框选和上传直接传入图片，剪切板由这里读取。三个入口共用识别和直传流程。
        设置里勾了「禁用外置 OCR」时改成「直传」：不做识别，
        把图片原样送回去，由页面塞进当前那条翻译请求（模型自己会看图）。 */
     if (msg.type === RTProtocol.MSG.OCR) {
@@ -620,7 +631,7 @@ chrome.runtime.onConnect.addListener((port) => {
         return;
       }
 
-      // 框选来的图：页面已经裁好，直接用。bytes 按 base64 比例估算，够诊断用
+      // 直接传入的图片按 base64 比例估算字节数，供诊断展示。
       const passed = typeof msg.dataUrl === 'string' && msg.dataUrl.startsWith('data:image/');
       let shot;
       if (passed) {

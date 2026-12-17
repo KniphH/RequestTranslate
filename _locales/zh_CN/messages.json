@@ -2660,6 +2660,18 @@
     "message": "文本翻译",
     "description": "popup 顶栏标签页：文本翻译"
   },
+  "popup_file_translate": {
+    "message": "文件翻译",
+    "description": "popup 顶栏的文件翻译菜单"
+  },
+  "popup_upload_image": {
+    "message": "上传图片翻译",
+    "description": "文件翻译菜单中选择本地图片的操作"
+  },
+  "popup_invalid_image": {
+    "message": "无法读取该图片。请选择有效的 JPEG、PNG 或 WebP 图片。",
+    "description": "本地图片无法读取、解码或格式不受支持时的提示"
+  },
   "popup_clipboard_image": {
     "message": "剪贴板图片翻译",
     "description": "popup 顶栏快捷操作：剪贴板图片翻译"

@@ -245,7 +245,8 @@ try {
   await pop.waitForFunction(() => document.getElementById('tab-text')?.textContent?.includes('Text translation'));
   const popEn = await pop.evaluate(() => ({
     tab: document.getElementById('tab-text').textContent.trim(),
-    clipTip: document.getElementById('btn-ocr-clipboard').closest('mdui-tooltip').content,
+    fileTip: document.getElementById('btn-file-translate').closest('mdui-tooltip').content,
+    clipLabel: document.getElementById('btn-ocr-clipboard').textContent.trim(),
     shotTip: document.getElementById('btn-shot-translate').closest('mdui-tooltip').content,
     settingsTip: document.getElementById('link-options').closest('mdui-tooltip').content,
     goLabel: document.getElementById('go-label').textContent.trim(),
@@ -253,7 +254,8 @@ try {
     langVal: document.getElementById('lang').value
   }));
   assert.equal(popEn.tab, 'Text translation');
-  assert.equal(popEn.clipTip, 'Translate clipboard image');
+  assert.equal(popEn.fileTip, 'File translation');
+  assert.equal(popEn.clipLabel, 'Translate clipboard image');
   assert.equal(popEn.shotTip, 'Region translation');
   assert.equal(popEn.settingsTip, 'Open full settings');
   assert.equal(popEn.goLabel, 'Translate');
@@ -406,7 +408,8 @@ try {
     while (!(await evalGhPop(`Boolean(document.querySelector(${JSON.stringify(btnSel)}))`))) {
       await new Promise(r => setTimeout(r, 25));
     }
-    await evalGhPop(`document.querySelector(${JSON.stringify(btnSel)}).click()`);
+    if (btnSel === '#btn-ocr-clipboard') await evalGhPop("document.querySelector('#btn-file-translate').click()");
+    await evalGhPop(`HTMLElement.prototype.click.call(document.querySelector(${JSON.stringify(btnSel)}))`);
     const dl = Date.now() + 5000;
     while (Date.now() < dl) {
       if (!(await cdpGh.send('Target.getTargets', { filter: [{}] })).targetInfos.some(i => i.targetId === t.targetId)) return true;
@@ -477,7 +480,8 @@ try {
       return (await wait).result.value;
     };
     while (!(await evalGhPop("Boolean(document.querySelector('#btn-ocr-clipboard'))"))) await new Promise(r => setTimeout(r, 25));
-    await evalGhPop("document.querySelector('#btn-ocr-clipboard').click()");
+    await evalGhPop("document.querySelector('#btn-file-translate').click()");
+    await evalGhPop("HTMLElement.prototype.click.call(document.querySelector('#btn-ocr-clipboard'))");
     const dl = Date.now() + 5000;
     while (Date.now() < dl) {
       if (!(await cdpGh.send('Target.getTargets', { filter: [{}] })).targetInfos.some(i => i.targetId === t.targetId)) break;
@@ -811,7 +815,8 @@ try {
   // Verify ALL static UI chrome in English Popup (top tab, action tooltips, card headings, button, placeholder) has zero leftover CJK
   const popEnChrome = await pop3.evaluate(() => ({
     tabText: document.querySelector('#tab-text [data-i18n="popup_tab_text"]')?.textContent?.trim(),
-    clipTip: document.querySelector('#btn-ocr-clipboard')?.closest('mdui-tooltip')?.getAttribute('content'),
+    fileTip: document.querySelector('#btn-file-translate')?.closest('mdui-tooltip')?.getAttribute('content'),
+    clipLabel: document.querySelector('#btn-ocr-clipboard')?.textContent.trim(),
     shotTip: document.querySelector('#btn-shot-translate')?.closest('mdui-tooltip')?.getAttribute('content'),
     optTip: document.querySelector('#link-options')?.closest('mdui-tooltip')?.getAttribute('content'),
     goText: document.querySelector('#go-label')?.textContent?.trim(),
@@ -819,19 +824,20 @@ try {
     bodyText: document.body.innerText
   }));
   assert.equal(popEnChrome.tabText, 'Text translation');
-  assert.equal(popEnChrome.clipTip, 'Translate clipboard image');
+  assert.equal(popEnChrome.fileTip, 'File translation');
+  assert.equal(popEnChrome.clipLabel, 'Translate clipboard image');
   assert.equal(popEnChrome.shotTip, 'Region translation');
   assert.equal(popEnChrome.optTip, 'Open full settings');
   assert.equal(popEnChrome.goText, 'Translate');
   assert.equal(popEnChrome.srcLabel, 'Source text');
   assert.ok(!/[\u4e00-\u9fff]/.test(popEnChrome.bodyText), 'English Popup body still contains Chinese text: ' + popEnChrome.bodyText);
 
-  // Even when rt_i18n was downloaded from origin/main (missing the 9 new MDUI/Popup keys), English mode must still localize them!
+  // Older downloaded language packs must still localize the new Popup controls.
   await opt3.evaluate(async () => {
     const { rt_i18n } = await chrome.storage.local.get('rt_i18n');
     const slim = { ...rt_i18n, strings: { ...rt_i18n.strings } };
     for (const k of [
-      'opt_ui_rename', 'popup_tab_text', 'popup_clipboard_image', 'popup_region_translate',
+      'opt_ui_rename', 'popup_tab_text', 'popup_file_translate', 'popup_clipboard_image', 'popup_region_translate',
       'popup_page_unsupported', 'popup_page_capture_failed', 'popup_page_refresh',
       'popup_tab_unavailable', 'popup_shortcut_no_response'
     ]) {
@@ -842,11 +848,13 @@ try {
   await pop3.waitForTimeout(80);
   const popPreMergeCompat = await pop3.evaluate(() => ({
     tabText: document.querySelector('#tab-text [data-i18n="popup_tab_text"]')?.textContent?.trim(),
-    clipTip: document.querySelector('#btn-ocr-clipboard')?.closest('mdui-tooltip')?.getAttribute('content'),
+    fileTip: document.querySelector('#btn-file-translate')?.closest('mdui-tooltip')?.getAttribute('content'),
+    clipLabel: document.querySelector('#btn-ocr-clipboard')?.textContent.trim(),
     shotTip: document.querySelector('#btn-shot-translate')?.closest('mdui-tooltip')?.getAttribute('content')
   }));
   assert.equal(popPreMergeCompat.tabText, 'Text translation');
-  assert.equal(popPreMergeCompat.clipTip, 'Translate clipboard image');
+  assert.equal(popPreMergeCompat.fileTip, 'File translation');
+  assert.equal(popPreMergeCompat.clipLabel, 'Translate clipboard image');
   assert.equal(popPreMergeCompat.shotTip, 'Region translation');
 
   await pop3.close();

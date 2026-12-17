@@ -68,6 +68,16 @@ mdui-top-app-bar.popup-top > :not(:last-child) { margin-inline-end: 0; }
   gap: 2px;
   flex: none;
 }
+/* The slotted tooltip supplies the positioning box for the dropdown. */
+#popup-file-menu > mdui-tooltip { display: inline-flex; }
+#popup-file-actions mdui-menu-item::part(container) {
+  min-height: 32px;
+  padding-block: 0;
+}
+#popup-file-actions mdui-menu-item::part(label) {
+  font-size: 13.5px;
+  line-height: 20px;
+}
 mdui-tooltip::part(popup) {
   max-width: none;
   width: max-content;
