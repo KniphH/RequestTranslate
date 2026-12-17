@@ -171,7 +171,7 @@ mdui-card.popup-card {
 
 #txt {
   --popup-clear-size: 32px;
-  --popup-clear-inset: 10px;
+  --popup-clear-inset: 6px;
 }
 #txt::part(container) {
   align-items: flex-start;
@@ -216,7 +216,7 @@ mdui-card.popup-card {
 #txt::part(end-icon) {
   position: absolute;
   inset-block-start: 4px;
-  inset-inline-end: var(--popup-clear-inset);
+  inset-inline-end: max(var(--popup-clear-inset), var(--popup-source-scrollbar-width, 0px));
   margin: 0;
 }
 #btn-clear { width: var(--popup-clear-size); height: var(--popup-clear-size); }

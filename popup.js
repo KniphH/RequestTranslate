@@ -2,7 +2,7 @@
  * popup：配置快切 + 手动翻译
  */
 
-import { loadState, updateState, sameStateValue, buildVars, getConfig } from './lib/store.js';
+import { loadState, updateState, sameStateValue, buildVars, getConfig, commitStateOperation } from './lib/store.js';
 import { orderedLangCodes, langDisplayName } from './lib/template.js';
 import { maskRequest, runRequest } from './lib/engine.js';
 import { redactUrlQuery } from './lib/redact.js';
@@ -204,6 +204,15 @@ function ensureFailureComponents() {
   applyPopupI18n(failureCard);
 }
 
+txt.updateComplete.then(() => {
+  const input = txt.shadowRoot.querySelector('textarea');
+  if (!input) return;
+  // Keep the clear button out of the native scrollbar track when the source overflows.
+  new ResizeObserver(() => {
+    txt.style.setProperty('--popup-source-scrollbar-width', `${input.offsetWidth - input.clientWidth}px`);
+  }).observe(input);
+});
+
 const popupFrame = $('.popup-frame');
 bindAdaptiveSelectMenus(document, {
   scrollArea: $('.popup'),
@@ -402,6 +411,21 @@ function syncClearSourceControl() {
   if (clearTip.hidden) clearTip.open = false;
 }
 
+const sourceDraftKey = 'rt_popup_source_draft';
+const sourceDraftStorage = chrome.storage.session;
+let sourceEdited = false;
+
+function saveSourceDraft() {
+  sourceEdited = true;
+  if (!sourceDraftStorage) return;
+  const value = txt.value;
+  // Write on input because dismissing the popup can destroy it before a timer runs.
+  const write = value
+    ? sourceDraftStorage.set({ [sourceDraftKey]: value })
+    : sourceDraftStorage.remove(sourceDraftKey);
+  write.catch(() => {});
+}
+
 function setStatus(key, isErr = false) {
   statusKey = key;
   clearTimeout(statusTimer);
@@ -483,7 +507,9 @@ function applyTheme() {
 
 async function init() {
   /* 语言包与状态并发读取，减少一次串行 storage 往返；先铺文案再渲染选择器避免闪烁。 */
-  const [, state0] = await Promise.all([loadPopupPack(), loadState()]);
+  const [, state0, drafts] = await Promise.all([
+    loadPopupPack(), loadState(), sourceDraftStorage?.get(sourceDraftKey).catch(() => null)
+  ]);
   applyPopupI18n();
 
   state = state0;
@@ -492,20 +518,25 @@ async function init() {
   // 先把焦点交给输入框，别等标签页查询/注入往返，否则用户立刻打字会丢字。
   txt.focus();
 
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab && tab.id != null) {
-      const res = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: () => String(window.getSelection() || '').trim()
-      });
-      const selected = res && res[0] && res[0].result;
-      if (selected && !txt.value) {
-        const limit = Math.max(1, Number(state.settings.maxChars) || 8000);
-        txt.value = selected.slice(0, limit);
+  const draft = drafts?.[sourceDraftKey];
+  if (!sourceEdited && !txt.value && typeof draft === 'string') txt.value = draft;
+
+  if (!sourceEdited && !txt.value) {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tab && tab.id != null) {
+        const res = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: () => String(window.getSelection() || '').trim()
+        });
+        const selected = res && res[0] && res[0].result;
+        if (selected && !sourceEdited && !txt.value) {
+          const limit = Math.max(1, Number(state.settings.maxChars) || 8000);
+          txt.value = selected.slice(0, limit);
+        }
       }
-    }
-  } catch { /* 某些页面取不到选区，忽略 */ }
+    } catch { /* 某些页面取不到选区，忽略 */ }
+  }
 
   syncClearSourceControl();
   if (txt.value.trim()) txt.focus();
@@ -611,6 +642,7 @@ copyBtn.addEventListener('click', async () => {
 requestDetailsBtn.addEventListener('click', () => setRequestDetailsOpen(requestDetails.hidden));
 
 txt.addEventListener('input', () => {
+  saveSourceDraft();
   if (!$('#empty-input').hidden) showResult();
   else syncClearSourceControl();
 });
@@ -620,6 +652,7 @@ clearBtn.addEventListener('click', () => {
   controller?.abort();
   controller = null;
   txt.value = '';
+  saveSourceDraft();
   resetResult();
   setBusy(false);
   showResult();
@@ -770,6 +803,18 @@ async function run() {
       return;
     }
 
+    if (state.settings.historyMax > 0) {
+      commitStateOperation({
+        type: 'appendHistory',
+        entry: {
+          src: text.slice(0, 2000),
+          dst: String(result.text).slice(0, 5000),
+          configName: cfg.name,
+          lang: vars.targetLang,
+          ts: Date.now()
+        }
+      }, { returnState: false }).catch(() => {});
+    }
     showResult('translation');
     copyBtn.disabled = false;
     setOut(result.text);
