@@ -84,10 +84,10 @@ jobs:
             --title "商店同步失败：$TAG" \
             --body "自动同步在 $(date -u +%Y-%m-%dT%H:%MZ) 失败，日志见 Actions 运行页。
 
-    常见原因：
-    1. Edge API key 到期（Partner Center → Publish API → New API key，约 72 天一轮）
-    2. Edge 拒绝包内容（权限 / manifest 变更需要人工在 Partner Center 补充说明）
-    3. AMO 校验不通过（源码包缺失或体积异常）
+          常见原因：
+          1. Edge API key 到期（Partner Center → Publish API → New API key，约 72 天一轮）
+          2. Edge 拒绝包内容（权限 / manifest 变更需要人工在 Partner Center 补充说明）
+          3. AMO 校验不通过（源码包缺失或体积异常）
 
-    处理完在 Actions 里手动重跑 store-sync，填同一个 tag 即可。" \
+          处理完在 Actions 里手动重跑 store-sync，填同一个 tag 即可。" \
             || echo "issue 创建失败，忽略"
