@@ -1099,6 +1099,14 @@
     "message": "单次最多发送字数",
     "description": "设置页：set 区域"
   },
+  "opt_unit_chars": {
+    "message": "字",
+    "description": "单次最多发送字数的单位"
+  },
+  "opt_unit_history_entries": {
+    "message": "条",
+    "description": "翻译记录条数的单位"
+  },
   "opt_set_056": {
     "message": "面板显示条数",
     "description": "设置页：set 区域"

@@ -3466,6 +3466,8 @@ try {
       })
     );
 
+  // 将设置页置于前台，让浏览器正常绘制拖动指示。
+  await opt.bringToFront();
   // 把最后一条拖到第一条上半区（dragTo 是第 7 节那套手势，这里复用）
   await opt.setViewportSize(narrowViewport);
   if (await opt.locator("#ocr-editor [data-list-back]").isVisible()) await opt.locator("#ocr-editor [data-list-back]").click();
@@ -3479,7 +3481,7 @@ try {
   await opt.waitForFunction(() =>
     Boolean(document.querySelector('#imgcfg-list .cfg-row.drop-before') &&
             document.querySelector('#imgcfg-list .cfg-row.dragging')),
-    { timeout: 1500 }
+    null, { timeout: 1500 }
   ).catch(() => {});
   const imgMark = await opt.evaluate(() => {
     const t = document.querySelector('#imgcfg-list .cfg-row.drop-before');

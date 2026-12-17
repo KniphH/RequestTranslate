@@ -708,6 +708,8 @@
     "opt_image_request_info": "圖片請求說明",
     "opt_image_request_title": "圖片請求",
     "opt_image_test_source": "測試請求來源",
+    "opt_unit_chars": "字",
+    "opt_unit_history_entries": "筆",
     "popup_file_translate": "檔案翻譯",
     "popup_invalid_image": "無法讀取此圖片。請選擇有效的 JPEG、PNG 或 WebP 圖片。",
     "popup_upload_image": "上傳圖片翻譯"

@@ -132,6 +132,8 @@
     "opt_set_052": "Translate screenshot region",
     "opt_set_053": "Translation",
     "opt_set_055": "Max characters per request",
+    "opt_unit_chars": "chars",
+    "opt_unit_history_entries": "entries",
     "opt_set_056": "Results in the panel",
     "opt_set_057": "1 result",
     "opt_set_058": "2 results",

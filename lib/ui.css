@@ -126,13 +126,13 @@ mdui-text-field[rows]::part(input) {
 mdui-text-field[type=number]::part(input) {
   padding-inline: 0; min-width: 0; font-variant-numeric: tabular-nums;
 }
-mdui-text-field[type=number][suffix]::part(suffix) {
+mdui-text-field[type=number]:is([suffix], :has(> [slot=suffix]))::part(suffix) {
   display: inline-flex; align-items: center; flex: none;
   padding-block: 0; padding-inline-start: 6px; padding-inline-end: 0;
   font-size: 13px; line-height: 1;
   color: var(--muted); white-space: nowrap;
 }
-mdui-text-field[type=number][disabled][suffix]::part(suffix) {
+mdui-text-field[type=number][disabled]:is([suffix], :has(> [slot=suffix]))::part(suffix) {
   color: rgba(var(--mdui-color-on-surface), 38%);
 }
 mdui-text-field[type=number]::part(error-icon) { margin-inline-start: 6px; font-size: 18px; flex: none; }
