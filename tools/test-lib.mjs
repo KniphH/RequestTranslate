@@ -428,15 +428,19 @@ section('7. 提示词渲染后的实际样子');
     apiKey: 'sk-test'
   });
   const body = JSON.parse(info.request.body);
-  const content = body.messages[0].content;
-  check('提示词里出现了三引号', content.includes('"""'), content);
-  check('提示词里出现了换行', content.includes('\n'), content);
-  check('原文被放进三引号之间', content.includes('"""\nGood morning, world!\n"""'), content);
+  const system = body.messages[0].content;
+  const user = body.messages[1].content;
+  check('系统提示词是新的翻译规则',
+    system === '你是翻译引擎，将用户发送的内容翻译成简体中文。\n规则：只输出译文本身，不要任何解释、注释、前后缀、引号', system);
+  check('系统提示词里出现换行', system.includes('\n'), system);
+  check('原文单独放在 user 消息里', user === 'Good morning, world!', user);
   check('预览的请求头是打码的（设置页会把 headers 摊开显示）',
     !String(info.request.headers.Authorization).includes('sk-test'),
     info.request.headers.Authorization);
-  console.log('\n--- 模型实际收到的 content ---');
-  console.log(content);
+  console.log('\n--- 模型实际收到的 system ---');
+  console.log(system);
+  console.log('--- 模型实际收到的 user ---');
+  console.log(user);
   console.log('------------------------------');
 }
 
@@ -4916,7 +4920,7 @@ await (async () => {
       return /OLD_CONFIG_NAMES/.test(src) && /OLD_OCR_NAMES/.test(src) &&
         src.includes("'builtin-baidu-ocr': '百度 OCR（高精度版）'") &&
         src.includes("'builtin-openai-vl': 'OpenAI 兼容（任意视觉模型）'") &&
-        /STORAGE_VERSION = 13/.test(src);
+        /STORAGE_VERSION = 14/.test(src);
     })());
 
   /* ---- v12 → v13：目标语言存代码，名字进 targetNames ---- */
@@ -6003,7 +6007,8 @@ section('请求字段：内置模板的严格识别与定点编辑');
   const prompt = "Bob's \"quoted\" prompt\n{{text}}";
   const modified = updateRequestField(source, mapping, 'prompt', prompt);
   eq('提示词保留单引号、双引号、换行和变量', requestFields(modified)?.fields.find(field => field.key === 'prompt')?.value, prompt);
-  eq('仅替换原始模板中已匹配的字段', updateRequestField(modified, requestFields(modified), 'prompt', '{{text}}'), source);
+  const originalPrompt = mapping.fields.find(field => field.key === 'prompt')?.value;
+  eq('仅替换原始模板中已匹配的字段', updateRequestField(modified, requestFields(modified), 'prompt', originalPrompt), source);
   eq('拒绝将换行注入认证头', updateRequestField(source, mapping, 'key', 'fake\r\nX-Other: value'), null);
   eq('拒绝将换行注入接口地址', updateRequestField(source, mapping, 'url', 'https://example.com/\r\nX-Other: value'), null);
   eq('拒绝非 HTTP 接口地址', updateRequestField(source, mapping, 'url', 'file:///tmp/request'), null);
