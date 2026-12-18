@@ -5585,12 +5585,43 @@ function bindSettings() {
     '  --rt-accent-text: #d9a95a;',
     '}',
   ].join('\n');
-  const PANEL_CSS_GLASS = `#rt-panel {
-  background: rgba(0, 0, 0, .70);
+  const PANEL_CSS_GLASS = `/* ═══════════════════════════════════════════════════════════════
+   从「划词翻译（hcfy）」那套自定义 CSS 移植过来，适配 RequestTranslate。
+   用法：设置页 →「面板」→「自定义面板样式（CSS）」→ 整段粘贴。
+
+   移植说明（原选择器 → 本插件的选择器）：
+     #translate-panel            → #rt-panel
+     #popper-container（模糊+底色+圆角） → #rt-panel 自己（本插件没有外层壳）
+     #translate-panel .header    → .rt-head         悬停才展开
+     .header .left / .right      → .rt-cfg / .rt-lang / .rt-actions   随之淡入
+     .quick-links                → .rt-acts         悬停才展开
+     .legend                     → .rt-foot         悬停才展开
+     .source-text                → .rt-src
+     .general-result p           → .rt-slot-b
+     .result-block               → .rt-slot
+     #popper-container svg       → .rt-btn svg / .rt-act svg / .rt-select-button svg
+     .body::-webkit-scrollbar    → .rt-out / .rt-src / .rt-diag
+     .drag-block user-select     → .rt-head（本来就是拖动面）
+   无对应、已跳过：#translate-btn（划词图标在另一个 shadow root，
+                     用户 CSS 进不去）、.phonetic-item、.dict、.arrow、
+                     .result-block h6、.fixed
+   ═══════════════════════════════════════════════════════════════ */
+
+#rt-panel {
+  /* 面板本体：原文件是把「模糊 + 0.7 黑 + 8px 圆角」放在 #popper-container 上的，
+     本插件没有外层壳，所以直接落在面板上 */
+  background: rgba(0, 0, 0, .70) !important;
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
-  border: 0;
-  box-shadow: none;
+  border-radius: 8px !important;
+
+  /* .bp4-card { box-shadow: none } */
+  border: 0 !important;
+  box-shadow: none !important;
+
+  padding-bottom: 0;
+
+  /* 底色固定成深色的，所以文字色也固定成浅色，深浅两套主题共用一份 */
   --rt-bg: transparent;
   --rt-bg-head: transparent;
   --rt-bg-sub: transparent;
@@ -5598,146 +5629,211 @@ function bindSettings() {
   --rt-text: #ededed;
   --rt-text-dim: #aaa;
   --rt-text-out: #ccc;
-  --rt-text-foot: #aaa;
-  --rt-placeholder: #aaa;
-  --rt-border-soft: rgba(255, 255, 255, .12);
+  --rt-text-foot: #999;
+  --rt-placeholder: #8a8a8a;
+  --rt-border: transparent;
+  --rt-border-soft: rgba(255, 255, 255, .08);
+  --rt-slot-line: rgba(255, 255, 255, .08);
   --rt-hover: rgba(255, 255, 255, .10);
-  --rt-glass-error: var(--m3-error);
+  --rt-scroll: transparent;
 }
 
+/* 深色主题里原本的圆角/描边阴影也一并压掉（原文件在这两块是空注释） */
 #rt-panel[data-rt-theme="light"] {
-  --rt-glass-error: var(--m3-error-container);
+  background: rgba(0, 0, 0, .70) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  --rt-text: #ededed;
+  --rt-text-dim: #aaa;
+  --rt-text-out: #ccc;
+  --rt-text-foot: #999;
+  --rt-placeholder: #8a8a8a;
+  --rt-border: transparent;
+  --rt-border-soft: rgba(255, 255, 255, .08);
+  --rt-slot-line: rgba(255, 255, 255, .08);
+  --rt-hover: rgba(255, 255, 255, .10);
 }
 
-#rt-panel .rt-src:not(.has-img) {
-  padding-right: 16px;
+/* ---- 1. 顶栏：默认收起，鼠标进面板才展开 ---- */
+#rt-panel .rt-head {
+  box-sizing: border-box;
+  height: 0;
+  padding: 0 6px 0 8px;
+  overflow: hidden;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: height .4s cubic-bezier(.2, 0, 0, 1), padding .4s cubic-bezier(.2, 0, 0, 1);
+}
+#rt-panel:hover .rt-head,
+#rt-panel:has(:focus-visible) .rt-head {
+  height: 46px;
+  padding: 8px 5px 6px;
 }
 
-#rt-panel .rt-out,
+/* 顶栏里的控件随之淡入（原 .header .left / .right） */
+#rt-panel .rt-head > * {
+  opacity: 0;
+  transition: opacity .3s;
+}
+#rt-panel:hover .rt-head > *,
+#rt-panel:has(:focus-visible) .rt-head > * {
+  opacity: 1;
+}
+
+/* 顶栏两个下拉：原来就是透明底、无边框，只留文字和灰色箭头 */
+#rt-panel .rt-select-button {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: #ddd !important;
+}
+#rt-panel .rt-select-button:hover { background: rgba(255, 255, 255, .10) !important; }
+#rt-panel .rt-select-button[aria-expanded="true"] {
+  border-color: var(--rt-accent) !important;
+  box-shadow: inset 0 0 0 1px var(--rt-accent) !important;
+}
+
+/* ---- 2. 每条译文的操作条（原 .quick-links）：默认高度 0，指针进这条才展开 ---- */
+#rt-panel .rt-acts {
+  box-sizing: border-box;
+  height: 0;
+  margin-top: 0 !important;
+  overflow: hidden;
+  opacity: 0;
+  transition: height .4s cubic-bezier(.2, 0, 0, 1), opacity .3s, margin-top .4s cubic-bezier(.2, 0, 0, 1);
+}
+#rt-panel .rt-slot:hover .rt-acts,
+#rt-panel .rt-acts:hover,
+#rt-panel .rt-slot:has(:focus-visible) .rt-acts {
+  height: 32px;
+  margin-top: .35em !important;
+  opacity: 1;
+}
+
+/* 某条译文的详情展开时，只把**这一条**的操作条留住 ——
+   否则 ⓘ 会跟着操作条一起收起，想再点一下关掉它还得把鼠标挪回那条译文；
+   用 aria-expanded 定位到"是哪一条"，别的条不会被带出来。 */
+#rt-panel .rt-slot:has(.rt-act.rt-detail[aria-expanded="true"]) .rt-acts {
+  height: 32px;
+  margin-top: .35em !important;
+  opacity: 1;
+}
+
+/* 操作图标统一压成 #999，指针上去才亮（#popper-container svg { color: #999 }） */
+#rt-panel .rt-act { color: #999 !important; }
+#rt-panel .rt-act:hover { color: #eee !important; background: rgba(255, 255, 255, .10) !important; }
+#rt-panel .rt-btn svg,
+#rt-panel .rt-act svg,
+#rt-panel .rt-select-button svg { color: #999; }
+
+/* ---- 3. 底部那行状态（原 .legend）：默认 0 高，悬停展开 ---- */
+#rt-panel .rt-foot {
+  box-sizing: border-box;
+  height: 0;
+  padding: 0 16px;
+  overflow: hidden;
+  opacity: 0;
+  border: 0;
+  background: transparent !important;
+  transition: height .4s cubic-bezier(.2, 0, 0, 1), padding .4s cubic-bezier(.2, 0, 0, 1), opacity .3s;
+}
+#rt-panel:hover .rt-foot,
+#rt-panel .rt-foot:has(:focus-visible) {
+  /* 高度按小字号算出来，字号调大也不会把这一行截断 */
+  height: calc(var(--rt-fs-xs, 14px) * 1.7 + 13px);
+  padding: 4px 16px 8px;
+  opacity: 1;
+}
+
+/* ---- 4. 原文 / 译文（.source-text #aaa、.general-result p #ccc） ---- */
 #rt-panel .rt-src {
-  scrollbar-width: none;
+  color: #aaa !important;
+  border-bottom-color: rgba(255, 255, 255, .08) !important;
 }
+#rt-panel .rt-out { color: #ccc !important; }
+#rt-panel .rt-slot-b { color: #ccc !important; }
+#rt-panel .rt-slot-name { color: #ddd !important; }
+#rt-panel .rt-slot-st { color: #8a8a8a; }
+#rt-panel .rt-slot-x { color: #999; opacity: .5; }
 
-#rt-panel .rt-out::-webkit-scrollbar,
-#rt-panel .rt-src::-webkit-scrollbar {
-  display: none;
-}
-
+/* ---- 5. 槽位（原 .result-block）：4px 内边距、8px 圆角、无底色 ---- */
 #rt-panel .rt-slot {
   padding: 4px;
   border-radius: 8px;
-}
-
-#rt-panel .rt-out > .rt-slot {
-  margin: 0;
-}
-
-#rt-panel .rt-diag,
-#rt-panel .rt-foot {
   background: transparent;
 }
-
-#rt-panel .rt-select-button {
-  background: transparent;
-  border-color: transparent;
-  color: #ddd;
+/* 第一条槽位不需要再垫一层，避免原文和译文之间空出双份间距 */
+#rt-panel .rt-out > .rt-slot { margin: 0 !important; }
+#rt-panel .rt-slot + .rt-slot::before {
+  background: rgba(255, 255, 255, .08) !important;
 }
 
-#rt-panel .rt-select-button:hover {
-  background: var(--rt-hover);
+/* ---- 6. 滚动条全部藏掉（原 .body { scrollbar-width: none }） ---- */
+#rt-panel .rt-out,
+#rt-panel .rt-src,
+#rt-panel .rt-diag {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+#rt-panel .rt-out::-webkit-scrollbar,
+#rt-panel .rt-src::-webkit-scrollbar,
+#rt-panel .rt-diag::-webkit-scrollbar {
+  display: none;
 }
 
-#rt-panel .rt-select-button[aria-expanded="true"] {
-  border-color: var(--rt-accent);
-  box-shadow: inset 0 0 0 1px var(--rt-accent);
+/* ---- 7. 诊断区：跟着面板一起透，去掉自己的底色 ---- */
+#rt-panel .rt-diag {
+  background: transparent !important;
+  border-top-color: rgba(255, 255, 255, .08) !important;
+  color: #999;
 }
 
+/* ---- 8. 下拉菜单：同一份 0.7 黑 + 模糊 ---- */
 .rt-select-menu {
-  background: rgba(0, 0, 0, .82);
-  border-color: rgba(255, 255, 255, .10);
+  background: rgba(0, 0, 0, .82) !important;
+  border-color: rgba(255, 255, 255, .10) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
 }
-
-.rt-select-option {
-  color: #ddd;
-}
-
+.rt-select-option { color: #ddd; }
 .rt-select-option:hover,
 .rt-select-option:focus-visible {
-  background: rgba(255, 255, 255, .10);
+  background: rgba(255, 255, 255, .10) !important;
   color: #fff;
 }
 
-#rt-panel :is(.rt-slot-b.err, .rt-slot-st.err, .rt-msg.err, .rt-diag .d-v.err),
-#rt-panel .rt-slot[data-state="fail"] .rt-detail[aria-expanded="false"] {
-  color: var(--rt-glass-error);
-}
-
-#rt-panel :is(.rt-head, .rt-acts, .rt-foot) {
-  max-height: 0;
+/* ---- 9. 配置名行（配置名 + × + 状态）：默认收起，指针进这条译文才展开。
+        位置和原版完全一样：配置名在左、× 紧跟其后、状态靠右；
+        这里只做高度折叠，不动任何子元素的排版 ---- */
+#rt-panel .rt-slot-h {
+  box-sizing: border-box;
+  height: 0;
+  margin-bottom: 0 !important;
   overflow: hidden;
   opacity: 0;
-  transition: max-height .3s cubic-bezier(.2, 0, 0, 1), opacity .2s;
+  transition: height .4s cubic-bezier(.2, 0, 0, 1), margin-bottom .4s cubic-bezier(.2, 0, 0, 1), opacity .3s;
 }
-
-#rt-panel :is(.rt-head, .rt-foot) {
-  padding-block: 0;
-}
-
-#rt-panel .rt-acts {
-  margin-top: 0;
-}
-
-#rt-panel:is(:focus-within, :has(.rt-select-button[aria-expanded="true"])) .rt-head {
-  max-height: 112px;
-  padding-block: 8px 6px;
+#rt-panel .rt-slot:hover .rt-slot-h,
+#rt-panel .rt-slot:has(:focus-visible) .rt-slot-h {
+  /* 这一行的自然高度：正文字号(1.04×--rt-fs) × .72 × 行高 1.6，字号调大也撑得住 */
+  height: calc(var(--rt-fs, 20px) * .72 * 1.04 * 1.6);
+  margin-bottom: .25em !important;
   opacity: 1;
 }
 
-#rt-panel .rt-slot:is(:focus-within, :has(> .rt-diag:not([hidden]))) .rt-acts {
-  max-height: 32px;
-  margin-top: .35em;
-  opacity: 1;
-}
-
-#rt-panel:focus-within .rt-foot {
-  max-height: 96px;
-  padding-block: 4px 8px;
-  opacity: 1;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  #rt-panel:hover .rt-head {
-    max-height: 112px;
-    padding-block: 8px 6px;
-    opacity: 1;
-  }
-
-  #rt-panel .rt-slot:hover .rt-acts {
-    max-height: 32px;
-    margin-top: .35em;
-    opacity: 1;
-  }
-
-  #rt-panel:hover .rt-foot {
-    max-height: 96px;
-    padding-block: 4px 8px;
-    opacity: 1;
-  }
-}
-
-@media (hover: none) or (pointer: coarse) {
-  #rt-panel:focus-within .rt-acts {
-    max-height: 32px;
-    margin-top: .35em;
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #rt-panel :is(.rt-head, .rt-acts, .rt-foot) {
-    transition: none;
-  }
-}`;
+/* ═══════════════════════════════════════════════════════════════
+   可选：原文件里 .query-text { display: none } 是把「原文」整块藏掉的。
+   本插件的原文是可切换的（顶栏那只眼睛），所以默认保留、只压成灰字；
+   想跟原版一样彻底不显示，把下面两行前的注释去掉即可
+   （代价：眼睛按钮就没作用了）。
+   ═══════════════════════════════════════════════════════════════ */
+/*
+#rt-panel .rt-src { display: none !important; }
+*/`;
 
   const setPanelCss = (value) => {
     els.panelCss.value = value;
