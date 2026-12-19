@@ -1412,6 +1412,7 @@ try {
       if (!panel) return null;
       const cs = getComputedStyle(panel);
       const out = panel.querySelector('.rt-out');
+      const head = panel.querySelector('.rt-head');
       return {
         w: Math.round(panel.getBoundingClientRect().width),
         h: Math.round(panel.getBoundingClientRect().height),
@@ -1421,6 +1422,7 @@ try {
         lsVar: cs.getPropertyValue('--rt-ls').trim(),
         lhVar: cs.getPropertyValue('--rt-lh').trim(),
         outFw: out ? getComputedStyle(out).fontWeight : '',
+        headFw: head ? getComputedStyle(head).fontWeight : '',
         outLs: out ? getComputedStyle(out).letterSpacing : '',
         outLh: out ? getComputedStyle(out).lineHeight : '',
         outFs: out ? getComputedStyle(out).fontSize : '',
@@ -1451,7 +1453,7 @@ try {
   check('改「字号」→ 真面板的 --rt-fs 跟着变',
     f30 && f14 && f30.fs === 30 && f14.fs === 14, (f30 && f30.fs) + 'px → ' + (f14 && f14.fs) + 'px');
 
-  // 字间距 / 行距：和字号同排，改完立即驱动真面板正文排版
+  // 文字排版参数改完立即驱动真面板正文。
   await setNum('#s-letterspacing', 2);
   await setNum('#s-lineheight', 2.1);
   await opt.waitForTimeout(250);
@@ -1465,30 +1467,46 @@ try {
   await setNum('#s-lineheight', 1.6);
   await opt.waitForTimeout(200);
 
-  /* 面板字号同一行的粗体开关：UI 同排、默认为关、切换立即驱动预览与存档。 */
+  /* 粗体使用文字排版组内的独立开关行。 */
   const boldRow = await opt.evaluate(() => {
-    const font = document.getElementById('s-font').getBoundingClientRect();
+    const font = document.getElementById('s-font');
     const bold = document.getElementById('s-fontbold');
-    const br = bold.getBoundingClientRect();
-    const label = bold.closest('.font-bold-toggle');
+    const lineHeight = document.getElementById('s-lineheight');
+    const card = bold.closest('.setting.card-inline');
+    const label = card?.querySelector('label[for="s-fontbold"]');
+    const typography = font.closest('.setting-section');
+    const grid = typography.querySelector('.param-grid-2');
+    const lastRow = lineHeight.closest('.numeric-row').getBoundingClientRect();
+    const control = lineHeight.getBoundingClientRect();
     return {
       checked: !!bold.checked,
-      visible: !!(br.width && br.height),
-      sameRow: Math.abs((br.top + br.bottom) / 2 - (font.top + font.bottom) / 2) < 18,
-      label: label ? label.textContent.trim() : ''
+      visible: !!bold.getClientRects().length,
+      separateRow: !!card && typography?.contains(card) && !card.contains(font),
+      label: label?.textContent.trim(),
+      weight: label && getComputedStyle(label).fontWeight,
+      sharedGrid: [font, document.getElementById('s-letterspacing'), lineHeight]
+        .every(field => field.closest('.numeric-row').parentElement === grid),
+      fullRow: Math.abs(lastRow.width - grid.getBoundingClientRect().width) < 1,
+      controlAtEnd: Math.abs(control.right - lastRow.right) < 1 &&
+        Math.abs(control.width - font.getBoundingClientRect().width) < 1,
+      multiplier: lineHeight.querySelector('[slot="suffix"]')?.textContent.trim(),
     };
   });
-  check('粗体开关与面板字号在同一行，默认关闭', boldRow.visible && boldRow.checked === false && boldRow.sameRow, JSON.stringify(boldRow));
-  check('粗体开关带 i18n 文案「粗体」', boldRow.label === '粗体', boldRow.label);
+  check('文字排版复用参数网格，粗体独立成行且默认关闭',
+    boldRow.sharedGrid && boldRow.visible && boldRow.checked === false && boldRow.separateRow, JSON.stringify(boldRow));
+  check('末行的行距独占一行，输入框保持标准宽度并显示倍率后缀',
+    boldRow.fullRow && boldRow.controlAtEnd && boldRow.multiplier === '倍', JSON.stringify(boldRow));
+  check('粗体开关标签本地化并用常规字重', boldRow.label === '粗体' && boldRow.weight === '400', JSON.stringify(boldRow));
 
   await opt.locator('#s-fontbold').click();
   await opt.waitForTimeout(1000);
   const boldPreview = await readPvPanel();
   const boldSaved = await opt.evaluate(async () => (await chrome.storage.local.get('state')).state.settings.fontBold);
-  check('打开粗体：预览面板 --rt-fw=700 且译文 700',
+  check('打开粗体：预览面板译文 700，顶栏保持 400',
     boldPreview && boldPreview.fwVar === '700' && boldPreview.fw === '700' && boldPreview.outFw === '700' &&
-      boldSaved === true,
-    JSON.stringify({ fwVar: boldPreview && boldPreview.fwVar, outFw: boldPreview && boldPreview.outFw, saved: boldSaved }));
+      boldPreview.headFw === '400' && boldSaved === true,
+    JSON.stringify({ fwVar: boldPreview && boldPreview.fwVar, outFw: boldPreview && boldPreview.outFw,
+      headFw: boldPreview && boldPreview.headFw, saved: boldSaved }));
 
   await opt.locator('#s-fontbold').click();
   await opt.waitForTimeout(1000);
@@ -3432,13 +3450,17 @@ try {
   const imgCfgMode = await opt.evaluate(() => {
     const directCard = document.querySelector('#ocr-direct-tools');
     const testCard = document.querySelector('#o-test-field').closest('mdui-card');
+    const directSection = directCard.closest('.setting-section');
+    const testSection = testCard.closest('.setting-section');
     return {
       ocrListHidden: document.querySelector('#ocr-list').hidden,
       imgListHidden: document.querySelector('#imgcfg-list').hidden,
       title: document.querySelector('#ocr-list-title').textContent,
       newHidden: document.querySelector('#btn-ocr-new').hidden,
-      cardsGrouped: !directCard.hidden && directCard.nextElementSibling === testCard &&
-        directCard.parentElement.classList.contains('setting-card-group'),
+      independentGroups: !directSection.hidden && directSection.nextElementSibling === testSection &&
+        [directCard, testCard].every(card => getComputedStyle(card).borderRadius === '16px'),
+      externalInfo: !!directSection.querySelector('.setting-section-header .setting-info'),
+      hasDuplicatePicker: !!directCard.querySelector('mdui-select'),
       directTitle: document.querySelector('#o-name').value,
       titleReadOnly: document.querySelector('#o-name').readOnly,
       titleHostCount: document.querySelectorAll('#ocr-editor-title input, #ocr-editor-title span').length,
@@ -3456,9 +3478,11 @@ try {
   check('左栏标题跟着换', imgCfgMode.title === '图片配置', imgCfgMode.title);
   check('「新建供应商」收起来（图片配置的增删改只在「配置」栏）',
     imgCfgMode.newHidden === true, String(imgCfgMode.newHidden));
-  check('图片请求与测试采用连续卡片，并隐藏外置 OCR 请求字段',
-    imgCfgMode.editorImgCfg && imgCfgMode.cardsGrouped && imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
+  check('图片请求与测试分别使用外置标题及完整圆角，并隐藏外置 OCR 请求字段',
+    imgCfgMode.editorImgCfg && imgCfgMode.independentGroups && imgCfgMode.externalInfo &&
+    imgCfgMode.blocksHidden && imgCfgMode.addFbHidden && imgCfgMode.directTitle === 'bilibili (free)',
     JSON.stringify(imgCfgMode));
+  check('图片详情使用列表选择配置，无第二个选择框', !imgCfgMode.hasDuplicatePicker);
   /* 标题文字只能有一个宿主：换模式若换成另一个元素，字体度量（letter-spacing / 基线行盒）必然细差，
      肉眼就是「同一个头部换个模式名字就错位」。 */
   check('直传模式的标题复用同一个输入框（转只读），没有另起一个元素',
@@ -4038,10 +4062,18 @@ try {
       ([s, b]) => {
         const ed = document.querySelector(s);
         const title = ed.querySelector('h1').getBoundingClientRect();
-        const field = ed.querySelector('.request-heading').getBoundingClientRect();
+        const blocks = document.querySelector(b);
+        const section = blocks.closest('.setting-section');
+        const field = section.querySelector('.setting-section-header').getBoundingClientRect();
+        const card = blocks.closest('mdui-card').getBoundingClientRect();
+        const scroller = ed.closest('.editor-scroll');
+        const sidebar = ed.closest('.tabpanel').querySelector('.sidebar-card');
+        const inset = parseFloat(getComputedStyle(scroller).paddingBottom);
         return {
           titleTop: Math.round(title.top - ed.getBoundingClientRect().top),
-          fieldGap: Math.round(document.querySelector(b).getBoundingClientRect().top - field.bottom)
+          fieldGap: Math.round(card.top - field.bottom),
+          reachesViewport: Math.abs(scroller.getBoundingClientRect().bottom - window.innerHeight) < 1,
+          sidebarInset: inset > 0 && Math.abs(window.innerHeight - sidebar.getBoundingClientRect().bottom - inset) < 1,
         };
       },
       [sel, blocksSel]
@@ -4049,9 +4081,11 @@ try {
   };
   const cfgLayout = await measureEditor('configs', '#editor', '#req-blocks');
   const ocrLayout = await measureEditor('ocr', '#ocr-editor', '#ocr-blocks');
-  check('配置与 OCR 的标题基准及请求标题到请求块的间距一致',
-    Math.abs(cfgLayout.titleTop - ocrLayout.titleTop) <= 2 && Math.abs(cfgLayout.fieldGap - ocrLayout.fieldGap) <= 2,
+  check('配置与 OCR 的页面标题基准一致，外置请求标题与卡片相隔 8px',
+    Math.abs(cfgLayout.titleTop - ocrLayout.titleTop) <= 2 && cfgLayout.fieldGap === 8 && ocrLayout.fieldGap === 8,
     JSON.stringify({cfgLayout, ocrLayout}));
+  check('配置与 OCR 的桌面详情滚动区延伸到视口底部，侧栏保留底部留白',
+    [cfgLayout, ocrLayout].every(layout => layout.reachesViewport && layout.sidebarInset), JSON.stringify({cfgLayout, ocrLayout}));
 
   const headSame = await opt.evaluate(() => {
     const settings = selector => {
@@ -7567,7 +7601,7 @@ try {
       languagePackRequests.some(({url, method}) => method === 'HEAD' && url.endsWith('/ja.json')));
     await language.locator('mdui-menu-item[value="en"]').click();
     await localeOptions.waitForFunction(() =>
-      document.querySelector('#panel-configs .request-heading')?.textContent === 'Requests');
+      document.querySelector('#cfg-request-heading')?.textContent === 'Requests');
     check('重新选 English 迁移旧包，配置测试文案同步切换',
       await localeOptions.locator('#test-text').getAttribute('placeholder') === 'Defaults to Hello, world!' &&
       languagePackRequests.some(({url, method}) => method === 'GET' && url.endsWith('/en.json')));

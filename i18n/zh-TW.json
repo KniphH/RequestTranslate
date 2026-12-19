@@ -62,7 +62,7 @@
     "opt_hist_days_help": "超過天數的紀錄會自動清除；0 表示不依時間清除（仍受上一條的筆數上限限制）。",
     "opt_hist_encrypt_locked": "這條紀錄已加密，但目前金鑰不可用，暫時無法解密。",
     "opt_hist_encrypt_title": "加密翻譯紀錄",
-    "opt_hist_encrypt_help": "開啟後，翻譯紀錄會在本機儲存空間以 AES-GCM 密文保存，可避免其他擴充功能、設定備份、儲存空間匯出或直接讀取磁碟時看到明文。金鑰由本擴充功能保存在 IndexedDB 中且無法匯出；但無法防禦已完全攻陷本擴充功能，或已解鎖瀏覽器的惡意軟體。清除瀏覽器的網站資料會一併刪除金鑰，屆時舊紀錄將無法解密（資料不會被刪除，只會保留為密文）。設定匯出檔仍為明文，且不含翻譯紀錄。",
+    "opt_hist_encrypt_help": "開啟後，翻譯紀錄會以 AES-GCM 加密並儲存在目前的瀏覽器。儲存設定時會移轉既有紀錄。關閉後，可解密的紀錄會以明文儲存。如果加密失敗，受影響的紀錄可能仍以明文儲存，頁面會顯示警告。\n\n金鑰儲存在擴充功能的 IndexedDB 中，無法匯出。遺失金鑰後，相關紀錄將無法解密。擴充功能仍可解密並顯示紀錄，因此瀏覽器或擴充功能遭入侵時，此設定無法保護紀錄。設定備份的密碼保護是獨立選項，備份不含翻譯紀錄。",
     "opt_hist_encrypt_failed": "翻譯紀錄加密的開啟或遷移失敗：金鑰暫時無法使用，紀錄仍以明文保存，並未遺失。請稍後重試；若多次失敗，請檢查瀏覽器是否允許本擴充功能使用 IndexedDB。",
     "opt_hotkey_unset": "未設定",
     "opt_img_badge": "這條填了「圖片請求範本」，截圖翻譯時會走它 (圖片直傳模式)",
@@ -719,6 +719,8 @@
     "opt_panel_css_replace_description": "插入範例會取代編輯器中的 CSS。",
     "opt_unit_chars": "字",
     "opt_unit_history_entries": "筆",
+    "opt_unit_history_days": "天",
+    "opt_unit_multiplier": "倍",
     "popup_file_translate": "檔案翻譯",
     "popup_invalid_image": "無法讀取此圖片。請選擇有效的 JPEG、PNG 或 WebP 圖片。",
     "popup_upload_image": "上傳圖片翻譯"

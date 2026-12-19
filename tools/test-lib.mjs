@@ -2194,9 +2194,9 @@ section('15f. 设置页的「图片配置」那条线也认后备');
       /export function normalizeOcrItem\(f\)/.test(ocr));
   check('占位符排列容许换行',
     /\.chips\{[^}]*flex-wrap:wrap/.test(css));
-  check('直传模式隐藏包含外置 OCR 请求块的整个卡片',
-    /<mdui-card[^>]*id="ocr-request-card"[^>]*>\s*<h2[^>]*>[^<]*<\/h2>\s*<div id="ocr-blocks">/.test(optHtml) &&
-      opt.includes("$('#ocr-request-card').hidden = off"));
+  check('直传模式隐藏外置 OCR 请求分组的标题及卡片',
+    /<section[^>]*id="ocr-request-section"[^>]*>[\s\S]*?<h2[^>]*id="ocr-head"[^>]*>[^<]*<\/h2>[\s\S]*?<mdui-card[^>]*id="ocr-request-card"[^>]*>\s*<div id="ocr-blocks">/.test(optHtml) &&
+      opt.includes("$('#ocr-request-section').hidden = off"));
   check('OCR 的测试结果也走同一个外壳（resultBlockHtml）',
     /els\.ocrTestResult\.innerHTML = resultBlockHtml\(\{/.test(opt));
 
@@ -2266,7 +2266,7 @@ section('15f. 设置页的「图片配置」那条线也认后备');
     opt.includes("T('opt_ui_ocr_list'") && opt.includes("T('opt_img_configs'") && optHtml.includes('id="btn-ocr-new"'));
   check('SVG 和 CSS 技术参考仍默认折叠，图片请求说明位于 Info 内',
     (optHtml.match(/<mdui-collapse-item value="open" class="help-details">/g) || []).length === 2 &&
-    /data-setting-help="opt_image_request_help"[^>]*>\s*<span data-i18n="opt_image_request_title"/.test(optHtml) &&
+    /data-setting-help="opt_image_request_help"[^>]*>\s*<h2[^>]*data-i18n="opt_image_request_title"/.test(optHtml) &&
     !optHtml.includes('id="imgcfg-foot"') &&
     !optHtml.includes('id="btn-dismiss-image-hint"') &&
     !optHtml.includes('id="btn-restore-hints"') &&
@@ -5139,7 +5139,7 @@ await (async () => {
       check('关闭面板不再把固定状态复位', !/panelPinned\s*=\s*false/.test(actionsSrc) &&
         !/panelPinned\s*=\s*false/.test(readFileSync(new URL('../lib/content-dom.js', import.meta.url), 'utf8')));
       check('设置页有「固定面板位置」开关并接到 panelPinned',
-        /<mdui-switch id="s-panelpin"><\/mdui-switch>/.test(optHtmlSrc) &&
+        /<mdui-switch id="s-panelpin"[^>]*data-ui-label="panel_pin_title"/.test(optHtmlSrc) &&
         /sel:\s*'#s-panelpin',\s*key:\s*'panelPinned'/.test(readFileSync(new URL('../options.js', import.meta.url), 'utf8')));
     }
     check('面板 CSS 根节点读取 --rt-fw（默认 400）',
