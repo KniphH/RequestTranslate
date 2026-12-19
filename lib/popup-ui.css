@@ -170,7 +170,6 @@ mdui-card.popup-card {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.popup-controls mdui-menu-item[selected]::part(label) { font-weight: 500; }
 #btn-go { width: 40px; height: 40px; }
 #btn-go:not([disabled]) {
   background: var(--m3-primary);
@@ -264,7 +263,7 @@ mdui-card.popup-card#translation:has(> .popup-request-details:not([hidden])) {
   min-block-size: var(--popup-result-heading-min);
   padding: var(--popup-card-padding-block) var(--popup-card-padding-inline) 0;
 }
-#translation h3 { color: var(--m3-on-surface-variant); font-weight: 500; }
+#translation h3 { color: var(--m3-on-surface-variant); }
 .popup-result-actions { display: flex; align-items: center; flex: none; gap: 2px; }
 .popup-result-body {
   padding: 0 var(--popup-card-padding-inline) var(--popup-card-padding-block);
@@ -282,11 +281,12 @@ mdui-card.popup-card#translation:has(> .popup-request-details:not([hidden])) {
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
 }
-.popup-result .inline-retry { height: 30px; min-width: 0; font-weight: 650; }
+.popup-result .inline-retry { height: 30px; min-width: 0; }
 .popup-error-heading {
   display: flex; justify-content: space-between; align-items: center;
-  gap: 8px; font-size: 14px; font-weight: 650; min-height: 30px;
+  gap: 8px; font-size: 14px; min-height: 30px;
 }
+.popup-error-heading > strong { font-weight: inherit; }
 /* 无配置失败卡的主引导按钮：占满卡片宽度，视觉上与文字重试按钮区分开。 */
 .popup-open-options {
   display: flex;

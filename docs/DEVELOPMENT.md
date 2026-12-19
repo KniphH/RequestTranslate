@@ -4,6 +4,8 @@
 
 面向改这个仓库的人。**README 只讲怎么用，这里讲怎么实现的、怎么验证的。**
 
+界面设计规则见 [UI 设计规范](UI-DESIGN.md)。
+
 扩展运行期完全离线（本地按需构建 MDUI 2.1.5 + 构建期静态 Iconify 图标 + 6 套 M3 色板）；可直接「加载解压缩的扩展」，构建与打包脚本通过 devDependencies（esbuild 等）生成静态产物并压缩发布包。
 
 ---
@@ -286,7 +288,7 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 - **「机制坏了」和「里面没图」分开报**：读不到剪切板（浏览器没放开权限）不会冒充「剪切板里没有图片」。
 - **图片直传时「翻图用哪条配置」是独立选中的**：勾了「禁用外置 OCR」后，设置页 OCR 栏左栏整栏换成「图片配置」，那是 `state.configs` 的**过滤视图**（判据只有一个：`canTranslateImage` —— 图片请求模板非空），选中项存在 `state.ocr.imageConfigId`，跟顶栏那条 `activeConfigId` 互不影响。**不是另一份配置数据** —— 增删改只在「配置」栏（`＋ 新建配置` 在直传模式下收起）。这样翻图前不用先回顶栏把配置切成支持视觉的那条，也不会把图误发给纯文字接口。选错了不会炸：`background.js` 走 `pickRequestConfig()`，`imageConfigId` 指向的那条 `imageRequest` 若是空的（或那 id 已不存在），自动回退到顶栏那条。左栏切换由 `renderOcrDisabled()` 一处收口（`#ocr-editor.is-imgcfg` 那几条 CSS 负责把右边供应商字段压掉，只留一句说明）。
 - **同一份列表在面板顶栏也有一个入口**：图片那一屏顶栏的下拉列的就是这批配置（`ready` 消息里每条带 `img` 标志），选中的也是 `state.ocr.imageConfigId` —— 在那拨一下等于回设置页改选中项，所以拨完要写回存档（见上面「顶栏那个配置下拉有两种模式」）。判据收在 `lib/store.js` 的 `canTranslateImage` 一处，`content.js` 里那份 `imageCapable()` 是镜像（content script 不能 import，`test-lib` 有同形断言钉着）。
-- **OCR 栏那块「测试」和「请求预览」在直传模式下会换对象**：不测这条 OCR 供应商，改测左栏选中的那条**图片配置的「图片请求模板」**（`runImageTranslate`，和 `runOcr` 共用 `buildOcrRequest` 那套图片占位符装配，差别只在措辞按「译文」）。理由：勾上之后这条路原本没有任何地方能试 —— 只能右键截一张图才知道配没配对。实现上是**同一块 UI**（`#o-test-field` / `.preview` 在 `.is-imgcfg` 下不藏，其余 `.field` 照旧隐藏），只是换标签 / 换提示 / 换数据源；CSS 里那条 `> .field:not(#o-test-field)` 就是为了放它过去。**换对象的三处都得跟着刷**：勾开关、切回 OCR 页签、点左栏另一条（后两处顺手把上次的测试结果收起来 —— 那已经不是这条的了）。
+- OCR 供应商和图片配置详情共用 `#o-test-field` 及其请求预览。直传模式通过 `runImageTranslate` 测试选中配置的图片请求模板。`renderOcrDisabled()` 切换请求分组及其外置标题，并更新测试标题。切换模式、返回 OCR 页签或选择其他配置后，刷新预览并收起上一条配置的测试结果。
   - 「用不上的字段压暗」那条 `.is-off` 规则**已经删掉**：它和 `.is-imgcfg` 是同一个开关 toggle 的，而供应商字段早被整栏 `display: none` 了，压暗只剩「测试」和请求预览两块挨着 —— 那两块这时**还在用**，看着像被禁用、点了没反应。`e2e-ui` 用 `getComputedStyle().opacity` 钉着「两种模式下都是 1」。
 - **`↻` 重发的是「刚才那张图」**：截图那一步就失败（含直传）时 `currentText` 还是空串，重试入口是 `content.js` 的 `retryShot()`。直传那张图 content 自己存着（`lastOcr.image`，见 `translate`），本地重发；OCR 那两条路（剪切板 / 框选）图从来没进过页面，发 `{type:'ocr', reuse:true}` 让后台接着用**上一次真正用过的那张**（`background.js` 里端口作用域的那个 `lastShot`），而不是再读一遍剪切板。旧实现发的是不带图的 `{type:'ocr'}`，后台只能去读剪切板 —— 用户在那之后复制了别的东西，重试就发了一张毫不相干的图（kniph 报的）。只有真拿到图才写 `lastShot`（失败那几次不算）；MV3 的 SW 被回收 / 端口重建后它会空，那时退回读剪切板。两条路都由 `test-lib` 第 27 节 + `e2e-ui` 第 10 节（**重试前把剪切板换成另一张**再断言发出去的还是原来那张）钉着。
 - **直传那一屏的原文区贴的就是那张截图本身**（`renderSrcImage`）：原文就是图，贴文字没意义。OCR 中转那条路原文是认出来的文字，照旧贴文字 —— 所以 `renderSrcImage` **只有一个调用点**（`test-lib` 钉着）。页面 CSP 可能挡住 `data:` 图：`img` 的 `error` 一到就撤掉图、只留那句「没有先做外置 OCR」（说明不能丢，它是「这段原文为什么是张图」的唯一交代）。图有 11em 高度上限，`.rt-src.has-img` 把容器那条 6em 上限抬到 14em —— 不然图和那句话挤不进去。
@@ -419,12 +421,10 @@ Bing 网页版翻译是**两步**：先 GET `bing.com/translator`，从 630KB �
 设置页的说明文字很多，kniph 2026-10-14 说「这种注释太多了」。现在的做法**不是**逐条给「不再显示」按钮，
 而是把长说明收进一个**可搜索的说明目录**，页面上只留标题。
 
-- 设置项的长说明写成 `data-setting-help="<一个或多个 key>"`（挂在 `.card-label` 上，**空格分隔多个 key**），
+- 设置项和分组标题的长说明写成 `data-setting-help="<一个或多个 key>"`（挂在 `.card-label` 或 `.setting-section-title` 上，空格分隔多个 key），
   页面不直接显示；`bindSettingHelp()`（`options.js`）给每个这样的标签补一颗 ⓘ，点开走 `showActionDialog()`
   弹出来。取文案的是 `settingHelp(keys)` —— `split(' ')` 后逐条 `T()`、顺手剥掉 `<code>` 标签，多条之间换行。
-- **搜索也读同一份文案**：`lib/options-navigation.js` 的 `bindSettingsDirectory()` 把每个 `.setting` 的标题、
-  控件别名（`aliases`）和 `data-setting-help` 的内容一起拼成检索串 ——「凭据」「合并」这种词能搜到对应设置项，
-  靠的就是说明文字入了索引。**新加说明只写 `data-setting-help`，别另起一套**。
+- `lib/options-navigation.js` 的 `bindSettingsDirectory()` 用卡片或标题操作行的标签、控件别名（`aliases`）和 `data-setting-help` 构建索引。外置标题通过卡片的 `aria-labelledby` 参与检索。
 - **全站只剩一条能收的说明**：图片直传那块页脚的 `#imgcfg-foot`（`data-hint="imgcfg-foot"`）。它进存档
   `settings.hiddenHints`，旁边那颗 `#btn-dismiss-image-hint`（「不再显示」）收掉它，收掉之后 OCR 栏顶上
   出现 `#btn-restore-hints`（「恢复提示」）可以再放回来 —— `syncImageConfigUi()` 一起管这三者的显隐。

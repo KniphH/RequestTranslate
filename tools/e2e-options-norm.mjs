@@ -49,7 +49,7 @@ try {
     return page.evaluate(sel => {
       const ed = document.querySelector(sel);
       const title = ed?.querySelector('.editor-title');
-      const card = ed?.querySelector('mdui-card.detail-card:not([hidden])');
+      const card = ed && [...ed.querySelectorAll('mdui-card.detail-card')].find(el => el.getClientRects().length);
       const titleCard = title?.closest('.editor-title-card');
       if (!ed || !titleCard || !card) return { ok: false, reason: 'missing' };
       const titleRect = titleCard.getBoundingClientRect();
@@ -140,26 +140,27 @@ try {
   await page.locator('#settings-categories [data-category="translation"]').click();
   await page.waitForTimeout(120);
 
-  // Translation: 3 inline cards, symmetric number padding (no suffix on #s-max)
+  // Translation: 3 inline cards and a localized character-count suffix.
   const transGeom = await page.evaluate(() => {
     const cards = [...document.querySelectorAll('.set-group[data-category="translation"] .setting')];
     const maxField = document.getElementById('s-max');
     const cRect = maxField.shadowRoot.querySelector('[part="container"]').getBoundingClientRect();
     const iRect = maxField.shadowRoot.querySelector('input').getBoundingClientRect();
+    const suffix = maxField.querySelector('[slot="suffix"]');
+    const sRect = suffix?.getBoundingClientRect();
     const entry = document.getElementById('lang-map-entry');
     return {
       cardCount: cards.length,
       heights: cards.map(c => Math.round(c.getBoundingClientRect().height)),
-      maxHasSuffix: maxField.hasAttribute('suffix'),
-      leftPad: Math.round(iRect.left - cRect.left),
-      rightPad: Math.round(cRect.right - iRect.right),
+      maxSuffix: suffix?.textContent.trim(),
+      suffixFits: sRect && iRect.right <= sRect.left + 1 && sRect.right <= cRect.right + 1,
       widthMax: Math.round(maxField.getBoundingClientRect().width),
       hasInfoButton: Boolean(entry.querySelector('.setting-info'))
     };
   });
   assert.equal(transGeom.cardCount, 3, 'Translation settings must retain 3 inline cards');
-  assert.equal(transGeom.maxHasSuffix, false, '#s-max must not have a suffix');
-  assert.ok(Math.abs(transGeom.leftPad - transGeom.rightPad) <= 2, `Un-suffixed number padding must be symmetric: L=${transGeom.leftPad}, R=${transGeom.rightPad}`);
+  assert.equal(transGeom.maxSuffix, '字', '#s-max must show the localized character-count suffix');
+  assert.equal(transGeom.suffixFits, true, 'The character-count suffix must fit without overlapping the input');
   assert.equal(Math.max(...transGeom.heights) - Math.min(...transGeom.heights) <= 2, true, `All 3 translation cards must match height: ${JSON.stringify(transGeom.heights)}`);
   await shot(page, 'settings-translation-1280');
 

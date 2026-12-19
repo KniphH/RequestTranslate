@@ -61,6 +61,40 @@ try {
   const clearDisabled = await page.locator('#btn-clear-history').evaluate((el) => Boolean(el.disabled && el.hasAttribute('disabled')));
   assert.equal(clearDisabled, true, 'empty history must disable clear button');
   assert.equal((await page.locator('#history-count').textContent()).trim(), '0 条');
+  assert.equal(await page.locator('#history-title + .counts#history-count').count(), 1);
+  assert.equal(await page.locator('#s-historydays > [slot="suffix"]').textContent(), '天');
+  const measureLimits = () => page.locator('.history-limits-grid').evaluate((group) => {
+    const [first, second] = group.children;
+    const left = first.getBoundingClientRect();
+    const right = second.getBoundingClientRect();
+    const firstStyle = getComputedStyle(first);
+    const secondStyle = getComputedStyle(second);
+    return {
+      sameRow: Math.abs(left.top - right.top) < 1,
+      horizontalGap: right.left - left.right,
+      verticalGap: right.top - left.bottom,
+      background: getComputedStyle(group).backgroundColor,
+      cardBackgrounds: [firstStyle.backgroundColor, secondStyle.backgroundColor],
+      corners: [firstStyle.borderTopLeftRadius, firstStyle.borderBottomLeftRadius,
+        secondStyle.borderTopLeftRadius, secondStyle.borderBottomLeftRadius],
+    };
+  });
+  const transparent = 'rgba(0, 0, 0, 0)';
+  const desktopLimits = await measureLimits();
+  assert.ok(desktopLimits.sameRow && Math.abs(desktopLimits.horizontalGap) < 1);
+  assert.notEqual(desktopLimits.background, transparent);
+  assert.deepEqual(desktopLimits.cardBackgrounds, [transparent, transparent]);
+  await page.locator('#settings-search input').fill('无法导出');
+  await page.locator('#settings-results .settings-entry').filter({ hasText: '加密历史记录' }).click();
+  const encryptionInfo = page.locator('[data-setting-help="opt_hist_encrypt_help"] .setting-info');
+  await encryptionInfo.click();
+  await page.locator('#confirm-action[open]').waitFor();
+  const encryptionHelp = await page.locator('#confirm-description').textContent();
+  assert.match(encryptionHelp, /AES-GCM/);
+  assert.match(encryptionHelp, /可能仍以明文保存/);
+  await page.locator('#confirm-cancel').click();
+  await page.locator('#confirm-action').waitFor({ state: 'hidden' });
+  await page.locator('#settings-search-clear').click();
 
   // 2. Single item + legacy record without src
   await page.evaluate(async () => {
@@ -76,6 +110,18 @@ try {
   assert.equal(await page.locator('#history-list .h-src').count(), 0, 'legacy entry missing src must not render empty .h-src');
   assert.equal(await page.locator('#btn-clear-history').evaluate((el) => !el.disabled), true);
   assert.equal((await page.locator('#history-count').textContent()).trim(), '1 条');
+  const encryptionSwitch = page.locator('#s-historyencryption');
+  await encryptionSwitch.click();
+  await page.waitForFunction(async () => {
+    const { state } = await chrome.storage.local.get('state');
+    return state.settings.historyEncryption && state.history[0]?.__rtEnc === 1;
+  });
+  assert.match(await page.locator('#history-list .history-item').first().textContent(), /Legacy only translation/);
+  await encryptionSwitch.click();
+  await page.waitForFunction(async () => {
+    const { state } = await chrome.storage.local.get('state');
+    return !state.settings.historyEncryption && state.history[0]?.dst === 'Legacy only translation';
+  });
 
   // 3. Multi-item responsive desktop filling, item hierarchy, expand/collapse, full copy/redo & search
   const longSrc = 'Line1 超长原文第一行\nLine2 第二行保留换行\nLine3 第三行继续延长用于触发折叠开关\nLine4 第四行完整内容务必在搜索和重翻时完整保留';
@@ -262,10 +308,15 @@ try {
   }, port);
   await page.waitForFunction(() => (document.getElementById('history-count')?.textContent || '').includes('entries'));
   assert.equal(await page.locator('#btn-clear-history').getAttribute('aria-label'), 'Clear history');
+  assert.equal(await page.locator('#s-historydays > [slot="suffix"]').textContent(), 'days');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(150);
   await page.locator('#history-list').waitFor({ state: 'visible' });
+  const mobileLimits = await measureLimits();
+  assert.ok(!mobileLimits.sameRow && Math.abs(mobileLimits.verticalGap - 3) < 1);
+  assert.deepEqual(mobileLimits.corners, ['16px', '5px', '5px', '16px']);
+  assert.notEqual(mobileLimits.cardBackgrounds[0], transparent);
   const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(mobileOverflow <= 1, `mobile horizontal overflow: ${mobileOverflow}`);
   assert.equal(errors.length, 0, `unexpected page errors: ${errors.join('; ')}`);

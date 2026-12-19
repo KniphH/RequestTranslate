@@ -5,6 +5,11 @@
   --mono: "Cascadia Mono", Consolas, monospace;
   --body: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
   --mdui-shape-corner-extra-small: 8px;
+  --mdui-typescale-title-medium-weight: 400;
+  --mdui-typescale-title-small-weight: 400;
+  --mdui-typescale-label-large-weight: 400;
+  --mdui-typescale-label-medium-weight: 400;
+  --mdui-typescale-label-small-weight: 400;
   color-scheme: light;
 }
 /* 日文界面优先使用 Windows 自带的 Yu Gothic UI / Meiryo，比雅黑回退更自然；
@@ -48,11 +53,12 @@ input:not([type=checkbox]):not([type=file]), textarea {
 textarea { resize: vertical; }
 
 p, h1, h2, h3 { margin: 0; }
-h1 { font-size: 26px; line-height: 1.24; font-weight: 680; letter-spacing: -.02em; overflow-wrap: anywhere; }
-h2 { font-size: 16px; font-weight: 660; letter-spacing: -.01em; }
-h3 { font-size: 14px; font-weight: 650; }
+h1, h2, h3, h4, h5, h6 { font-weight: 400; }
+h1 { font-size: 26px; line-height: 1.24; letter-spacing: -.02em; overflow-wrap: anywhere; }
+h2 { font-size: 16px; letter-spacing: -.01em; }
+h3 { font-size: 14px; }
 small, .subtle { font-size: 12px; color: var(--muted); }
-label.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--text); min-width: 0; }
+label.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 12.5px; color: var(--text); min-width: 0; }
 label.field :is(input, textarea) { font-size: 14px; font-weight: 400; color: var(--ink); }
 code, pre, .mono { font-family: var(--mono); }
 mdui-collapse { display: block; }
@@ -61,7 +67,7 @@ mdui-collapse-item { display: block; }
   display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 34px;
   padding-block: 4px; padding-inline-start: 0; padding-inline-end: 6px;
   border: 0; border-radius: 8px; background: transparent;
-  color: var(--text); font-size: 12.5px; font-weight: 500; cursor: pointer;
+  color: var(--text); font-size: 12.5px; cursor: pointer;
 }
 .collapse-trigger:hover:not(:disabled) { background: transparent; color: var(--ink); }
 .collapse-trigger .icon { transition: transform .2s var(--mdui-motion-easing-standard, cubic-bezier(.2, 0, 0, 1)); }
@@ -225,7 +231,7 @@ mdui-dialog[fullscreen]::part(panel) {
   background: var(--m3-surface-container-high);
   color: var(--ink);
 }
-mdui-dialog::part(headline) { font-size: 20px; font-weight: 660; line-height: 1.35; color: var(--ink); }
+mdui-dialog::part(headline) { font-size: 20px; line-height: 1.35; color: var(--ink); }
 mdui-dialog::part(body) { color: var(--text); font-size: 14px; }
 mdui-dialog::part(action) { gap: 8px; }
 

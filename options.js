@@ -3380,10 +3380,7 @@ function imageTestConfig() {
 function renderImageConfigList() {
   const list = imageConfigs();
   els.imgcfgList.innerHTML = '';
-  const select = $('#image-config-select');
   $('#ocr-count').textContent = list.length;
-  setSelectItems(select, list.map(config => ({ value: config.id, text: config.name })));
-  select.disabled = !list.length;
   syncImageConfigUi(list.length > 0);
 
   // 一条都没有：把引导摊在列表里，别只留个空框
@@ -3408,7 +3405,6 @@ function renderImageConfigList() {
     scheduleSave();
   }
 
-  setSingleValue(select, state.ocr.imageConfigId);
   const config = imageTestConfig();
   const imageName = config.name;
   const item = imageItem(config);
@@ -3500,9 +3496,8 @@ function renderOcrDisabled() {
   els.ocrList.hidden = off;
   els.imgcfgList.hidden = !off;
   els.ocrListTitle.textContent = off ? T('opt_img_configs', '图片配置') : T('opt_ui_ocr_list', 'OCR 列表');
-  $('#ocr-request-card').hidden = off;
-  $('#ocr-direct-tools').hidden = !off;
-  $('#image-config-picker').hidden = !off;
+  $('#ocr-request-section').hidden = off;
+  $('#ocr-direct-section').hidden = !off;
   els.btnOcrRename.hidden = off;
   $('#o-save-status').hidden = off;
   // 图片配置不能在 OCR 栏新建 —— 数据只有一份，维护入口也只留一个
@@ -3664,11 +3659,6 @@ function bindOcr() {
       event.preventDefault();
       imageSource.click();
     }
-  });
-  $('#image-config-select').addEventListener('change', event => {
-    if (!keepSingleValue(event.target, state.ocr.imageConfigId)) return;
-    toggleImgSlotConfig(event.target.value, {force: true, redraw: false});
-    selectImageConfig(event.target.value);
   });
 
   els.oName.addEventListener('input', () => {
@@ -4378,7 +4368,7 @@ function settingHelpLabel(label) {
 }
 
 function updateSettingHelpLabels(root = document) {
-  for (const label of root.querySelectorAll('.card-label[data-setting-help]')) {
+  for (const label of root.querySelectorAll('[data-setting-help]')) {
     const button = label.querySelector('.setting-info');
     if (!button) continue;
     setUiLabel(button, settingHelpLabel(label));
@@ -4386,13 +4376,13 @@ function updateSettingHelpLabels(root = document) {
   for (const field of root.querySelectorAll('mdui-text-field[type=number]')) {
     const label = field.id ? root.querySelector(`label[for="${field.id}"]`) : null;
     const text = label?.textContent.trim();
-    const suffix = field.getAttribute('suffix');
+    const suffix = field.getAttribute('suffix') || field.querySelector(':scope > [slot=suffix]')?.textContent.trim();
     if (text) field.setAttribute('aria-label', suffix ? `${text} (${suffix})` : text);
   }
 }
 
 function bindSettingHelp(root) {
-  for (const label of root.querySelectorAll('.card-label[data-setting-help]')) {
+  for (const label of root.querySelectorAll('[data-setting-help]')) {
     const name = settingHelpLabel(label);
     const button = document.createElement('mdui-button-icon');
     button.variant = 'standard';
@@ -4884,7 +4874,7 @@ function renderHistory() {
   const harvestedByIndex = harvestHistoryExpanded(list);
 
   if (!all.length) {
-    list.innerHTML = '<p class="hint">' + inline(T('opt_hist_empty', '暂无翻译记录。')) + '</p>';
+    list.innerHTML = '<p class="hint history-empty">' + inline(T('opt_hist_empty', '暂无翻译记录。')) + '</p>';
     lastHistoryRender = null;
     return;
   }
@@ -6781,8 +6771,7 @@ async function persist(showStatus = true) {
 }
 function syncImageConfigUi(hasConfigs) {
   const direct = state.ocr.disabled;
-  const meta = $('#image-source-meta');
-  meta.hidden = !direct || !hasConfigs;
+  $('#ocr-direct-tools').hidden = !direct || !hasConfigs;
   const unavailable = direct && !hasConfigs;
   els.ocrTestBtn.disabled = unavailable;
   $('#image-test-unavailable').hidden = !unavailable;
