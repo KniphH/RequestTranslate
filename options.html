@@ -323,6 +323,28 @@
               </div>
             </section>
 
+            <section class="setting-section" aria-labelledby="text-filter-title">
+              <div class="setting-section-header">
+                <div class="setting-section-title">
+                  <h2 id="text-filter-title" data-i18n="opt_text_filter_title">文本筛选</h2>
+                </div>
+              </div>
+              <mdui-card variant="filled" class="setting card-wide text-filter-card" aria-labelledby="text-filter-title">
+                <div class="card-control">
+                  <div class="text-filter-option">
+                    <mdui-select id="s-ignore-langs" multiple variant="outlined" label="忽略指定语言" data-i18n-label="opt_ignore_langs">
+                      <span slot="end-icon" data-ui-icon="chevron"></span>
+                    </mdui-select>
+                    <p class="hint" data-i18n="opt_ignore_langs_desc">如果划选的文本当中包含所选语言，则不显示翻译按钮或翻译结果。</p>
+                  </div>
+                  <div class="text-filter-option">
+                    <mdui-checkbox id="s-ignore-chars"><span data-i18n="opt_ignore_chars">忽略字符</span></mdui-checkbox>
+                    <p class="hint" data-i18n="opt_ignore_chars_desc">如果划选的文本全部都是由数字、点、括号、空格、横线、加号和圆点（即·，多用于密码框）组成的，则不显示翻译按钮或翻译结果。</p>
+                  </div>
+                </div>
+              </mdui-card>
+            </section>
+
             <section class="setting-section" aria-labelledby="shortcut-title">
               <div class="setting-section-header">
                 <div class="setting-section-title">
@@ -376,6 +398,11 @@
               <mdui-card variant="filled" class="setting card-inline">
                 <div class="card-label" data-setting-help="opt_target_language_help"><label for="s-lang" data-i18n="popup_lang_title">目标语言</label></div>
                 <div class="card-control"><mdui-select id="s-lang" variant="outlined"><span slot="end-icon" data-ui-icon="chevron"></span></mdui-select></div>
+              </mdui-card>
+
+              <mdui-card variant="filled" class="setting card-inline">
+                <div class="card-label" data-setting-help="opt_second_language_help"><label for="s-second-lang" data-i18n="opt_second_language">第二语言</label></div>
+                <div class="card-control"><mdui-select id="s-second-lang" variant="outlined"><span slot="end-icon" data-ui-icon="chevron"></span></mdui-select></div>
               </mdui-card>
 
               <mdui-card variant="filled" class="setting card-inline setting-link-card" id="lang-map-entry">
@@ -686,6 +713,7 @@
 <script src="lib/panel-core.js" defer></script>
 <!-- 效果预览直接加载网页 content 栈：同一个面板实例代码，不再在设置页复制一套实现 -->
 <script src="lib/protocol.js" defer></script>
+<script src="lib/lang-detect.js" defer></script>
 <script src="lib/content-state.js" defer></script>
 <script src="lib/content-dom.js" defer></script>
 <script src="lib/content-panel.js" defer></script>

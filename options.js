@@ -2,6 +2,8 @@
  * 设置页逻辑
  */
 
+import './lib/lang-detect.js';
+
 /* 样式表来自 lib/panel-core.js（唯一真相源，它先于 options.js 加载）：
    const { PANEL_CSS } = window.RTPanelCore; */
 import {
@@ -76,7 +78,7 @@ import { runRequest, previewRequest } from './lib/engine.js';
 import { localizeResult } from './lib/localize.js';
 import { fillUiIcons, uiIcon } from './lib/ui-icons.js';
 import { bindCodeEditor, refreshCodeEditor, forgetCodeEditors } from './lib/code-editor.js';
-import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, focusWhenReady, syncTooltips, bindClippedTextTooltip, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
+import { newMenuItem, setSelectItems, keepSingleValue, setSingleValue, setMultiValue, keepMultiValue, focusWhenReady, syncTooltips, bindClippedTextTooltip, showSnackbar, isCollapseOpen, setCollapseOpen, bindCollapseA11y } from './lib/mdui-helpers.js';
 import { NEW_TRANSLATION_REQUEST, requestFields, updateRequestField, variableReference } from './lib/request-fields.js';
 import {
   bindOptionsNavigation, bindSettingsDirectory, closeOptionsDetail, compactOptions,
@@ -84,7 +86,7 @@ import {
 } from './lib/options-navigation.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
 import { ADAPTERS } from './lib/adapters.js';
-import { BUILTIN_VAR_HINTS, VAR_HINT_KEYS, TARGET_PRESETS, orderedLangCodes, defaultTargetNames, langDisplayName, isSecretVar, modelCandidates, modelVarFor } from './lib/template.js';
+import { BUILTIN_VAR_HINTS, VAR_HINT_KEYS, TARGET_PRESETS, FILTER_LANGS, orderedLangCodes, defaultTargetNames, langDisplayName, isSecretVar, modelCandidates, modelVarFor } from './lib/template.js';
 import {
   toDataUrl,
   pickImageMime
@@ -158,6 +160,8 @@ const els = {
   backupDialog: $('#backup-dialog'),
   langMapDialog: $('#lang-map-dialog'),
   langSelect: $('#s-lang'),
+  secondLang: $('#s-second-lang'),
+  ignoreLangs: $('#s-ignore-langs'),
   // OCR
   ocrList: $('#ocr-list'),
   // 勾了「禁用外置 OCR」时，左栏换成这个 —— 列的是「填了图片请求模板」的配置
@@ -2582,6 +2586,7 @@ $('#btn-duplicate').addEventListener('click', () => {
   });
 
   $('#btn-test').addEventListener('click', runTest);
+  els.testText.addEventListener('input', updatePreview);
   els.testText.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     /* **输入法组字中不能当回车用**：用拼音/五笔选词时按回车是「确认候选」，
@@ -2639,6 +2644,7 @@ function bindTemplateBox(el) {
 /* ---- 预览 ---- */
 
 let previewTimer = null;
+let previewSeq = 0;
 
 /**
  * 两栏（配置 / OCR）预览共用的骨架 —— 功能一样，长相就必须一样。
@@ -2724,7 +2730,25 @@ function blockTitle(i) {
 
 function updatePreview() {
   clearTimeout(previewTimer);
-  previewTimer = setTimeout(() => {
+  const seq = ++previewSeq;
+  previewTimer = setTimeout(async () => {
+    // 预览必须和点「测试」那一瞬间真正发出去的一致：同样的测试原文、同样的上下文、
+    // 同样的第二语言判断。测试原文没填时测试默认发 Hello, world!，这里也用同一段。
+    const typedText = els.testText ? els.testText.value.trim() : '';
+    const sampleText = typedText || 'Hello, world!';
+    const testCtx = { url: location.href, title: T('opt_test_page', 'RequestTranslate 测试') };
+    let effectiveTarget = state.settings.targetLang || '';
+    const detect = globalThis.RTLangDetect;
+    const secondLang = String(state.settings.secondLang || '').trim().toUpperCase();
+    if (detect && secondLang && secondLang !== 'OFF') {
+      try {
+        effectiveTarget = detect.resolveTargetLang(
+          state.settings.targetLang, state.settings.secondLang, await detect.detectLang(sampleText)
+        );
+      } catch (_) { /* 检测失败按主目标语言预览 */ }
+    }
+    if (seq !== previewSeq) return;
+
     const nodes = [...els.blocks.querySelectorAll('.req-block')];
     if (!nodes.length) {
       els.preview.textContent = T('opt_t_noreq', '(没有请求)');
@@ -2735,17 +2759,14 @@ function updatePreview() {
     let vars;
     let ivars;
     try {
-    vars = buildVars(state, T('opt_sample_text', 'Hello, world! 这是一段示例文本。'), {
-        url: 'https://example.com/page',
-        title: T('opt_sample_page', '示例页面')
-      });
+      vars = buildVars(state, sampleText, testCtx, effectiveTarget);
       ivars = buildVars(state, '', {
-        url: 'https://example.com/page',
+        url: location.href,
         title: T('opt_sample_page', '示例页面'),
         image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=='
       });
     } catch {
-      vars = { text: 'Hello, world!' };
+      vars = { text: sampleText };
       ivars = { image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==' };
     }
 
@@ -2794,14 +2815,27 @@ async function runTest() {
     const chain = requestChain(cfg);
   let vars;
   try {
-    vars = buildVars(state, text, { url: location.href, title: T('opt_test_page', 'RequestTranslate 测试') });
+    const detect = globalThis.RTLangDetect;
+    const ctx = { url: location.href, title: T('opt_test_page', 'RequestTranslate 测试') };
+    let effectiveTarget = state.settings.targetLang || '';
+    const secondLang = String(state.settings.secondLang || '').trim().toUpperCase();
+    if (detect && secondLang && secondLang !== 'OFF') {
+      try {
+        effectiveTarget = detect.resolveTargetLang(
+          state.settings.targetLang, state.settings.secondLang, await detect.detectLang(text)
+        );
+      } catch (_) {}
+    }
+    vars = buildVars(state, text, ctx, effectiveTarget);
   } catch {
     vars = { text };
   }
 
   /* 先把整条链要发什么排出来：每条请求自己的模板 / 管模型的变量 / 候选列表。
      **在循环外一次算好**，这样徽章里的「一共几次」和实际发出去的次数是同一份数。 */
-  const plan = chain.map((item) => ({ item, ...planRequestAttempts(item, vars, {}) }));
+  const plan = chain.map((item) => {
+    return { item, ...planRequestAttempts(item, vars, {}) };
+  });
   const total = plan.reduce((n, p) => n + p.attempts.length, 0);
   const rotating = total > plan.length;
 
@@ -3993,6 +4027,31 @@ const SETTING_MAP = [
     load: (v) => v !== false, save: (el) => !!el.checked
   },
   {
+    sel: '#s-ignore-langs', key: 'ignoreLangs', kind: 'multi',
+    load: (v) => cleanIgnoreLangs(v),
+    save: (el, value) => cleanIgnoreLangs(value)
+  },
+  {
+    sel: '#s-ignore-chars', key: 'ignoreChars', kind: 'checked',
+    load: (v) => v !== false, save: (el) => !!el.checked
+  },
+  {
+    sel: '#s-second-lang', key: 'secondLang', kind: 'value',
+    load: (v) => {
+      const raw = String(v == null ? '' : v).trim().toUpperCase();
+      const base = raw.split('-')[0];
+      if (raw && raw !== 'OFF' && FILTER_LANGS.includes(raw)) return raw;
+      if (raw !== 'ZH-HANS' && raw !== 'ZH-HANT' && base && FILTER_LANGS.includes(base)) return base;
+      return 'off';
+    },
+    save: (el) => {
+      const v = String(el.value || 'off').trim().toUpperCase();
+      return v && v !== 'OFF' && FILTER_LANGS.includes(v) ? v : 'off';
+    },
+    // 第二语言决定预览里 {{target}} 是否切换，改完立刻刷预览
+    after: () => updatePreview()
+  },
+  {
     sel: '#s-slotinsert', key: 'slotInsert', kind: 'value',
     load: (v) => (v === 'head' ? 'head' : 'tail'),
     save: (el) => (el.value === 'head' ? 'head' : 'tail')
@@ -4113,6 +4172,19 @@ const SETTING_MAP = [
     after: () => renderPreview()
   }
 ];
+
+function cleanIgnoreLangs(value) {
+  const valid = new Set(FILTER_LANGS);
+  const seen = new Set();
+  const raw = Array.isArray(value) ? value : [];
+  return raw
+    .map((code) => String(code == null ? '' : code).trim().toUpperCase())
+    .filter((code) => {
+      if (!valid.has(code) || seen.has(code)) return false;
+      seen.add(code);
+      return true;
+    });
+}
 
 /**
  * 「新选配置放哪边」那一行的显隐。
@@ -4381,10 +4453,14 @@ function syncPanelHeightMode() {
 }
 
 function renderSettings() {
+  fillIgnoreLangOptions();
+  fillSecondLangOptions();
   for (const row of SETTING_MAP) {
     const el = $(row.sel);
     const v = row.load(state.settings[row.key]);
+    const isMultiSelect = el.tagName === 'MDUI-SELECT' && (el.multiple || el.hasAttribute('multiple'));
     if (row.kind === 'checked') el.checked = v;
+    else if (isMultiSelect) setMultiValue(el, v);
     else if (el.tagName === 'MDUI-SELECT' || el.tagName === 'MDUI-SEGMENTED-BUTTON-GROUP') setSingleValue(el, v);
     else el.value = String(v ?? '');
   }
@@ -4394,6 +4470,7 @@ function renderSettings() {
   refreshCodeEditor(els.trigSvg);
 
   renderTargetLang();
+  renderSecondLang();
   renderSettingsChoices();
   updateContextMenuLabels();
   updateTriggerSvgMsg();
@@ -5081,9 +5158,21 @@ async function onHistoryAction(e) {
     btn.loading = true;
     setUiLabel(btn, T('opt_translating', '翻译中…'));
     try {
-      const vars = buildVars(state, String(h.src || ''), {});
+      const srcText = String(h.src || '');
+      const detect = globalThis.RTLangDetect;
+      let effectiveTarget = state.settings.targetLang || '';
+      const secondLang = String(state.settings.secondLang || '').trim().toUpperCase();
+      if (detect && secondLang && secondLang !== 'OFF') {
+        try {
+          effectiveTarget = detect.resolveTargetLang(
+            state.settings.targetLang, state.settings.secondLang, await detect.detectLang(srcText)
+          );
+        } catch (_) {}
+      }
+      const vars = buildVars(state, srcText, {}, effectiveTarget);
+      const requestText = requestTemplateFor(cfg, {});
       const r = await localizeResult(await runRequest({
-        requestText: requestTemplateFor(cfg, {}),
+        requestText,
         adapter: cfg.adapter,
         vars,
         path: cfg.path,
@@ -5096,7 +5185,7 @@ async function onHistoryAction(e) {
         /* 只改匹配到的那条记录；翻译记录可能同时被后台追加，不能整份数组覆盖。 */
         await updateHistoryEntry(
           h.id ? { id: h.id } : { ts: h.ts, src: h.src, configName: h.configName },
-          { dst: String(r.text).slice(0, 5000), configName: cfg.name, ts: Date.now() },
+          { dst: String(r.text).slice(0, 5000), configName: cfg.name, lang: effectiveTarget, ts: Date.now() },
           state
         );
         renderHistory();
@@ -5543,12 +5632,17 @@ function bindSettings() {
   // 绑定也走同一张表 —— 加设置只改 SETTING_MAP 一行
   for (const row of SETTING_MAP) {
     const el = $(row.sel);
-    const isSingleChoice = el.tagName === 'MDUI-SELECT' || el.tagName === 'MDUI-SEGMENTED-BUTTON-GROUP';
-    const isChangeDriven = isSingleChoice || el.tagName === 'MDUI-SWITCH' || el.tagName === 'MDUI-CHECKBOX';
+    const isMultiChoice = el.tagName === 'MDUI-SELECT' && (el.multiple || el.hasAttribute('multiple'));
+    const isSingleChoice = !isMultiChoice && (el.tagName === 'MDUI-SELECT' || el.tagName === 'MDUI-SEGMENTED-BUTTON-GROUP');
+    const isChangeDriven = isSingleChoice || isMultiChoice || el.tagName === 'MDUI-SWITCH' || el.tagName === 'MDUI-CHECKBOX';
     el.addEventListener(isChangeDriven ? 'change' : 'input', async () => {
-      if (isSingleChoice && !keepSingleValue(el, String(row.load(state.settings[row.key])))) return;
+      let nextMulti = null;
+      if (isMultiChoice) {
+        nextMulti = keepMultiValue(el);
+        if (!nextMulti) return;
+      } else if (isSingleChoice && !keepSingleValue(el, String(row.load(state.settings[row.key])))) return;
       if (row.beforeSave && !(await row.beforeSave(el))) return;
-      state.settings[row.key] = row.save(el);
+      state.settings[row.key] = row.save(el, nextMulti);
       scheduleSave();
       if (row.after) row.after();
       /* 影响面板外观的那几项，改一下就把预览重画一遍 ——
@@ -6720,6 +6814,43 @@ function fillTargetLangOptions() {
   );
 }
 
+/** 第二语言候选：不启用 + 当前语言代码表（默认 EN）。 */
+function fillSecondLangOptions() {
+  if (!els.secondLang) return;
+  setSelectItems(els.secondLang, [
+    { value: 'off', text: T('opt_second_lang_off', '不启用') },
+    ...currentLangMap().filter(row => FILTER_LANGS.includes(row.code))
+      .map(row => ({ value: row.code, text: row.name }))
+  ]);
+}
+
+function renderSecondLang() {
+  if (!els.secondLang) return;
+  let cur = String(state.settings.secondLang || '').trim().toUpperCase();
+  if (!FILTER_LANGS.includes(cur)) {
+    const base = cur.split('-')[0];
+    if (cur !== 'ZH-HANS' && cur !== 'ZH-HANT' && FILTER_LANGS.includes(base)) cur = base;
+    else cur = 'off';
+  }
+  const items = [...els.secondLang.querySelectorAll('mdui-menu-item')];
+  if (!items.some((o) => o.value === cur)) {
+    els.secondLang.appendChild(newMenuItem(cur, cur === 'off' ? T('opt_second_lang_off', '不启用') : targetDisplayOf(cur)));
+  }
+  for (const opt of els.secondLang.querySelectorAll('mdui-menu-item')) {
+    opt.textContent = opt.value === 'off' ? T('opt_second_lang_off', '不启用') : targetDisplayOf(opt.value);
+  }
+  setSingleValue(els.secondLang, cur);
+}
+
+/** 文本筛选的「忽略语言」候选：只列能按文字特征识别的语言，顺序跟随语言代码表。 */
+function fillIgnoreLangOptions() {
+  if (!els.ignoreLangs) return;
+  const items = orderedLangCodes(state.settings && state.settings.langOrder)
+    .filter((code) => FILTER_LANGS.includes(code))
+    .map((code) => ({ value: code, text: targetDisplayOf(code) }));
+  setSelectItems(els.ignoreLangs, items);
+}
+
 /** 某个代码现在该显示成什么：优先用户改过的名字，没有就用内置的 */
 function targetDisplayOf(code) {
   const names = (state.settings && state.settings.targetNames) || {};
@@ -6868,6 +6999,8 @@ async function addLangRow(rawCode, rawName) {
 function rebuildLangSelect() {
   fillTargetLangOptions();
   renderTargetLang();
+  fillSecondLangOptions();
+  renderSecondLang();
 }
 
 function bindTargetLang() {

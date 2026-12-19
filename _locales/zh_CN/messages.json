@@ -685,10 +685,18 @@
     "message": "该文件包含 $1$ 个变量（其中 $2$ 个是疑似密钥）和 $3$ 条 OCR 配置；所选配置可能把你的变量/密钥发送到这些域名：$4$。请只导入可信来源的配置。",
     "description": "设置页",
     "placeholders": {
-      "1": { "content": "$1" },
-      "2": { "content": "$2" },
-      "3": { "content": "$3" },
-      "4": { "content": "$4" }
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      },
+      "4": {
+        "content": "$4"
+      }
     }
   },
   "opt_import_nohost": {
@@ -2507,22 +2515,62 @@
   },
   "opt_code_json": {
     "message": "第 $1$ 行，第 $2$ 列：JSON 格式无效。",
-    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" } }
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    }
   },
   "opt_code_json_invalid": {
     "message": "JSON 格式无效。"
   },
   "opt_code_mismatch": {
     "message": "第 $1$ 行，第 $2$ 列：应为 $3$，实际为 $4$。",
-    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } }
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      },
+      "4": {
+        "content": "$4"
+      }
+    }
   },
   "opt_code_unclosed": {
     "message": "第 $1$ 行，第 $2$ 列：此处开始的结构缺少 $3$。",
-    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } }
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      }
+    }
   },
   "opt_code_unexpected": {
     "message": "第 $1$ 行，第 $2$ 列：多余的 $3$。",
-    "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } }
+    "placeholders": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      }
+    }
   },
   "opt_trigsvg_follow_palette": {
     "message": "跟随调色板"
@@ -2662,6 +2710,15 @@
   },
   "opt_target_language_help": {
     "message": "请求模板中的 {{target}} 会替换为所选语言的显示名称。"
+  },
+  "opt_second_language": {
+    "message": "第二语言"
+  },
+  "opt_second_lang_off": {
+    "message": "不启用"
+  },
+  "opt_second_language_help": {
+    "message": "当划选文本的源语言与目标语言相同时，本次请求会把 {{target}} 的值替换为第二语言（默认英语）；选「不启用」则不替换，仍使用目标语言。"
   },
   "opt_max_chars_help": {
     "message": "原文超出上限时，从开头截取指定字数发送。"
@@ -2851,5 +2908,23 @@
   },
   "opt_preview_logo": {
     "message": "Logo"
+  },
+  "opt_text_filter_title": {
+    "message": "文本筛选",
+    "description": "设置页：划词行为"
+  },
+  "opt_ignore_langs": {
+    "message": "忽略指定语言",
+    "description": "设置页：划词行为"
+  },
+  "opt_ignore_langs_desc": {
+    "message": "如果识别出划选的文本属于所选语言，则不显示翻译按钮或翻译结果。"
+  },
+  "opt_ignore_chars": {
+    "message": "忽略字符",
+    "description": "设置页：划词行为"
+  },
+  "opt_ignore_chars_desc": {
+    "message": "如果划选的文本全部都是由数字、点、括号、空格、横线、加号和圆点（即·，多用于密码框）组成的，则不显示翻译按钮或翻译结果。"
   }
 }

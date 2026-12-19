@@ -674,6 +674,9 @@
     "opt_setting_info_label": "「$1$」の説明を見る",
     "opt_setting_close": "閉じる",
     "opt_target_language_help": "リクエストテンプレートの {{target}} は、選択した言語の表示名に置き換えられます。",
+    "opt_second_language": "第二言語",
+    "opt_second_lang_off": "無効",
+    "opt_second_language_help": "選択したテキストの元言語が目標言語と同じ場合、このリクエストの {{target}} の値が第二言語（既定：英語）に置き換えられます。「無効」にすると置き換えず、目標言語のまま翻訳します。",
     "opt_max_chars_help": "原文が上限を超えた場合、先頭から指定した文字数だけを送信します。",
     "opt_export_plain_action": "暗号化しないバックアップをエクスポート",
     "opt_import_merge_info": "マージインポートは選択した構成だけを取り込みます。同名の構成は上書きし、それ以外は追加します。",
@@ -723,16 +726,73 @@
     "opt_theme_dark": "テーマ：ダーク",
     "opt_theme_search_hint": "ツールバーのテーマボタン",
     "opt_preview_selection": "選択したテキスト",
-    "opt_preview_logo": "Logo"
+    "opt_preview_logo": "Logo",
+    "opt_text_filter_title": "テキストフィルター",
+    "opt_ignore_langs": "指定した言語を無視",
+    "opt_ignore_langs_desc": "選択したテキストが指定した言語のいずれかと判定された場合、翻訳ボタンや結果を表示しません。",
+    "opt_ignore_chars": "記号を無視",
+    "opt_ignore_chars_desc": "選択したテキストが数字、ピリオド、括弧、空白、ハイフン、プラス記号、中黒（·、パスワード欄でよく使われる）だけで構成されている場合、翻訳ボタンや結果を表示しません。"
   },
   "placeholders": {
-    "opt_ui_detect_lang": { "1": { "content": "$1" } },
-    "opt_ui_search_count": { "1": { "content": "$1" } },
-    "err_summary_send_reason": { "1": { "content": "$1" } },
-    "opt_code_json": { "1": { "content": "$1" }, "2": { "content": "$2" } },
-    "opt_code_mismatch": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } },
-    "opt_code_unclosed": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
-    "opt_code_unexpected": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
+    "opt_ui_detect_lang": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_ui_search_count": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "err_summary_send_reason": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_code_json": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    },
+    "opt_code_mismatch": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      },
+      "4": {
+        "content": "$4"
+      }
+    },
+    "opt_code_unclosed": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      }
+    },
+    "opt_code_unexpected": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      }
+    },
     "panel_switched_to": {
       "1": {
         "content": "$1"
@@ -883,10 +943,18 @@
       }
     },
     "opt_import_risk_extra": {
-      "1": { "content": "$1" },
-      "2": { "content": "$2" },
-      "3": { "content": "$3" },
-      "4": { "content": "$4" }
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      },
+      "4": {
+        "content": "$4"
+      }
     },
     "opt_import_note_when": {
       "1": {

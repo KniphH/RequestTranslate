@@ -674,6 +674,9 @@
     "opt_setting_info_label": "About $1$",
     "opt_setting_close": "Close",
     "opt_target_language_help": "The request template replaces {{target}} with the selected language’s display name.",
+    "opt_second_language": "Second language",
+    "opt_second_lang_off": "Off",
+    "opt_second_language_help": "When the selected text is detected as the target language, this request replaces the {{target}} value with the second language (English by default). Choose Off to keep the target language.",
     "opt_max_chars_help": "If the text exceeds the limit, the request sends only the first characters up to that limit.",
     "opt_export_plain_action": "Export unencrypted backup",
     "opt_import_merge_info": "Merge imports the selected configs. It replaces configs with matching names and adds the rest.",
@@ -723,16 +726,73 @@
     "opt_theme_dark": "Theme: Dark",
     "opt_theme_search_hint": "Theme button in the toolbar",
     "opt_preview_selection": "Selected text",
-    "opt_preview_logo": "Logo"
+    "opt_preview_logo": "Logo",
+    "opt_text_filter_title": "Text filtering",
+    "opt_ignore_langs": "Ignore selected languages",
+    "opt_ignore_langs_desc": "If the selected text is detected as one of the chosen languages, do not show the translate button or result.",
+    "opt_ignore_chars": "Ignore symbols",
+    "opt_ignore_chars_desc": "If the selected text consists only of digits, dots, parentheses, spaces, hyphens, plus signs, and middle dots (·, often used in password fields), do not show the translate button or result."
   },
   "placeholders": {
-    "opt_ui_detect_lang": { "1": { "content": "$1" } },
-    "opt_ui_search_count": { "1": { "content": "$1" } },
-    "err_summary_send_reason": { "1": { "content": "$1" } },
-    "opt_code_json": { "1": { "content": "$1" }, "2": { "content": "$2" } },
-    "opt_code_mismatch": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } },
-    "opt_code_unclosed": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
-    "opt_code_unexpected": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
+    "opt_ui_detect_lang": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_ui_search_count": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "err_summary_send_reason": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_code_json": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    },
+    "opt_code_mismatch": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      },
+      "4": {
+        "content": "$4"
+      }
+    },
+    "opt_code_unclosed": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      }
+    },
+    "opt_code_unexpected": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      }
+    },
     "panel_switched_to": {
       "1": {
         "content": "$1"
@@ -883,10 +943,18 @@
       }
     },
     "opt_import_risk_extra": {
-      "1": { "content": "$1" },
-      "2": { "content": "$2" },
-      "3": { "content": "$3" },
-      "4": { "content": "$4" }
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      },
+      "4": {
+        "content": "$4"
+      }
     },
     "opt_import_note_when": {
       "1": {
@@ -942,120 +1010,6 @@
       }
     },
     "bg_recognizing": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_compare_footer": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "bing_failed": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "bing_http_error": {
-      "1": {
-        "content": "$1"
-      },
-      "2": {
-        "content": "$2"
-      },
-      "3": {
-        "content": "$3"
-      }
-    },
-    "bing_no_translation": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "bing_not_json": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "bing_page_failed": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "err_no_extract": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "err_read_failed": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "err_send_failed": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_history_count_all": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_hist_load_more": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_history_count_match": {
-      "1": {
-        "content": "$1"
-      },
-      "2": {
-        "content": "$2"
-      }
-    },
-    "opt_request_variable": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_setting_info_label": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_test_fail_chain_n": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_test_fail_n": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_ui_copy_variable": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_ui_delete_var": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_ui_fallback_index": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_ui_value_lines": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "parse_bad_url": {
       "1": {
         "content": "$1"
       }

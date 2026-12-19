@@ -6189,6 +6189,7 @@ try {
       }];
       st.activeConfigId = 'e2e-lang';
       st.settings.targetLang = 'ZH-HANS';
+      st.settings.secondLang = 'off'; // 这一节先验顶栏语言切换本身；第二语言单独在后面验
       st.settings.fontSize = 20;
       st.settings.panelWidth = 460;
       await chrome.storage.local.set({ state: st });
@@ -6278,6 +6279,50 @@ try {
   check('翻译结束后内容能装下就不显示滚动条（scrollHeight 不超出）',
     lpShortShape.scrollH <= lpShortShape.clientH + 1,
     `视口 ${lpShortShape.clientH} ｜ 内容 ${lpShortShape.scrollH}`);
+
+  /* —— 第二语言：划选的源语言 == 目标语言时，自动改用第二语言 —— */
+  const setSecondLang = async (v) => {
+    await opt3.evaluate(async (val) => {
+      const { state } = await chrome.storage.local.get('state');
+      state.settings.targetLang = 'ZH-HANS';
+      state.settings.secondLang = val;
+      await chrome.storage.local.set({ state });
+    }, v);
+    await page.waitForTimeout(350);
+    await page.evaluate(() =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    );
+    await page.waitForTimeout(180);
+  };
+  await setSecondLang('EN');
+  await selectRange(2); // 中文选区，目标语言也是简体中文
+  await page.waitForTimeout(250);
+  await page.click('.rt-trigger', { force: true });
+  await settle();
+  const autoEn = await langPanel();
+  check('源语言=目标语言时自动改用第二语言（默认英语）',
+    /tag=EN$/.test(lastPath) && autoEn.out.includes('【EN】'),
+    `${lastPath}｜${autoEn.msg}｜${autoEn.out}`);
+
+  await setSecondLang('JA');
+  await selectRange(3);
+  await page.waitForTimeout(250);
+  await page.click('.rt-trigger', { force: true });
+  await settle();
+  const autoJa = await langPanel();
+  check('第二语言改成日语后自动改用日语',
+    /tag=JA$/.test(lastPath) && autoJa.out.includes('【JA】'),
+    `${lastPath}｜${autoJa.msg}｜${autoJa.out}`);
+
+  await setSecondLang('off');
+  await selectRange(4);
+  await page.waitForTimeout(250);
+  await page.click('.rt-trigger', { force: true });
+  await settle();
+  const autoOff = await langPanel();
+  check('关闭第二语言后仍按原目标语言翻译',
+    /tag=ZH-HANS$/.test(lastPath) && autoOff.out.includes('【ZH-HANS】'),
+    `${lastPath}｜${autoOff.msg}｜${autoOff.out}`);
 
   /* —— 流式输出：字一段段涌出来，滚动条不许被带着走 —— */
   await opt3.evaluate(async (u) => {

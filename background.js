@@ -15,6 +15,7 @@
  */
 
 import './lib/protocol.js';
+import './lib/lang-detect.js';
 import { loadState, pickRequestConfig, canTranslateImage, normalizeHistoryMax, buildVars, commitStateOperation } from './lib/store.js';
 import { requestChain, planRequestAttempts } from './lib/requests.js';
 import { runRequest } from './lib/engine.js';
@@ -734,7 +735,21 @@ chrome.runtime.onConnect.addListener((port) => {
       if (myBatch !== runBatch) return;
       // Math.max 兜负数 —— 手改存档/导入文件塞进 -5 的话，slice(0,-5) 会从尾部倒砍
       const text = String(msg.text || '').slice(0, Math.max(1, Number(state.settings.maxChars) || 8000));
-      const vars = buildVars(state, text, msg.context || {});
+      /* 源语言 == 目标语言时改翻成第二语言（默认英语，可在设置里选/关闭）。
+         源语言检测可能等浏览器 CLD 最多 150ms，await 后要再确认这一批没被新请求顶掉。 */
+      const translateContext = msg.context || {};
+      let effectiveTarget = state.settings.targetLang || '';
+      const secondLang = String(state.settings.secondLang || '').trim().toUpperCase();
+      if (secondLang && secondLang !== 'OFF') {
+        try {
+          const srcLang = await RTLangDetect.detectLang(text);
+          effectiveTarget = RTLangDetect.resolveTargetLang(
+            state.settings.targetLang, state.settings.secondLang, srcLang
+          );
+        } catch (_) { /* 检测失败就按原目标语言翻译 */ }
+      }
+      if (myBatch !== runBatch) return;
+      const vars = buildVars(state, text, translateContext, effectiveTarget);
 
       /* 每条配置各跑各的：互不等待、互不影响（某条挂了其余照常出结果）。
          回包统统带 configId —— 面板按它把结果放进对应的槽位；
@@ -879,7 +894,7 @@ chrome.runtime.onConnect.addListener((port) => {
               src: text.slice(0, 2000),
               dst: String(result.text).slice(0, 5000),
               configName: config.name,
-              lang: state.settings.targetLang || '',
+              lang: effectiveTarget,
               ts: Date.now()
             }, max).catch((err) => console.warn('[RequestTranslate] appendHistory failed:', err));
           }

@@ -3,6 +3,7 @@
  */
 
 import { loadState, updateState, sameStateValue, buildVars, getConfig, commitStateOperation } from './lib/store.js';
+import './lib/lang-detect.js';
 import { sniffImageMime, toDataUrl } from './lib/clipboard.js';
 import { orderedLangCodes, langDisplayName } from './lib/template.js';
 import { maskRequest, runRequest } from './lib/engine.js';
@@ -818,13 +819,26 @@ async function run() {
   resetResult();
   setBusy(true);
   showResult('loading');
-  const vars = buildVars({ ...state, settings: { ...state.settings, targetLang: langSel.value } }, text, { url: 'popup', title: document.title });
-  const key = requestFields(cfg.request)?.fields.find(field => field.secret)?.value;
+  const primaryTarget = langSel.value;
+  let effectiveTarget = primaryTarget;
+  const secondLang = String(state.settings.secondLang || '').trim().toUpperCase();
+  if (secondLang && secondLang !== 'OFF') {
+    try {
+      const srcLang = await RTLangDetect.detectLang(text);
+      effectiveTarget = RTLangDetect.resolveTargetLang(primaryTarget, state.settings.secondLang, srcLang);
+    } catch (_) { /* 检测失败按原目标语言翻译 */ }
+  }
+  if (myRun !== runSeq) return;
+  const baseState = { ...state, settings: { ...state.settings, targetLang: primaryTarget } };
+  const popupContext = { url: 'popup', title: document.title };
+  const vars = buildVars(baseState, text, popupContext, effectiveTarget);
+  const requestText = cfg.request;
+  const key = requestFields(requestText)?.fields.find(field => field.secret)?.value;
   const diagnosticVars = key ? { ...vars, requestApiKey: key } : vars;
 
   try {
     const result = await runRequest({
-      requestText: cfg.request,
+      requestText,
       adapter: cfg.adapter,
       vars,
       path: cfg.path,
