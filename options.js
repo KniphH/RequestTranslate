@@ -3,6 +3,23 @@
  */
 
 import './lib/lang-detect.js';
+import {
+  normalizeTtsSource,
+  normalizeTtsPrefs,
+  normalizeTtsSettings,
+  ttsPrefsFor,
+  freettsVoicesFor,
+  filterSpeechVoices,
+  isEdgeBrowser,
+  pickDefaultSpeechVoice,
+  ttsPreviewText,
+  ttsSpeechLocale,
+  DEFAULT_TTS_CUSTOM_REQUEST,
+  TTS_SPEED_MIN,
+  TTS_SPEED_MAX,
+  TTS_VOLUME_MIN,
+  TTS_VOLUME_MAX
+} from './lib/tts.js';
 
 /* 样式表来自 lib/panel-core.js（唯一真相源，它先于 options.js 加载）：
    const { PANEL_CSS } = window.RTPanelCore; */
@@ -86,7 +103,7 @@ import {
 } from './lib/options-navigation.js';
 import { encryptExport, decryptExport, isEncryptedExport } from './lib/crypto.js';
 import { ADAPTERS } from './lib/adapters.js';
-import { BUILTIN_VAR_HINTS, VAR_HINT_KEYS, TARGET_PRESETS, FILTER_LANGS, orderedLangCodes, defaultTargetNames, langDisplayName, isSecretVar, modelCandidates, modelVarFor } from './lib/template.js';
+import { BUILTIN_VAR_HINTS, VAR_HINT_KEYS, TARGET_PRESETS, FILTER_LANGS, orderedLangCodes, defaultTargetNames, langDisplayName, isSecretVar, modelCandidates, modelVarFor, targetCodeOf } from './lib/template.js';
 import {
   toDataUrl,
   pickImageMime
@@ -4056,7 +4073,7 @@ const SETTING_MAP = [
     load: (v) => (v === 'head' ? 'head' : 'tail'),
     save: (el) => (el.value === 'head' ? 'head' : 'tail')
   },
-  {
+    {
     sel: '#s-historymax', key: 'historyMax', kind: 'number',
     load: (v) => v, save: (el) => Math.min(200, Math.max(0, Math.round(Number(el.value) || 0))),
     after: () => renderHistory()
@@ -4452,6 +4469,343 @@ function syncPanelHeightMode() {
   resMaxEl.disabled = fixed;
 }
 
+/* ---- 朗读设置（按目标语言分别记忆语音源 / 音色 / 语速 / 音量） ---- */
+
+function ttsLangKey() {
+  return targetCodeOf(String(state.settings.targetLang || 'ZH-HANS').trim() || 'ZH-HANS', 'ZH-HANS');
+}
+
+function ttsPrefsCurrent() {
+  return ttsPrefsFor(state.settings, ttsLangKey());
+}
+
+function saveTtsPrefs(patch) {
+  const lang = ttsLangKey();
+  const cur = ttsPrefsFor(state.settings, lang);
+  const next = normalizeTtsPrefs({ ...cur, ...patch });
+  const map = { ...(state.settings.ttsByLang && typeof state.settings.ttsByLang === 'object' ? state.settings.ttsByLang : {}) };
+  map[lang] = next;
+  state.settings.ttsByLang = map;
+  // 同时镜像到全局字段，兼容旧存档和 content 在无该语言记录时的回落。
+  state.settings.ttsSource = next.source;
+  state.settings.ttsVoice = next.voice;
+  state.settings.ttsSpeed = next.speed;
+  state.settings.ttsVolume = next.volume;
+  normalizeTtsSettings(state.settings);
+  scheduleSave();
+}
+
+function ttsVoiceOptionsFor(pref) {
+  const out = [];
+  if (pref.source === 'freetts') {
+    for (const v of freettsVoicesFor(ttsLangKey())) out.push({ value: v, text: v });
+    return out;
+  }
+  if (pref.source === 'edge' || pref.source === 'system') {
+    const all = typeof window.speechSynthesis?.getVoices === 'function' ? window.speechSynthesis.getVoices() : [];
+    for (const v of filterSpeechVoices(all, pref.source, navigator.userAgent)) {
+      out.push({ value: v.voiceURI || v.name, text: v.name || v.voiceURI });
+    }
+  }
+  return out;
+}
+
+function renderTtsSettings() {
+  const sourceSel = $('#s-tts-source');
+  if (!state || !sourceSel) return;
+  const pref = ttsPrefsCurrent();
+  setSingleValue(sourceSel, pref.source);
+
+  const voiceSel = $('#s-tts-voice-select');
+  const voiceCustom = $('#s-tts-voice-custom');
+  const isCustom = pref.source === 'custom';
+  if (voiceSel && voiceCustom) {
+    voiceSel.hidden = isCustom;
+    voiceCustom.hidden = !isCustom;
+    if (isCustom) {
+      if (document.activeElement !== voiceCustom) voiceCustom.value = pref.voice;
+    } else {
+      const options = ttsVoiceOptionsFor(pref);
+      const items = [{ value: '', text: T('opt_tts_voice_auto', '自动（按语言选择）') }, ...options];
+      if (pref.voice && !items.some((it) => it.value === pref.voice)) {
+        items.push({ value: pref.voice, text: pref.voice });
+      }
+      setSelectItems(voiceSel, items, pref.voice);
+    }
+  }
+
+  const speedEl = $('#s-tts-speed');
+  if (speedEl && document.activeElement !== speedEl) speedEl.value = String(pref.speed);
+  const volumeEl = $('#s-tts-volume');
+  if (volumeEl && document.activeElement !== volumeEl) volumeEl.value = String(Math.round(pref.volume * 100));
+
+  for (const card of document.querySelectorAll('.tts-custom-card')) card.hidden = !isCustom;
+
+  const keyEl = $('#s-tts-custom-key');
+  if (keyEl && document.activeElement !== keyEl) keyEl.value = String(state.settings.ttsCustomApiKey || '');
+  const reqEl = $('#s-tts-custom-request');
+  if (reqEl) {
+    if (document.activeElement !== reqEl) reqEl.value = String(state.settings.ttsCustomRequest == null ? DEFAULT_TTS_CUSTOM_REQUEST : state.settings.ttsCustomRequest);
+    refreshCodeEditor(reqEl);
+  }
+}
+
+/** 设置页「试听」：在线源走后台端口（与面板播放同一链路），Edge/系统源直接用页面 speechSynthesis。 */
+let ttsPreview = null;
+
+function waitForSpeechVoices(synth, timeout = 800) {
+  return new Promise((resolve) => {
+    const read = () => {
+      try { return synth?.getVoices?.() || []; } catch { return []; }
+    };
+    const cur = read();
+    if (cur.length || !synth?.addEventListener) { resolve(cur); return; }
+    let done = false;
+    let timer = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { synth.removeEventListener('voiceschanged', onChanged); } catch { /* ignore */ }
+      resolve(read());
+    };
+    const onChanged = () => { if (read().length) finish(); };
+    synth.addEventListener('voiceschanged', onChanged);
+    timer = setTimeout(finish, timeout);
+  });
+}
+
+function updateTtsPreviewButton(playing) {
+  const btn = $('#btn-tts-preview');
+  const label = $('#btn-tts-preview-label');
+  if (!btn || !label) return;
+  label.textContent = T(playing ? 'opt_tts_preview_playing' : 'opt_tts_preview', playing ? '停止试听' : '试听');
+  const icon = btn.querySelector('[data-ui-icon]');
+  if (icon) {
+    icon.dataset.uiIcon = playing ? 'stop' : 'play';
+    fillUiIcons(btn);
+  }
+  btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+}
+
+function stopTtsPreview() {
+  const p = ttsPreview;
+  ttsPreview = null;
+  if (p) {
+    clearTimeout(p.timer);
+    if (p.type === 'online') {
+      const MSG = globalThis.RTProtocol?.MSG || { TTS_STOP: 'tts-stop' };
+      try { p.port?.postMessage({ type: MSG.TTS_STOP }); } catch { /* ignore */ }
+      try { p.port?.disconnect?.(); } catch { /* ignore */ }
+    } else if (p.type === 'local') {
+      try { window.speechSynthesis?.cancel?.(); } catch { /* ignore */ }
+    }
+  }
+  updateTtsPreviewButton(false);
+}
+
+function ttsPreviewErrorText(code) {
+  switch (code) {
+    case 'network': return T('panel_tts_network', '在线语音服务网络异常');
+    case 'language-unavailable': return T('panel_tts_language_unavailable', '当前语言的语音不可用');
+    case 'voice-unavailable': return T('panel_tts_voice_unavailable', '所选语音不可用');
+    case 'audio-unavailable': return T('panel_tts_audio_unavailable', '音频输出不可用');
+    case 'not-allowed': return T('panel_tts_not_allowed', '浏览器阻止了朗读');
+    case 'synthesis-failed':
+    case 'start-timeout': return T('opt_tts_preview_local_failed', '本地语音合成失败，请检查系统和浏览器的语音/音频设置，或换用 Edge 内置朗读或免费在线语音');
+    default: return T('opt_tts_preview_failed', '试听失败');
+  }
+}
+
+async function previewTts() {
+  if (ttsPreview) {
+    stopTtsPreview();
+    return;
+  }
+  const pref = ttsPrefsCurrent();
+  const lang = ttsLangKey();
+  const text = ttsPreviewText(lang);
+  const btn = $('#btn-tts-preview');
+  if (btn) btn.disabled = true;
+  try {
+    if (pref.source === 'freetts' || pref.source === 'custom') {
+      if (pref.source === 'custom') {
+        const reqEl = $('#s-tts-custom-request');
+        const keyEl = $('#s-tts-custom-key');
+        if (reqEl) state.settings.ttsCustomRequest = reqEl.value;
+        if (keyEl) state.settings.ttsCustomApiKey = keyEl.value.trim();
+        await persist(false);
+      }
+      if (ttsPreview) return;
+      const MSG = globalThis.RTProtocol?.MSG || {
+        TTS_SPEAK: 'tts-speak', TTS_STOP: 'tts-stop', TTS_STATE: 'tts-state'
+      };
+      let port;
+      try {
+        port = chrome.runtime.connect({ name: (globalThis.RTProtocol?.CHANNEL?.TRANSLATE_PORT) || 'rt-translate' });
+      } catch {
+        showSnackbar(T('opt_tts_preview_failed', '试听失败') + '：' + T('panel_tts_network', '在线语音服务网络异常'));
+        return;
+      }
+      const id = 'tts-preview-' + Date.now().toString(36);
+      const p = { type: 'online', port, id, timer: 0 };
+      ttsPreview = p;
+      updateTtsPreviewButton(true);
+      port.onMessage.addListener((m) => {
+        if (!ttsPreview || ttsPreview.id !== id || !m || m.type !== MSG.TTS_STATE) return;
+        if (m.state === 'ended' || m.state === 'stopped') {
+          stopTtsPreview();
+        } else if (m.state === 'error') {
+          const code = m.code || 'failed';
+          stopTtsPreview();
+          showSnackbar(ttsPreviewErrorText(code));
+        }
+      });
+      port.onDisconnect.addListener(() => {
+        if (ttsPreview && ttsPreview.id === id) stopTtsPreview();
+      });
+      p.timer = setTimeout(() => {
+        if (ttsPreview && ttsPreview.id === id) {
+          stopTtsPreview();
+          showSnackbar(ttsPreviewErrorText('network'));
+        }
+      }, 30000);
+      try {
+        port.postMessage({
+          type: MSG.TTS_SPEAK,
+          id,
+          text,
+          lang,
+          source: pref.source,
+          prefs: { voice: pref.voice, speed: pref.speed, volume: pref.volume }
+        });
+      } catch {
+        stopTtsPreview();
+        showSnackbar(ttsPreviewErrorText('network'));
+      }
+      return;
+    }
+
+    const synth = window.speechSynthesis;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== 'function') {
+      showSnackbar(T('panel_tts_service_unavailable', '语音合成服务不可用'));
+      return;
+    }
+    if (pref.source === 'edge' && !isEdgeBrowser(navigator.userAgent)) {
+      showSnackbar(T('opt_tts_edge_unavailable', '当前浏览器不是 Edge，无法使用 Edge 内置朗读'));
+      return;
+    }
+    const allVoices = await waitForSpeechVoices(synth);
+    const voice = pickDefaultSpeechVoice(allVoices, pref.source, lang, navigator.userAgent, pref.voice);
+    if (!voice && Array.isArray(allVoices) && allVoices.length) {
+      showSnackbar(T('opt_tts_no_matching_voice', '没有找到匹配当前语言和语音源的语音'));
+      return;
+    }
+    let utterance;
+    try {
+      utterance = new window.SpeechSynthesisUtterance(text);
+    } catch {
+      showSnackbar(ttsPreviewErrorText('audio-unavailable'));
+      return;
+    }
+    utterance.lang = voice ? String(voice.lang || '').replace(/_/g, '-') : ttsSpeechLocale(lang);
+    if (voice) utterance.voice = voice;
+    utterance.rate = pref.speed;
+    utterance.volume = pref.volume;
+    const p = { type: 'local', utterance, timer: 0 };
+    let started = false;
+    ttsPreview = p;
+    updateTtsPreviewButton(true);
+    utterance.onstart = () => { started = true; };
+    utterance.onend = () => { if (ttsPreview && ttsPreview.utterance === utterance) stopTtsPreview(); };
+    utterance.onerror = (event) => {
+      if (!ttsPreview || ttsPreview.utterance !== utterance) return;
+      const code = event?.error;
+      stopTtsPreview();
+      if (code !== 'canceled' && code !== 'interrupted') showSnackbar(ttsPreviewErrorText(code));
+    };
+    p.timer = setTimeout(() => {
+      if (!ttsPreview || ttsPreview.utterance !== utterance) return;
+      if (!started) {
+        stopTtsPreview();
+        showSnackbar(ttsPreviewErrorText('synthesis-failed'));
+      }
+    }, 12000);
+    try { synth.cancel(); } catch { /* ignore */ }
+    try { synth.resume?.(); } catch { /* ignore */ }
+    try { synth.speak(utterance); } catch (err) {
+      stopTtsPreview();
+      const code = err?.name === 'NotAllowedError' ? 'not-allowed' : 'audio-unavailable';
+      showSnackbar(ttsPreviewErrorText(code));
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function bindTtsSettings() {
+  const sourceSel = $('#s-tts-source');
+  if (!sourceSel) return;
+  sourceSel.addEventListener('change', () => {
+    if (!keepSingleValue(sourceSel, ttsPrefsCurrent().source)) return;
+    saveTtsPrefs({ source: normalizeTtsSource(sourceSel.value), voice: '' });
+    if (!state.settings.ttsCustomRequest) state.settings.ttsCustomRequest = DEFAULT_TTS_CUSTOM_REQUEST;
+    renderTtsSettings();
+  });
+
+  const voiceSel = $('#s-tts-voice-select');
+  voiceSel?.addEventListener('change', () => {
+    if (!keepSingleValue(voiceSel, ttsPrefsCurrent().voice)) return;
+    saveTtsPrefs({ voice: String(voiceSel.value || '') });
+  });
+
+  const voiceCustom = $('#s-tts-voice-custom');
+  voiceCustom?.addEventListener('input', () => {
+    saveTtsPrefs({ voice: voiceCustom.value });
+  });
+
+  const speedEl = $('#s-tts-speed');
+  speedEl?.addEventListener('change', () => {
+    let n = Number(speedEl.value);
+    if (!Number.isFinite(n)) n = 1;
+    n = Math.min(TTS_SPEED_MAX, Math.max(TTS_SPEED_MIN, Math.round(n * 10) / 10));
+    speedEl.value = String(n);
+    saveTtsPrefs({ speed: n });
+  });
+
+  const volumeEl = $('#s-tts-volume');
+  volumeEl?.addEventListener('change', () => {
+    let n = Number(volumeEl.value);
+    if (!Number.isFinite(n)) n = 100;
+    n = Math.min(TTS_VOLUME_MAX * 100, Math.max(TTS_VOLUME_MIN * 100, Math.round(n / 5) * 5));
+    volumeEl.value = String(n);
+    saveTtsPrefs({ volume: n / 100 });
+  });
+
+  const keyEl = $('#s-tts-custom-key');
+  keyEl?.addEventListener('input', () => {
+    state.settings.ttsCustomApiKey = keyEl.value.trim();
+    scheduleSave();
+  });
+
+  const reqEl = $('#s-tts-custom-request');
+  reqEl?.addEventListener('input', () => {
+    state.settings.ttsCustomRequest = reqEl.value;
+    scheduleSave();
+  });
+
+  $('#btn-tts-preview')?.addEventListener('click', () => { previewTts(); });
+
+  try { window.speechSynthesis?.getVoices?.(); } catch { /* ignore */ }
+  if (window.speechSynthesis?.addEventListener) {
+    window.speechSynthesis.addEventListener('voiceschanged', () => {
+      const src = ttsPrefsCurrent().source;
+      if (src === 'edge' || src === 'system') renderTtsSettings();
+    });
+  }
+  window.addEventListener('pagehide', stopTtsPreview);
+}
+
 function renderSettings() {
   fillIgnoreLangOptions();
   fillSecondLangOptions();
@@ -4468,9 +4822,11 @@ function renderSettings() {
   syncPanelHeightMode();
   refreshCodeEditor(els.panelCss);
   refreshCodeEditor(els.trigSvg);
+  refreshCodeEditor($('#s-tts-custom-request'));
 
   renderTargetLang();
   renderSecondLang();
+  renderTtsSettings();
   renderSettingsChoices();
   updateContextMenuLabels();
   updateTriggerSvgMsg();
@@ -5551,8 +5907,10 @@ function updateContextMenuLabels() {
 function bindSettings() {
   bindTargetLang();
   bindSettingsChoices();
+  bindTtsSettings();
   bindCodeEditor(els.panelCss, 'css', T);
   bindCodeEditor(els.trigSvg, 'svg', T);
+  bindCodeEditor($('#s-tts-custom-request'), 'request', T);
   $('#trigsvg-palette-label').addEventListener('click', (e) => {
     e.preventDefault();
     const control = $('#s-trigsvg-palette');
@@ -6887,6 +7245,7 @@ function setTargetLang(value) {
   scheduleSave();
   updatePreview();
   renderPanelPreview();
+  renderTtsSettings();
 }
 
 function renderLangMap() {

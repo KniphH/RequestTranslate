@@ -1591,11 +1591,38 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 
 .card-inline .card-control { justify-self: end; display: grid; min-width: 0; max-width: 100%; justify-items: end; gap: 4px; }
 .settings-detail .card-inline .card-control > mdui-select { width: var(--setting-select-width); }
-#s-lang { --setting-select-width: var(--setting-number-width); }
+#s-lang, #s-second-lang { --setting-select-width: var(--setting-number-width); }
+#s-tts-voice-custom { width: var(--setting-select-width); max-width: 100%; }
+.tts-custom-card[hidden], #s-tts-voice-custom[hidden], #s-tts-voice-select[hidden] { display: none !important; }
 .settings-detail .card-inline .card-control > mdui-select::part(text-field__container) {
   min-height: var(--setting-control-height); height: var(--setting-control-height); padding: 0 8px 0 12px;
 }
 .settings-detail .card-inline .card-control > mdui-select::part(text-field__input) { padding-block: 8px; }
+/* 多选下拉的 chips 默认按 56px 文本栏排版；设置行统一 40px 高，需要抵消输入区上下
+   14px 的内边距，让已选标签在框内垂直居中。宽度按标签自适应，放不下时才换行增高。 */
+.settings-detail .card-inline:has(> .card-control > #s-ignore-langs) {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+#s-ignore-langs {
+  width: fit-content;
+  min-width: var(--setting-select-width);
+  max-width: 100%;
+  justify-self: end;
+}
+#s-ignore-langs::part(text-field__container) {
+  height: auto;
+  min-height: var(--setting-control-height);
+}
+#s-ignore-langs::part(chips) {
+  margin-block: -14px;
+  min-height: 0;
+  align-items: center;
+}
+@media (max-width: 360px) {
+  .settings-detail .card-inline:has(> .card-control > #s-ignore-langs) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  }
+}
 .settings-detail .numeric-row {
   display: flex;
   flex-wrap: wrap;
@@ -1682,10 +1709,6 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 
 .card-wide .card-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .card-wide .setting-checks { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px; }
-.text-filter-card .card-control { gap: 14px; }
-.text-filter-option { display: grid; justify-items: start; gap: 4px; min-width: 0; }
-.text-filter-option > mdui-select { inline-size: min(100%, 360px); max-inline-size: 100%; }
-.text-filter-option > .hint { margin: 0; }
 .card-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .card-actions > .io-row {
   justify-self: end;
@@ -1822,7 +1845,7 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
   }
 }
 @container content-pane (max-width: 420px) {
-  .numeric-row, #s-lang { --setting-number-width: 104px; }
+  .numeric-row, #s-lang, #s-second-lang { --setting-number-width: 104px; }
   .settings-detail mdui-segmented-button-group[full-width] {
     display: flex;
     flex-direction: column;

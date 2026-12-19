@@ -329,20 +329,26 @@
                   <h2 id="text-filter-title" data-i18n="opt_text_filter_title">文本筛选</h2>
                 </div>
               </div>
-              <mdui-card variant="filled" class="setting card-wide text-filter-card" aria-labelledby="text-filter-title">
-                <div class="card-control">
-                  <div class="text-filter-option">
-                    <mdui-select id="s-ignore-langs" multiple variant="outlined" label="忽略指定语言" data-i18n-label="opt_ignore_langs">
+              <div class="setting-card-group">
+                <mdui-card variant="filled" class="setting card-inline">
+                  <div class="card-label" data-setting-help="opt_ignore_langs_desc">
+                    <label for="s-ignore-langs" data-i18n="opt_ignore_langs">忽略指定语言</label>
+                  </div>
+                  <div class="card-control">
+                    <mdui-select id="s-ignore-langs" multiple variant="outlined">
                       <span slot="end-icon" data-ui-icon="chevron"></span>
                     </mdui-select>
-                    <p class="hint" data-i18n="opt_ignore_langs_desc">如果划选的文本当中包含所选语言，则不显示翻译按钮或翻译结果。</p>
                   </div>
-                  <div class="text-filter-option">
-                    <mdui-checkbox id="s-ignore-chars"><span data-i18n="opt_ignore_chars">忽略字符</span></mdui-checkbox>
-                    <p class="hint" data-i18n="opt_ignore_chars_desc">如果划选的文本全部都是由数字、点、括号、空格、横线、加号和圆点（即·，多用于密码框）组成的，则不显示翻译按钮或翻译结果。</p>
+                </mdui-card>
+                <mdui-card variant="filled" class="setting card-inline">
+                  <div class="card-label" data-setting-help="opt_ignore_chars_desc">
+                    <label for="s-ignore-chars" data-i18n="opt_ignore_chars">忽略字符</label>
                   </div>
-                </div>
-              </mdui-card>
+                  <div class="card-control">
+                    <mdui-switch id="s-ignore-chars" data-ui-label="opt_ignore_chars"></mdui-switch>
+                  </div>
+                </mdui-card>
+              </div>
             </section>
 
             <section class="setting-section" aria-labelledby="shortcut-title">
@@ -593,6 +599,61 @@
                 <mdui-card variant="filled" class="setting card-inline">
                   <div class="card-label"><label for="s-fontbold" data-i18n="opt_set_fontbold">粗体</label></div>
                   <div class="card-control"><mdui-switch id="s-fontbold" data-ui-label="opt_set_fontbold"></mdui-switch></div>
+                </mdui-card>
+              </div>
+            </section>
+
+            <section class="setting-section" aria-labelledby="panel-tts-title">
+              <div class="setting-section-header">
+                <div class="setting-section-title">
+                  <h2 id="panel-tts-title" data-i18n="opt_tts_group">朗读</h2>
+                </div>
+              </div>
+              <div class="setting-card-group">
+                <mdui-card variant="filled" class="setting card-inline">
+                  <div class="card-label" data-setting-help="opt_tts_source_help"><label for="s-tts-source" data-i18n="opt_tts_source">朗读语音</label></div>
+                  <div class="card-control"><mdui-select id="s-tts-source" variant="outlined">
+                    <span slot="end-icon" data-ui-icon="chevron"></span>
+                    <mdui-menu-item value="freetts" data-i18n="opt_tts_source_freetts">免费在线语音（默认）</mdui-menu-item>
+                    <mdui-menu-item value="edge" data-i18n="opt_tts_source_edge">Edge 浏览器内置朗读</mdui-menu-item>
+                    <mdui-menu-item value="system" data-i18n="opt_tts_source_system">系统语音朗读</mdui-menu-item>
+                    <mdui-menu-item value="custom" data-i18n="opt_tts_source_custom">自定义 TTS</mdui-menu-item>
+                  </mdui-select></div>
+                </mdui-card>
+                <mdui-card variant="filled" class="setting card-inline">
+                  <div class="card-label" data-setting-help="opt_tts_voice_help"><label for="s-tts-voice-select" data-i18n="opt_tts_voice">音色</label></div>
+                  <div class="card-control">
+                    <mdui-select id="s-tts-voice-select" variant="outlined">
+                      <span slot="end-icon" data-ui-icon="chevron"></span>
+                    </mdui-select>
+                    <mdui-text-field id="s-tts-voice-custom" variant="outlined" autocomplete="off" spellcheck="false" placeholder="alloy" data-i18n-ph="opt_tts_voice_custom_ph" hidden></mdui-text-field>
+                  </div>
+                </mdui-card>
+                <mdui-card variant="filled" class="setting card-wide">
+                  <div class="setting-preview-control">
+                    <div class="param-grid-2">
+                      <div class="param-field numeric-row">
+                        <div class="card-label"><label for="s-tts-speed" data-i18n="opt_tts_speed">语速</label></div>
+                        <div class="card-control"><mdui-text-field id="s-tts-speed" type="number" variant="outlined" end-aligned min="0.5" max="2" step="0.1"><span slot="suffix" data-i18n="opt_unit_multiplier">倍</span></mdui-text-field></div>
+                      </div>
+                      <div class="param-field numeric-row">
+                        <div class="card-label"><label for="s-tts-volume" data-i18n="opt_tts_volume">音量</label></div>
+                        <div class="card-control"><mdui-text-field id="s-tts-volume" type="number" variant="outlined" end-aligned min="0" max="100" step="5"><span slot="suffix">%</span></mdui-text-field></div>
+                      </div>
+                    </div>
+                  </div>
+                </mdui-card>
+                <mdui-card variant="filled" class="setting card-inline">
+                  <div class="card-label"><span data-i18n="opt_tts_preview">试听</span></div>
+                  <div class="card-control"><mdui-button id="btn-tts-preview" variant="outlined"><span slot="icon" data-ui-icon="play"></span><span id="btn-tts-preview-label" data-i18n="opt_tts_preview">试听</span></mdui-button></div>
+                </mdui-card>
+                <mdui-card variant="filled" class="setting card-inline tts-custom-card" hidden>
+                  <div class="card-label" data-setting-help="opt_tts_custom_key_help"><label for="s-tts-custom-key" data-i18n="opt_tts_custom_api_key">API Key</label></div>
+                  <div class="card-control"><mdui-text-field id="s-tts-custom-key" type="password" variant="outlined" toggle-password autocomplete="off" spellcheck="false"></mdui-text-field></div>
+                </mdui-card>
+                <mdui-card variant="filled" class="setting card-wide tts-custom-card" hidden>
+                  <div class="card-label" data-setting-help="opt_tts_custom_request_help"><label class="setting-inline-title" for="s-tts-custom-request" data-i18n="opt_tts_custom_request">请求模板</label></div>
+                  <div class="card-control"><textarea id="s-tts-custom-request" class="native-outlined code-editor" rows="9" spellcheck="false" placeholder="POST https://api.example.com/v1/audio/speech" data-i18n-ph="opt_tts_custom_request_ph"></textarea></div>
                 </mdui-card>
               </div>
             </section>

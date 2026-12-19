@@ -21,7 +21,7 @@ globalThis.chrome = {
 const { tokenize, parseRequest, parseCurl, parseRawHttp, repairJsonBody } = await import('../lib/request-parser.js');
 const { inspectCode } = await import('../lib/code-syntax.js');
 const {
-  renderTemplate, escapeJsonString, imageContentPart, targetCodeOf, TARGET_PRESETS, FILTER_LANGS,
+  renderTemplate, escapeJsonString, imageContentPart, targetCodeOf, TARGET_PRESETS, FILTER_LANGS, LANGS,
     splitVarValues, modelCandidates, modelVarFor, firstModelVars, isSecretVar,
   stripDataUrl, extractLangMap
 } = await import('../lib/template.js');
@@ -38,6 +38,13 @@ const { encryptExport, decryptExport, isEncryptedExport } = await import('../lib
 const { previewRequest, maskRequest, readResponseBody, fixJsonBody } = await import('../lib/engine.js');
 const { localizeResult } = await import('../lib/localize.js');
 const { toBingLang, hasAdapter } = await import('../lib/adapters.js');
+const {
+  TTS_SOURCES, normalizeTtsSource, isOnlineTtsSource, ttsFallbackChain,
+  normalizeTtsPrefs, ttsPrefsFor, normalizeTtsSettings, freettsVoicesFor,
+  ttsLangFor, ttsVoiceFor, isEdgeBrowser, isEdgeOnlineVoice, filterSpeechVoices,
+  pickDefaultSpeechVoice, ttsSpeechLocale, ttsPreviewText, DEFAULT_TTS_CUSTOM_REQUEST,
+  splitSpeechText, bytesToBase64: ttsBytesToBase64, audioBytesToDataUrl, fetchTtsChunk
+} = await import('../lib/tts.js');
 const {
   OCR_MENU_ID, OCR_MENU_TITLE, OCR_PROVIDERS, BUILTIN_OCR_IDS,
   SHOT_MENU_ID, SHOT_MENU_TITLE,
@@ -4366,6 +4373,259 @@ section('28. 截图那一步失败点 ↻：重发**刚才那张图**，两条�
     pickVoice([V('zh-HK'), V('yue-HK')], speechTagsFor('繁體中文')) === null);
 }
 
+section('朗读多源：默认 FreeTTS + Edge / 系统 / 自定义 TTS（含回退、音色语速音量、按语言记忆）');
+{
+  check('四个语音源，默认 FreeTTS', JSON.stringify(TTS_SOURCES) === JSON.stringify(['freetts', 'edge', 'system', 'custom']) &&
+    DEFAULT_SETTINGS.ttsSource === 'freetts');
+  check('旧值 browser → system，未知值回落 freetts', normalizeTtsSource('browser') === 'system' &&
+    normalizeTtsSource('google') === 'freetts' && normalizeTtsSource('baidu') === 'freetts' &&
+    normalizeTtsSource('youdao') === 'freetts' && normalizeTtsSource('') === 'freetts' && normalizeTtsSource(undefined) === 'freetts');
+  check('在线源只有 FreeTTS 与自定义 TTS', isOnlineTtsSource('freetts') && isOnlineTtsSource('custom') &&
+    !isOnlineTtsSource('edge') && !isOnlineTtsSource('system'));
+  check('content prefs 初值带 freetts 与按语言偏好字段', /ttsSource:\s*'freetts'/.test(readContentSrc()) &&
+    /ttsByLang:\s*\{\s*\}/.test(readContentSrc()) && /ttsSpeed:\s*1/.test(readContentSrc()) && /ttsVolume:\s*1/.test(readContentSrc()));
+
+  check('回退链：当前源排第一，其余按固定顺序补齐', JSON.stringify(ttsFallbackChain('freetts')) === JSON.stringify(['freetts', 'edge', 'system', 'custom']) &&
+    JSON.stringify(ttsFallbackChain('system')) === JSON.stringify(['system', 'freetts', 'edge', 'custom']) &&
+    JSON.stringify(ttsFallbackChain('custom')) === JSON.stringify(['custom', 'freetts', 'edge', 'system']));
+
+  check('FreeTTS 语言与默认音色映射', ttsLangFor('ZH-HANS', 'freetts') === 'zh-CN' &&
+    ttsLangFor('繁體中文', 'freetts') === 'zh-TW' && ttsLangFor('JA', 'freetts') === 'ja-JP' &&
+    ttsLangFor('KO', 'freetts') === 'ko-KR' && ttsLangFor('NB', 'freetts') === 'nb-NO' &&
+    ttsVoiceFor('ZH-HANS', 'freetts') === 'zh-CN-XiaoxiaoNeural' &&
+    ttsVoiceFor('JA', 'freetts') === 'ja-JP-NanamiNeural' &&
+    ttsVoiceFor('EN-GB', 'freetts') === 'en-GB-HollieNeural' &&
+    ttsVoiceFor('ZH-HANS', 'freetts', 'zh-CN-YunxiNeural') === 'zh-CN-YunxiNeural' &&
+    ttsVoiceFor('ZH-HANS', 'freetts', 'bad-voice') === 'zh-CN-XiaoxiaoNeural' &&
+    ttsVoiceFor('EN', 'custom') === '');
+  check('FreeTTS 覆盖项目全部目标语言且每语言有音色列表', LANGS.every((code) =>
+    !!ttsLangFor(code, 'freetts') && !!ttsVoiceFor(code, 'freetts') && freettsVoicesFor(code).length >= 1));
+  check('FreeTTS 多音色可选（中文 / 英文）', freettsVoicesFor('ZH-HANS').includes('zh-CN-YunxiNeural') &&
+    freettsVoicesFor('EN-US').includes('en-US-BrianNeural'));
+
+  check('按目标语言读取朗读偏好，未配置回落全局默认', await (async () => {
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      ttsSource: 'system', ttsVoice: 'global-voice', ttsSpeed: 1.8, ttsVolume: 0.3,
+      ttsByLang: {
+        'ZH-HANS': { source: 'system', voice: 'Microsoft Huihui', speed: 1.5, volume: 0.8 },
+        JA: { source: 'edge', voice: '', speed: 0.8, volume: 1 }
+      }
+    };
+    const zh = ttsPrefsFor(settings, 'ZH-HANS');
+    const zhAlias = ttsPrefsFor(settings, '简体中文');
+    const ja = ttsPrefsFor(settings, 'JA');
+    const en = ttsPrefsFor(settings, 'EN');
+    return zh.source === 'system' && zh.voice === 'Microsoft Huihui' && zh.speed === 1.5 && zh.volume === 0.8 &&
+      zhAlias.source === 'system' && ja.source === 'edge' && ja.speed === 0.8 &&
+      en.source === 'freetts' && en.speed === 1 && en.volume === 1;
+  })());
+  check('normalizeTtsSettings 归一化源 / 语速 / 音量 / 按语言表 / 自定义字段', (() => {
+    const s = normalizeTtsSettings({
+      ttsSource: 'browser', ttsVoice: '  v  ', ttsSpeed: 9, ttsVolume: -1,
+      ttsByLang: {
+        'zh-hans': { source: 'google', voice: 'a', speed: 0.1, volume: 3 },
+        JA: { source: 'custom', voice: 'alloy', speed: 1.2, volume: 0.5 },
+        '': { source: 'edge' }
+      },
+      ttsCustomRequest: 'x'.repeat(30000), ttsCustomApiKey: '  secret  '
+    });
+    return s.ttsSource === 'system' && s.ttsVoice === 'v' && s.ttsSpeed === 2 && s.ttsVolume === 0 &&
+      s.ttsByLang['ZH-HANS'].source === 'freetts' && s.ttsByLang['ZH-HANS'].speed === 0.5 && s.ttsByLang['ZH-HANS'].volume === 1 &&
+      s.ttsByLang.JA.source === 'custom' && s.ttsByLang.JA.speed === 1.2 && s.ttsByLang.JA.volume === 0.5 &&
+      !('' in s.ttsByLang) && s.ttsCustomRequest.length === 20000 && s.ttsCustomApiKey === 'secret';
+  })());
+  check('默认设置包含自定义 TTS 模板与 API Key 字段', /POST https:\/\/api\.openai\.com\/v1\/audio\/speech/.test(DEFAULT_SETTINGS.ttsCustomRequest) &&
+    DEFAULT_SETTINGS.ttsCustomApiKey === '' && typeof DEFAULT_SETTINGS.ttsByLang === 'object');
+
+  check('Edge / 系统语音过滤：Edge 只在 Edge 下取 Online 语音，系统语音排除 Online', (() => {
+    const voices = [
+      { name: 'Microsoft Aria Online (Natural) - English (United States)', lang: 'en-US', voiceURI: 'aria', localService: false },
+      { name: 'Microsoft Huihui - Chinese (Simplified, PRC)', lang: 'zh-CN', voiceURI: 'huihui', localService: true }
+    ];
+    const edgeUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36 Edg/120.0';
+    const chromeUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36';
+    return isEdgeBrowser(edgeUa) && !isEdgeBrowser(chromeUa) &&
+      isEdgeOnlineVoice(voices[0]) && !isEdgeOnlineVoice(voices[1]) &&
+      filterSpeechVoices(voices, 'edge', edgeUa).length === 1 &&
+      filterSpeechVoices(voices, 'edge', chromeUa).length === 0 &&
+      filterSpeechVoices(voices, 'system', edgeUa).length === 1 &&
+      pickDefaultSpeechVoice(voices, 'edge', 'EN', edgeUa)?.voiceURI === 'aria' &&
+      pickDefaultSpeechVoice(voices, 'system', 'ZH-HANS', edgeUa)?.voiceURI === 'huihui' &&
+      pickDefaultSpeechVoice(voices, 'system', 'JA', edgeUa) === null;
+  })());
+  check('页面语音语言标签与试听文本', ttsSpeechLocale('JA') === 'ja-JP' && ttsSpeechLocale('ZH-HANT') === 'zh-TW' &&
+    ttsPreviewText('ZH-HANS').includes('试听') && ttsPreviewText('JA').includes('試聴') && ttsPreviewText('XX') === ttsPreviewText('EN'));
+
+  check('长文按 180 字以内切片，优先在标点处断开', (() => {
+    const sentence = '这是一个用来测试朗读分片的句子。';
+    const text = sentence.repeat(30);
+    const chunks = splitSpeechText(text);
+    const okLen = chunks.length > 1 && chunks.every((c) => Array.from(c).length <= 180);
+    const okJoin = chunks.join('') === text.trim();
+    const okBreak = chunks.slice(0, -1).every((c) => /[。！？!?.;；，,、\s]$/.test(c));
+    return okLen && okJoin && okBreak;
+  })());
+  check('空文本 / 空白文本返回空数组', splitSpeechText('  \n\t ').length === 0 && splitSpeechText(null).length === 0);
+  check('无标点长文硬切且不丢字', (() => {
+    const text = 'a'.repeat(400);
+    const chunks = splitSpeechText(text);
+    return chunks.length === 3 && chunks.every((c) => c.length <= 180) && chunks.join('') === text;
+  })());
+
+  check('音频字节转 base64 / data URL', (() => {
+    const bytes = new Uint8Array([0x49, 0x44, 0x33, 0x00, 0xff]);
+    return ttsBytesToBase64(bytes) === 'SUQzAP8=' && audioBytesToDataUrl(bytes, 'audio/mpeg; charset=x') === 'data:audio/mpeg;base64,SUQzAP8=';
+  })());
+
+  const okFetch = async (url, opt) => ({
+    ok: true, status: 200,
+    headers: { get: (k) => (k === 'content-type' ? 'audio/mpeg' : '') },
+    arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer
+  });
+  check('fetchTtsChunk：FreeTTS 先 POST 合成再 GET 音频，可选音色生效', await (async () => {
+    const calls = [];
+    const fetchFree = async (u, o) => {
+      calls.push({ u, o });
+      if (u === 'https://freetts.org/api/tts') {
+        const body = JSON.parse(o.body);
+        return {
+          ok: true, status: 200,
+          headers: { get: (k) => (k === 'content-type' ? 'application/json' : '') },
+          json: async () => ({ file_id: body.voice === 'ja-JP-KeitaNeural' ? 'abc-12345678' : 'bad' })
+        };
+      }
+      return okFetch(u, o);
+    };
+    const ok = await fetchTtsChunk('freetts', 'こんにちは', 'JA', { fetchImpl: fetchFree, voice: 'ja-JP-KeitaNeural' });
+    const post = calls[0];
+    const get = calls[1];
+    return ok.ok && ok.dataUrl === 'data:audio/mpeg;base64,AQID' &&
+      calls.length === 2 && post.o.method === 'POST' && post.o.credentials === 'omit' &&
+      JSON.parse(post.o.body).text === 'こんにちは' && JSON.parse(post.o.body).voice === 'ja-JP-KeitaNeural' &&
+      get.u === 'https://freetts.org/api/audio/abc-12345678' && get.o.method === 'GET';
+  })());
+  check('fetchTtsChunk：FreeTTS 合成失败 / 无 file_id / 非音频 → network', await (async () => {
+    const failMeta = await fetchTtsChunk('freetts', 'hello', 'EN', { fetchImpl: async () => ({ ok: false, status: 429, headers: { get: () => '' } }) });
+    const badId = await fetchTtsChunk('freetts', 'hello', 'EN', {
+      fetchImpl: async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ file_id: 'bad id' }) })
+    });
+    const badAudio = await fetchTtsChunk('freetts', 'hello', 'EN', {
+      fetchImpl: async (u) => (u.endsWith('/api/tts')
+        ? { ok: true, status: 200, json: async () => ({ file_id: 'abc-12345678' }) }
+        : { ok: true, status: 200, headers: { get: () => 'text/html' }, arrayBuffer: async () => new ArrayBuffer(4) })
+    });
+    return !failMeta.ok && failMeta.code === 'network' && !badId.ok && badId.code === 'network' &&
+      !badAudio.ok && badAudio.code === 'network';
+  })());
+  check('fetchTtsChunk：非在线源返回 language-unavailable，不发请求', await (async () => {
+    let called = 0;
+    const r = await fetchTtsChunk('edge', 'hello', 'EN', { fetchImpl: async () => { called += 1; return okFetch(); } });
+    return !r.ok && r.code === 'language-unavailable' && called === 0;
+  })());
+  check('fetchTtsChunk：外部取消 → aborted', await (async () => {
+    const ctrl = new AbortController();
+    const p = fetchTtsChunk('freetts', 'hello', 'EN', {
+      signal: ctrl.signal,
+      fetchImpl: (u, o) => new Promise((resolve, reject) => {
+        o.signal.addEventListener('abort', () => { const e = new Error('aborted'); e.name = 'AbortError'; reject(e); });
+        ctrl.abort();
+      })
+    });
+    const r = await p;
+    return !r.ok && r.code === 'aborted';
+  })());
+
+  check('自定义 TTS：渲染模板变量并发送原始 HTTP 请求，二进制音频返回 data URL', await (async () => {
+    let seen = null;
+    const template = `POST https://tts.example.com/speak
+Authorization: Bearer {{apiKey}}
+Content-Type: application/json
+
+{"text":"{{text}}","voice":"{{voice}}","speed":{{speed}},"lang":"{{lang}}"}`;
+    const r = await fetchTtsChunk('custom', '你好 "世界"', 'ZH-HANS', {
+      custom: {
+        template,
+        apiKey: 'sk-test',
+        vars: { voice: 'nova', speed: '1.5', volume: '1' }
+      },
+      fetchImpl: async (u, o) => {
+        seen = { u, o };
+        return okFetch(u, o);
+      }
+    });
+    const body = JSON.parse(seen.o.body);
+    return r.ok && r.dataUrl === 'data:audio/mpeg;base64,AQID' &&
+      seen.u === 'https://tts.example.com/speak' && seen.o.method === 'POST' &&
+      seen.o.headers.Authorization === 'Bearer sk-test' &&
+      body.text === '你好 "世界"' && body.voice === 'nova' && body.speed === 1.5 && body.lang === 'ZH-HANS';
+  })());
+  check('自定义 TTS：JSON 里的 base64 音频 / 音频 URL 都能取回', await (async () => {
+    const b64 = 'A'.repeat(80);
+    const jsonRes = (obj) => ({
+      ok: true, status: 200,
+      headers: { get: (k) => (k === 'content-type' ? 'application/json' : '') },
+      text: async () => JSON.stringify(obj)
+    });
+    const tpl = 'POST https://tts.example.com/speak\nContent-Type: application/json\n\n{"text":"{{text}}"}';
+    const r1 = await fetchTtsChunk('custom', 'hi', 'EN', {
+      custom: { template: tpl, vars: {} },
+      fetchImpl: async () => jsonRes({ data: { audio: b64 } })
+    });
+    let calls = 0;
+    const r2 = await fetchTtsChunk('custom', 'hi', 'EN', {
+      custom: { template: tpl, vars: {} },
+      fetchImpl: async (u) => {
+        calls += 1;
+        if (calls === 1) return jsonRes({ audio_url: 'https://cdn.example.com/a.mp3' });
+        return okFetch(u);
+      }
+    });
+    return r1.ok && r1.dataUrl === 'data:audio/mpeg;base64,' + b64 &&
+      r2.ok && r2.dataUrl === 'data:audio/mpeg;base64,AQID' && calls === 2;
+  })());
+  check('自定义 TTS：模板为空 / HTTP 失败 → network', await (async () => {
+    const empty = await fetchTtsChunk('custom', 'hi', 'EN', { custom: { template: '', vars: {} }, fetchImpl: okFetch });
+    const bad = await fetchTtsChunk('custom', 'hi', 'EN', {
+      custom: { template: 'POST https://tts.example.com/speak\n\n{"text":"{{text}}"}', vars: {} },
+      fetchImpl: async () => ({ ok: false, status: 500, headers: { get: () => '' } })
+    });
+    return !empty.ok && empty.code === 'network' && !bad.ok && bad.code === 'network';
+  })());
+
+  const optHtmlTts = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
+  const optJsTts = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+  const contentActionsTts = readFileSync(new URL('../lib/content-actions.js', import.meta.url), 'utf8');
+  const contentSlotsTts = readFileSync(new URL('../lib/content-slots.js', import.meta.url), 'utf8');
+  check('设置页有「朗读」分组和四个语音源选项（freetts / edge / system / custom）', /data-i18n="opt_tts_group"/.test(optHtmlTts) &&
+    /id="s-tts-source"/.test(optHtmlTts) &&
+    ['freetts', 'edge', 'system', 'custom'].every((v) => new RegExp(`<mdui-menu-item value="${v}"`).test(optHtmlTts)));
+  check('设置页提供音色 / 语速 / 音量 / 试听 / 自定义 API Key 与请求模板', ['s-tts-voice-select', 's-tts-voice-custom', 's-tts-speed', 's-tts-volume', 'btn-tts-preview', 's-tts-custom-key', 's-tts-custom-request'].every((id) => optHtmlTts.includes(`id="${id}"`)));
+  check('设置页说明走 data-setting-help，不内联', ['opt_tts_source_help', 'opt_tts_voice_help', 'opt_tts_custom_key_help', 'opt_tts_custom_request_help'].every((k) => optHtmlTts.includes(`data-setting-help="${k}"`)));
+  check('设置页按目标语言保存朗读偏好并镜像全局字段', /function saveTtsPrefs/.test(optJsTts) && /ttsByLang/.test(optJsTts) &&
+    /function renderTtsSettings/.test(optJsTts) && /bindTtsSettings\(\)/.test(optJsTts) && !/sel:\s*'#s-tts-source',\s*key:\s*'ttsSource'/.test(optJsTts));
+  check('内容脚本按回退链依次尝试，并同时停止在线与本地引擎', /localTtsFallbackChain/.test(contentActionsTts) &&
+    /TTS_ONLINE_SOURCES = \['freetts', 'custom'\]/.test(contentActionsTts) &&
+    /usedOnline/.test(contentActionsTts) && /usedSynth/.test(contentActionsTts) && /handleTtsState\(msg\)/.test(contentSlotsTts) &&
+    /voiceschanged/.test(contentActionsTts) && /ensureVoices\(window\.speechSynthesis, true\)/.test(contentActionsTts));
+  const zhMsgsTts = JSON.parse(readFileSync(new URL('../_locales/zh_CN/messages.json', import.meta.url), 'utf8'));
+  const enPackTts = JSON.parse(readFileSync(new URL('../i18n/en.json', import.meta.url), 'utf8')).strings;
+  const jaPackTts = JSON.parse(readFileSync(new URL('../i18n/ja.json', import.meta.url), 'utf8')).strings;
+  const twPackTts = JSON.parse(readFileSync(new URL('../i18n/zh-TW.json', import.meta.url), 'utf8')).strings;
+  const ttsKeys = [
+    'opt_tts_group', 'opt_tts_source', 'opt_tts_source_help', 'opt_tts_source_freetts',
+    'opt_tts_source_edge', 'opt_tts_source_system', 'opt_tts_source_custom',
+    'opt_tts_voice', 'opt_tts_voice_help', 'opt_tts_voice_auto', 'opt_tts_voice_custom_ph',
+    'opt_tts_speed', 'opt_tts_volume', 'opt_tts_preview', 'opt_tts_preview_playing',
+    'opt_tts_preview_loading', 'opt_tts_preview_failed', 'opt_tts_preview_local_failed', 'opt_tts_edge_unavailable', 'opt_tts_no_matching_voice',
+    'opt_tts_custom_api_key', 'opt_tts_custom_key_help', 'opt_tts_custom_request',
+    'opt_tts_custom_request_help', 'opt_tts_custom_request_ph'
+  ];
+  check('朗读设置文案在中文、英文、日文、繁体四套语言里齐全', ttsKeys.every((k) =>
+    !!zhMsgsTts[k]?.message && !!enPackTts[k] && !!jaPackTts[k] && !!twPackTts[k]));
+}
+
+
 /* ---- 翻译记录（v9：state.history + settings.historyMax）----
    loadState 无参、从 mock 读 —— 和迁移测试同一种喂数方式（替换 get 再还原）。 */
 {
@@ -5865,7 +6125,7 @@ section('变异测试补盲（2026-11-16，注入 bug 实测的 9 个漏网）')
   check('t() 优先取下载包（不是先问 chrome.i18n）',
     /typeof pack\.strings\[key\] === "string"/.test(iSrc3));
   check('朗读未收到开始事件或服务报错时都有相应提示',
-    /utterance\.onstart/.test(contentSrc2) && /panel_tts_start_failed/.test(contentSrc2) &&
+    /u\.onstart/.test(contentSrc2) && /panel_tts_start_failed/.test(contentSrc2) &&
     /panel_tts_service_unavailable/.test(contentSrc2) && !/panel_tts_no_voice/.test(contentSrc2));
   check('火狐的细滚动条（@supports -moz-appearance + scrollbar-width: thin）',
     /@supports \(-moz-appearance: none\) \{[\s\S]{0,220}scrollbar-width: thin/.test(pcSrc2));
@@ -6392,14 +6652,17 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
   /* ---- 2) 字面值逐字钉死（改值等于改线上协议） ---- */
   const EXPECTED_MSG = {
     HELLO: 'hello', TRANSLATE: 'translate', ABORT: 'abort', OCR: 'ocr',
+    TTS_SPEAK: 'tts-speak', TTS_STOP: 'tts-stop',
     READY: 'ready', START: 'start', DELTA: 'delta', DONE: 'done', FATAL: 'fatal',
     OCR_STATUS: 'ocr-status', OCR_TEXT: 'ocr-text', OCR_ERROR: 'ocr-error', OCR_IMAGE: 'ocr-image',
+    TTS_STATE: 'tts-state',
     POPUP_OCR_CLIPBOARD: 'rt-popup-ocr-clipboard', POPUP_SHOT_TRANSLATE: 'rt-popup-shot-translate',
     POPUP_UPLOAD_IMAGE: 'rt-popup-upload-image', TRANSLATE_IMAGE: 'rt-translate-image',
     STATE_WRITE: 'rt-state-write', CAPTURE: 'rt-capture', GET_ZOOM: 'rt-get-zoom', ZOOM: 'rt-zoom',
     HOTKEY_TRANSLATE: 'hotkey-translate', TRANSLATE_SELECTION: 'rt-translate-selection',
     OCR_CLIPBOARD: 'rt-ocr-clipboard', SHOT_TRANSLATE: 'rt-shot-translate',
-    FRAME_SELECTION: 'rt-frame-sel', FRAME_DISMISS: 'rt-frame-dismiss', OFFSCREEN_READ_IMAGE: 'read-image'
+    FRAME_SELECTION: 'rt-frame-sel', FRAME_DISMISS: 'rt-frame-dismiss', OFFSCREEN_READ_IMAGE: 'read-image',
+    OFFSCREEN_TTS_PLAY: 'tts-play', OFFSCREEN_TTS_STOP: 'tts-stop-audio'
   };
   const EXPECTED_CHANNEL = { TRANSLATE_PORT: 'rt-translate', OFFSCREEN_TARGET: 'rt-offscreen' };
   const EXPECTED_REASON = {
@@ -6413,7 +6676,7 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
     return ak.length === ek.length && ek.every((k) => actual[k] === expected[k]) &&
       ak.every((k) => typeof actual[k] === 'string' && actual[k].length > 0);
   };
-  check('MSG 28 个字面值与线上协议逐字一致（无缺键/多键/空值）',
+  check('MSG 33 个字面值与线上协议逐字一致（无缺键/多键/空值）',
     sameTable(P.MSG, EXPECTED_MSG), { actual: P.MSG, expected: EXPECTED_MSG });
   check('CHANNEL 2 个通道名一致', sameTable(P.CHANNEL, EXPECTED_CHANNEL), P.CHANNEL);
   check('REASON 10 个失败码一致', sameTable(P.REASON, EXPECTED_REASON), P.REASON);
@@ -6421,7 +6684,7 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
   /* ---- 3) 叶子值无重复冲突（ERR 是别名，不重复计数） ---- */
   const allLeaves = [...Object.values(P.MSG), ...Object.values(P.CHANNEL), ...Object.values(P.REASON)];
   const duplicated = allLeaves.filter((v, i) => allLeaves.indexOf(v) !== i);
-  check('协议表 40 个叶子值全局唯一、无重复冲突', allLeaves.length === 40 && duplicated.length === 0,
+  check('协议表 45 个叶子值全局唯一、无重复冲突', allLeaves.length === 45 && duplicated.length === 0,
     { count: allLeaves.length, duplicated });
 
   /* ---- 4) 经典脚本形态 + background 副作用导入 ---- */
@@ -6463,7 +6726,8 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
     'MSG.ZOOM', 'MSG.HOTKEY_TRANSLATE', 'MSG.TRANSLATE_SELECTION',
     'REASON.UNSUPPORTED_PAGE', 'REASON.NEED_REFRESH', 'REASON.NO_TAB', 'REASON.CAPTURE_FAILED',
     'REASON.FORBIDDEN', 'REASON.UNEXPECTED', 'REASON.UNAVAILABLE', 'REASON.NO_IMAGE', 'REASON.NO_WINDOW',
-    'CHANNEL.TRANSLATE_PORT', 'CHANNEL.OFFSCREEN_TARGET', 'MSG.OFFSCREEN_READ_IMAGE'
+    'CHANNEL.TRANSLATE_PORT', 'CHANNEL.OFFSCREEN_TARGET', 'MSG.OFFSCREEN_READ_IMAGE',
+    'MSG.TTS_SPEAK', 'MSG.TTS_STOP', 'MSG.TTS_STATE', 'MSG.OFFSCREEN_TTS_PLAY', 'MSG.OFFSCREEN_TTS_STOP'
   ];
   check('background 关键消息分支/原因/通道都引用 RTProtocol 常量',
     bgTokens.every((t) => bgSrc.includes('RTProtocol.' + t)),
@@ -6477,7 +6741,8 @@ section('共享消息协议 lib/protocol.js：冻结/字面值/去重、接线�
     'MSG.OCR_STATUS', 'MSG.OCR_TEXT', 'MSG.OCR_ERROR', 'MSG.OCR_IMAGE',
     'MSG.ABORT', 'MSG.OCR', 'MSG.STATE_WRITE', 'MSG.CAPTURE', 'MSG.GET_ZOOM', 'MSG.ZOOM',
     'MSG.HOTKEY_TRANSLATE', 'MSG.TRANSLATE_SELECTION', 'MSG.OCR_CLIPBOARD', 'MSG.SHOT_TRANSLATE',
-    'MSG.FRAME_SELECTION', 'MSG.FRAME_DISMISS', 'CHANNEL.TRANSLATE_PORT'
+    'MSG.FRAME_SELECTION', 'MSG.FRAME_DISMISS', 'CHANNEL.TRANSLATE_PORT',
+    'MSG.TTS_SPEAK', 'MSG.TTS_STOP', 'MSG.TTS_STATE'
   ];
   check('content 侧关键路径都引用 RTProtocol 常量',
     contentTokens.every((t) => contentSrc.includes('RTProtocol.' + t)),
@@ -6915,14 +7180,17 @@ section('38. 文本筛选：忽略指定语言 + 忽略纯符号/数字选区');
   const sync = (api, text) => api.filterSelectionSync(text);
 
   const charsOn = makeFilter({ ignoreChars: true, ignoreLangs: [] });
-  check('忽略字符：纯数字/点/括号/空格/横线/加号/圆点都不触发',
+  check('忽略字符：纯数字、标点、符号、空白都不触发',
     sync(charsOn, '123') === true && sync(charsOn, '3.14') === true &&
     sync(charsOn, '(123)') === true && sync(charsOn, '- 1 + 2') === true &&
-    sync(charsOn, '123·456') === true && sync(charsOn, '（１２３）') === true);
-  check('忽略字符：混合了文字或普通标点就不该误杀',
+    sync(charsOn, '123·456') === true && sync(charsOn, '（１２３）') === true &&
+    sync(charsOn, '？') === true && sync(charsOn, '】') === true &&
+    sync(charsOn, '【】') === true && sync(charsOn, '__') === true &&
+    sync(charsOn, '123,456') === true && sync(charsOn, '“？”') === true);
+  check('忽略字符：包含任何文字时都不误杀',
     sync(charsOn, 'Hello') === false && sync(charsOn, '123abc') === false &&
     sync(charsOn, '你好') === false && sync(charsOn, 'a.b') === false &&
-    sync(charsOn, '__') === false && sync(charsOn, '123,456') === false);
+    sync(charsOn, '？a') === false && sync(charsOn, '【你好】') === false);
   const charsOff = makeFilter({ ignoreChars: false, ignoreLangs: [] });
   check('关闭忽略字符后，数字/符号选区恢复正常',
     sync(charsOff, '123.45') === false && sync(charsOff, '(123)') === false);
@@ -7054,10 +7322,14 @@ section('38. 文本筛选：忽略指定语言 + 忽略纯符号/数字选区');
     contentSrc.includes('shouldIgnoreSelection(found.text).then(') &&
     contentSrc.includes('seq !== triggerFilterSeq'));
 
-  /* 设置页接线：多选 + 勾选框都要进 SETTING_MAP，且标记 multiple 让绑定走 keepMultiValue */
-  check('设置页有「文本筛选」卡片、语言多选和忽略字符勾选框',
+  /* 设置页接线：多选 + 开关都要进 SETTING_MAP，说明放在 Info 而不是内联 hint */
+  check('设置页有「文本筛选」卡片、语言多选和忽略字符开关',
     html.includes('id="s-ignore-langs"') && /id="s-ignore-langs"[^>]*\bmultiple\b/.test(html) &&
     html.includes('id="s-ignore-chars"') && html.includes('opt_text_filter_title'));
+  check('文本筛选说明走 data-setting-help，不直接铺在选项旁',
+    html.includes('data-setting-help="opt_ignore_langs_desc"') &&
+    html.includes('data-setting-help="opt_ignore_chars_desc"') &&
+    !/<p[^>]*data-i18n="opt_ignore_(?:langs|chars)_desc"/.test(html));
   check('SETTING_MAP 接入 ignoreLangs / ignoreChars',
     /sel:\s*'#s-ignore-langs',\s*key:\s*'ignoreLangs'[\s\S]{0,120}cleanIgnoreLangs/.test(optSrc) &&
     /sel:\s*'#s-ignore-chars',\s*key:\s*'ignoreChars'/.test(optSrc));

@@ -2925,6 +2925,106 @@
     "description": "设置页：划词行为"
   },
   "opt_ignore_chars_desc": {
-    "message": "如果划选的文本全部都是由数字、点、括号、空格、横线、加号和圆点（即·，多用于密码框）组成的，则不显示翻译按钮或翻译结果。"
+    "message": "如果划选的文本只包含数字、标点、符号或空白（不含任何文字），则不显示翻译按钮或翻译结果。"
+  },
+  "opt_tts_group": {
+    "message": "朗读",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_source": {
+    "message": "朗读语音",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_source_help": {
+    "message": "选择朗读译文时使用的语音引擎。默认使用免费在线语音（FreeTTS，会把译文发送到 freetts.org）；也可以改用 Edge 浏览器内置朗读、系统语音（不联网）或自定义 TTS。当前引擎失败时会自动回退到下一个可用引擎。每个目标语言会分别记住自己的选择。「系统语音」依赖 Windows 本地语音合成组件和已安装的语音包；若试听提示合成失败，说明系统语音引擎不可用，可改用 Edge 内置朗读或免费在线语音。",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_source_freetts": {
+    "message": "免费在线语音（默认）",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_source_edge": {
+    "message": "Edge 浏览器内置朗读",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_source_system": {
+    "message": "系统语音朗读",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_source_custom": {
+    "message": "自定义 TTS",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_voice": {
+    "message": "音色",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_voice_help": {
+    "message": "选择朗读当前目标语言时使用的音色。不同目标语言会分别记住各自的音色；「自动」会按目标语言挑选合适的默认音色。自定义 TTS 时这里填写请求模板中 {{voice}} 的值。",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_voice_auto": {
+    "message": "自动（按语言选择）",
+    "description": "设置页：朗读音色"
+  },
+  "opt_tts_voice_custom_ph": {
+    "message": "例如：alloy",
+    "description": "设置页：自定义 TTS 音色占位符"
+  },
+  "opt_tts_speed": {
+    "message": "语速",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_volume": {
+    "message": "音量",
+    "description": "设置页：朗读"
+  },
+  "opt_tts_preview": {
+    "message": "试听",
+    "description": "设置页：朗读试听"
+  },
+  "opt_tts_preview_playing": {
+    "message": "停止试听",
+    "description": "设置页：朗读试听"
+  },
+  "opt_tts_preview_loading": {
+    "message": "正在准备试听…",
+    "description": "设置页：朗读试听"
+  },
+  "opt_tts_preview_failed": {
+    "message": "试听失败",
+    "description": "设置页：朗读试听"
+  },
+  "opt_tts_preview_local_failed": {
+    "message": "本地语音合成失败，请检查系统和浏览器的语音/音频设置，或换用 Edge 内置朗读或免费在线语音",
+    "description": "设置页：朗读试听"
+  },
+  "opt_tts_edge_unavailable": {
+    "message": "当前浏览器不是 Edge，无法使用 Edge 内置朗读",
+    "description": "设置页：朗读试听"
+  },
+  "opt_tts_no_matching_voice": {
+    "message": "没有找到匹配当前语言和语音源的语音",
+    "description": "设置页：朗读试听"
+  },
+  "opt_tts_custom_api_key": {
+    "message": "API Key",
+    "description": "设置页：自定义 TTS"
+  },
+  "opt_tts_custom_key_help": {
+    "message": "自定义朗读请求里用 {{apiKey}} 引用这里的值；留空时也可使用「变量」页里的 apiKey。密钥只保存在本地存档中。",
+    "description": "设置页：自定义 TTS"
+  },
+  "opt_tts_custom_request": {
+    "message": "请求模板",
+    "description": "设置页：自定义 TTS"
+  },
+  "opt_tts_custom_request_help": {
+    "message": "按和翻译配置相同的请求格式填写（支持原始 HTTP 报文或 curl）。可用占位符：{{text}} 要朗读的文本、{{lang}} 目标语言代码、{{target}} 目标语言名称、{{voice}} 音色、{{speed}} 语速、{{volume}} 音量、{{apiKey}} 上方 API Key。响应可直接返回音频二进制，也可返回包含 base64 或音频地址的 JSON。",
+    "description": "设置页：自定义 TTS"
+  },
+  "opt_tts_custom_request_ph": {
+    "message": "POST https://api.example.com/v1/audio/speech",
+    "description": "设置页：自定义 TTS 请求模板占位符"
   }
 }

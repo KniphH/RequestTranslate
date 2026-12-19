@@ -34,7 +34,8 @@ import { redactErrorText } from './lib/redact.js';
 import { redactDetailText } from './lib/redact.js';
 // 顶栏那个「目标语言」下拉的候选。页面那边 import 不了模块，只能这样捎过去，
 // 免得在 content.js 里手抄一份 —— 加了语言两处就对不上了。
-import { TARGET_PRESETS } from './lib/template.js';
+import { TARGET_PRESETS, targetCodeOf } from './lib/template.js';
+import { normalizeTtsSource, isOnlineTtsSource, splitSpeechText, fetchTtsChunk, normalizeTtsPrefs, ttsPrefsFor, ttsVoiceFor } from './lib/tts.js';
 
 /* 共享消息协议常量（lib/protocol.js：经典脚本挂 globalThis.RTProtocol，ESM 副作用导入后读取）。 */
 const RTProtocol = globalThis.RTProtocol;
@@ -426,6 +427,8 @@ function hasOffscreen() {
 
 /** 同一时刻只允许一次创建 —— createDocument 是异步的，前后脚来两次会撞车 */
 let offscreenPending = null;
+/** 正在用 offscreen 文档的任务数（读剪切板 / 在线朗读）；归零才关文档，免得一边用一边被另一边关掉 */
+let offscreenRefs = 0;
 
 async function ensureOffscreen() {
   if (offscreenPending) {
@@ -436,8 +439,8 @@ async function ensureOffscreen() {
     try {
       await chrome.offscreen.createDocument({
         url: OFFSCREEN_PATH,
-        reasons: ['CLIPBOARD'],
-      justification: '读取剪切板里的截图，交给 OCR 模型识别成文字'   // 权限提示，必须是扩展所在语言的原文
+        reasons: ['CLIPBOARD', 'AUDIO_PLAYBACK'],
+        justification: '读取剪切板里的截图，并播放在线朗读语音'   // 权限提示，必须是扩展所在语言的原文
       });
     } catch (err) {
       // 已经有一个开着了（正常情况下不会走到这儿，就当复用）
@@ -449,6 +452,25 @@ async function ensureOffscreen() {
   } finally {
     offscreenPending = null;
   }
+}
+
+/** 借用 offscreen 文档；返回的 release 调完、最后一个借用者也放掉时才真正关闭。 */
+async function acquireOffscreen() {
+  await ensureOffscreen();
+  offscreenRefs += 1;
+  let released = false;
+  return async () => {
+    if (released) return;
+    released = true;
+    offscreenRefs = Math.max(0, offscreenRefs - 1);
+    if (offscreenRefs === 0) {
+      try {
+        await chrome.offscreen.closeDocument();
+      } catch {
+        /* 已经关了 */
+      }
+    }
+  };
 }
 
 /**
@@ -487,7 +509,7 @@ function readClipboardImage() {
         return { ok: false, reason: RTProtocol.REASON.UNAVAILABLE, error: cleanDetail(clipErrText(err)) };
       }
     }
-    await ensureOffscreen();
+    const release = await acquireOffscreen();
     try {
       const r = await askOffscreen({ type: RTProtocol.MSG.OFFSCREEN_READ_IMAGE });
       if (!r) return { ok: false, reason: RTProtocol.REASON.UNAVAILABLE };
@@ -495,15 +517,149 @@ function readClipboardImage() {
     } catch (err) {
       return { ok: false, reason: RTProtocol.REASON.UNAVAILABLE, error: cleanDetail(String((err && err.message) || err)) };
     } finally {
-      try {
-        await chrome.offscreen.closeDocument();
-      } catch {
-        /* 已经关了 */
-      }
+      await release();
     }
   };
   clipboardRead = clipboardRead.then(run, run);
   return clipboardRead;
+}
+
+/* ---- 在线朗读（默认 FreeTTS；自定义 TTS 也走这里；Edge 内置 / 系统语音由页面 speechSynthesis 播放） ---- */
+
+let activeTts = null;
+
+function ttsStopOffscreen() {
+  if (!hasOffscreen()) return;
+  try {
+    const p = chrome.runtime.sendMessage({
+      target: RTProtocol.CHANNEL.OFFSCREEN_TARGET,
+      type: RTProtocol.MSG.OFFSCREEN_TTS_STOP
+    });
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch { /* 没有 offscreen 文档 / 已关闭 */ }
+}
+
+function stopTtsJob(job, notify = true) {
+  if (!job || job !== activeTts) return;
+  job.stopped = true;
+  activeTts = null;
+  try { job.controller.abort(); } catch { /* ignore */ }
+  if (hasOffscreen()) {
+    ttsStopOffscreen();
+  } else if (typeof job.stopAudio === 'function') {
+    try { job.stopAudio(); } catch { /* ignore */ }
+  }
+  if (notify) job.safePost({ type: RTProtocol.MSG.TTS_STATE, id: job.id, state: 'stopped' });
+}
+
+/** 播一片音频；结束后 resolve { ok:true } / { ok:false, code }（被停止时 { ok:true, stopped:true }）。 */
+function playTtsDataUrl(job, dataUrl) {
+  if (hasOffscreen()) {
+    return askOffscreen({
+      type: RTProtocol.MSG.OFFSCREEN_TTS_PLAY,
+      dataUrl,
+      speed: job.speed,
+      volume: job.volume
+    }).then((r) => r || { ok: false, code: 'audio-unavailable' });
+  }
+  /* 火狐：后台是事件页，本身就有 DOM，直接 new Audio，不借用 offscreen。 */
+  return new Promise((resolve) => {
+    const audio = new Audio(dataUrl);
+    try {
+      audio.playbackRate = job.speed;
+      audio.volume = job.volume;
+    } catch { /* ignore */ }
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      job.stopAudio = null;
+      audio.onended = null;
+      audio.onerror = null;
+      resolve(result);
+    };
+    job.stopAudio = () => {
+      try { audio.pause(); audio.removeAttribute('src'); audio.load?.(); } catch { /* ignore */ }
+      finish({ ok: true, stopped: true });
+    };
+    audio.onended = () => finish({ ok: true });
+    audio.onerror = () => finish({ ok: false, code: 'audio-unavailable' });
+    Promise.resolve().then(() => audio.play()).catch((err) => {
+      finish({ ok: false, code: err && err.name === 'NotAllowedError' ? 'not-allowed' : 'audio-unavailable' });
+    });
+  });
+}
+
+async function runTtsJob(job, { text, lang, source, prefs }) {
+  let release = null;
+  const fail = (code) => {
+    if (job !== activeTts) return;
+    activeTts = null;
+    job.safePost({ type: RTProtocol.MSG.TTS_STATE, id: job.id, state: 'error', code: code || 'failed' });
+  };
+  try {
+    if (hasOffscreen()) release = await acquireOffscreen();
+    if (job.stopped || job !== activeTts) return;
+    const state = await loadState(BACKGROUND_STATE_OPTIONS);
+    if (job.stopped || job !== activeTts) return;
+    const base = ttsPrefsFor(state.settings, lang);
+    const effective = normalizeTtsPrefs({ ...base, ...(prefs && typeof prefs === 'object' ? prefs : {}), source }, source);
+    job.speed = effective.speed;
+    job.volume = effective.volume;
+    const chunks = splitSpeechText(text);
+    if (!chunks.length) {
+      fail('failed');
+      return;
+    }
+    for (const chunk of chunks) {
+      if (job.stopped || job !== activeTts) return;
+      let audio;
+      if (source === 'freetts') {
+        audio = await fetchTtsChunk('freetts', chunk, lang, {
+          signal: job.controller.signal,
+          voice: ttsVoiceFor(lang, 'freetts', effective.voice)
+        });
+      } else {
+        const vars = buildVars(state, chunk, {}, lang);
+        const voice = effective.voice || 'alloy';
+        audio = await fetchTtsChunk('custom', chunk, lang, {
+          signal: job.controller.signal,
+          custom: {
+            template: state.settings.ttsCustomRequest,
+            apiKey: state.settings.ttsCustomApiKey || vars.apiKey || '',
+            vars: {
+              ...vars,
+              ttsApiKey: state.settings.ttsCustomApiKey || '',
+              voice,
+              speed: String(effective.speed),
+              volume: String(effective.volume),
+              lang: targetCodeOf(lang || state.settings.targetLang, 'ZH-HANS'),
+              langCode: targetCodeOf(lang || state.settings.targetLang, 'ZH-HANS')
+            }
+          }
+        });
+      }
+      if (job.stopped || job !== activeTts) return;
+      if (!audio.ok) {
+        if (audio.code !== 'aborted') fail(audio.code || 'network');
+        return;
+      }
+      const played = await playTtsDataUrl(job, audio.dataUrl);
+      if (job.stopped || job !== activeTts) return;
+      if (!played.ok) {
+        if (!played.stopped) fail(played.code || 'audio-unavailable');
+        return;
+      }
+    }
+    if (job === activeTts) {
+      activeTts = null;
+      job.safePost({ type: RTProtocol.MSG.TTS_STATE, id: job.id, state: 'ended' });
+    }
+  } catch (err) {
+    if (!job.stopped) fail('network');
+  } finally {
+    if (release) await release();
+  }
 }
 
 /* ---- 翻译记录 ---- */
@@ -596,6 +752,33 @@ chrome.runtime.onConnect.addListener((port) => {
       ocrSeq += 1;
       if (ocrController) ocrController.abort();
       ocrController = null;
+      return;
+    }
+
+    if (msg.type === RTProtocol.MSG.TTS_STOP) {
+      stopTtsJob(activeTts, true);
+      return;
+    }
+
+    if (msg.type === RTProtocol.MSG.TTS_SPEAK) {
+      const id = String(msg.id || '');
+      const source = normalizeTtsSource(msg.source);
+      const text = String(msg.text || '').trim();
+      if (!id || !isOnlineTtsSource(source) || !text) {
+        if (id) safePost({ type: RTProtocol.MSG.TTS_STATE, id, state: 'error', code: 'failed' });
+        return;
+      }
+      // 全局同一时刻只播一条在线朗读：新点一条先停掉旧的，再通知旧页面的按钮复位。
+      stopTtsJob(activeTts, true);
+      const job = {
+        id,
+        port,
+        controller: new AbortController(),
+        stopped: false,
+        safePost
+      };
+      activeTts = job;
+      runTtsJob(job, { text, lang: msg.lang, source, prefs: msg.prefs }).catch(() => {});
       return;
     }
 
@@ -927,6 +1110,8 @@ chrome.runtime.onConnect.addListener((port) => {
        断开这条路上也得兑现。 */
     if (ocrController) ocrController.abort();
     ocrController = null;
+    /* 页面关了 / 刷新了：它发起的在线朗读一起停掉，别在后台继续出声。 */
+    if (activeTts && activeTts.port === port) stopTtsJob(activeTts, false);
     /* 端口断开后这张截图 dataURL 不再有重试价值，别在 SW 内存里常驻大字符串。 */
     lastShot = null;
   });
