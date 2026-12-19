@@ -1725,6 +1725,10 @@ mdui-button-icon.setting-info .icon { width: 16px; height: 16px; }
 
 .card-wide .card-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .card-wide .setting-checks { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 20px; }
+.text-filter-card .card-control { gap: 14px; }
+.text-filter-option { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.text-filter-option > mdui-select { inline-size: min(100%, 360px); max-inline-size: 100%; }
+.text-filter-option > .hint { margin: 0; }
 .card-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .card-actions > .io-row {
   justify-self: end;

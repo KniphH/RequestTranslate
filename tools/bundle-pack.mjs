@@ -13,6 +13,7 @@ const MODULE_ENTRIES = ['background.js', 'options.js', 'popup.js', 'offscreen.js
 const CONTENT_PARTS = [
   // 共享消息协议必须排在最前：合并进 content.js 后，后续分片里的 RTProtocol 引用才拿得到。
   'lib/protocol.js',
+  'lib/lang-detect.js',
   'lib/content-state.js',
   'lib/content-dom.js',
   'lib/content-panel.js',

@@ -649,6 +649,9 @@
     "opt_setting_info_label": "檢視「$1$」的說明",
     "opt_setting_close": "關閉",
     "opt_target_language_help": "請求範本中的 {{target}} 會取代為所選語言的顯示名稱。",
+    "opt_second_language": "第二語言",
+    "opt_second_lang_off": "不啟用",
+    "opt_second_language_help": "當劃選文字的來源語言與目標語言相同時，本次請求會將 {{target}} 的值替換為第二語言（預設英文）；選「不啟用」則不替換，仍使用目標語言。",
     "opt_max_chars_help": "原文超出上限時，從開頭擷取指定字數傳送。",
     "opt_export_plain_action": "匯出未加密備份",
     "opt_import_merge_info": "合併匯入所選設定檔：同名設定檔會覆蓋，其餘則追加。",
@@ -721,15 +724,68 @@
     "opt_unit_history_entries": "筆",
     "popup_file_translate": "檔案翻譯",
     "popup_invalid_image": "無法讀取此圖片。請選擇有效的 JPEG、PNG 或 WebP 圖片。",
-    "popup_upload_image": "上傳圖片翻譯"
+    "popup_upload_image": "上傳圖片翻譯",
+    "opt_text_filter_title": "文字篩選",
+    "opt_ignore_langs": "忽略指定語言",
+    "opt_ignore_langs_desc": "如果辨識出劃選的文字屬於所選語言，則不顯示翻譯按鈕或翻譯結果。",
+    "opt_ignore_chars": "忽略字元",
+    "opt_ignore_chars_desc": "如果劃選的文字全部都是由數字、點、括號、空格、橫線、加號和圓點（即·，多用於密碼框）組成的，則不顯示翻譯按鈕或翻譯結果。"
   },
   "placeholders": {
-    "opt_ui_detect_lang": { "1": { "content": "$1" } },
-    "opt_ui_search_count": { "1": { "content": "$1" } },
-    "opt_code_json": { "1": { "content": "$1" }, "2": { "content": "$2" } },
-    "opt_code_mismatch": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" }, "4": { "content": "$4" } },
-    "opt_code_unclosed": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
-    "opt_code_unexpected": { "1": { "content": "$1" }, "2": { "content": "$2" }, "3": { "content": "$3" } },
+    "opt_ui_detect_lang": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_ui_search_count": {
+      "1": {
+        "content": "$1"
+      }
+    },
+    "opt_code_json": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      }
+    },
+    "opt_code_mismatch": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      },
+      "4": {
+        "content": "$4"
+      }
+    },
+    "opt_code_unclosed": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      }
+    },
+    "opt_code_unexpected": {
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      }
+    },
     "panel_switched_to": {
       "1": {
         "content": "$1"
@@ -880,10 +936,18 @@
       }
     },
     "opt_import_risk_extra": {
-      "1": { "content": "$1" },
-      "2": { "content": "$2" },
-      "3": { "content": "$3" },
-      "4": { "content": "$4" }
+      "1": {
+        "content": "$1"
+      },
+      "2": {
+        "content": "$2"
+      },
+      "3": {
+        "content": "$3"
+      },
+      "4": {
+        "content": "$4"
+      }
     },
     "opt_import_note_when": {
       "1": {
@@ -1057,125 +1121,15 @@
         "content": "$1"
       }
     },
-    "opt_compare_footer": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "bing_failed": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "bing_http_error": {
-      "1": {
-        "content": "$1"
-      },
-      "2": {
-        "content": "$2"
-      },
-      "3": {
-        "content": "$3"
-      }
-    },
-    "bing_no_translation": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "bing_not_json": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "bing_page_failed": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "err_no_extract": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "err_read_failed": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "err_send_failed": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_history_count_all": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_hist_load_more": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_history_count_match": {
-      "1": {
-        "content": "$1"
-      },
-      "2": {
-        "content": "$2"
-      }
-    },
-    "opt_request_variable": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_setting_info_label": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_test_fail_chain_n": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_test_fail_n": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_ui_copy_variable": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_ui_delete_var": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_ui_fallback_index": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "opt_ui_value_lines": {
-      "1": {
-        "content": "$1"
-      }
-    },
-    "parse_bad_url": {
-      "1": {
-        "content": "$1"
-      }
-    },
     "opt_context_action_label": {
       "1": {
         "content": "$1"
       }
     },
-    "err_summary_send_reason": { "1": { "content": "$1" } }
+    "err_summary_send_reason": {
+      "1": {
+        "content": "$1"
+      }
+    }
   }
 }

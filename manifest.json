@@ -88,6 +88,7 @@
         "lib/ui-icons.generated.js",
         "lib/panel-core.js",
         "lib/protocol.js",
+        "lib/lang-detect.js",
         "lib/content-state.js",
         "lib/content-dom.js",
         "lib/content-panel.js",

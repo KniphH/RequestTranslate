@@ -21,8 +21,8 @@ globalThis.chrome = {
 const { tokenize, parseRequest, parseCurl, parseRawHttp, repairJsonBody } = await import('../lib/request-parser.js');
 const { inspectCode } = await import('../lib/code-syntax.js');
 const {
-  renderTemplate, escapeJsonString, imageContentPart, targetCodeOf, TARGET_PRESETS,
-  splitVarValues, modelCandidates, modelVarFor, firstModelVars, isSecretVar,
+  renderTemplate, escapeJsonString, imageContentPart, targetCodeOf, TARGET_PRESETS, FILTER_LANGS,
+    splitVarValues, modelCandidates, modelVarFor, firstModelVars, isSecretVar,
   stripDataUrl, extractLangMap
 } = await import('../lib/template.js');
 const { parsePath, extractContent, describeShape } = await import('../lib/extract.js');
@@ -3248,7 +3248,7 @@ section('25. 管模型的变量填多行 = 换 model 重试（每个一行）');
      而面板上（会轮换）明明是好的。 */
   const optSrc = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
   check('设置页「测试」先排好整条链的计划，每条请求自己算「谁管模型」',
-    /const plan = chain\.map\(\(item\) => \(\{ item, \.\.\.planRequestAttempts\(item, vars, \{\}\) \}\)\)/.test(optSrc));
+    /const plan = chain\.map\(\(item\) => \{[\s\S]{0,500}planRequestAttempts\(item, vars, \{\}\)[\s\S]{0,40}\}\);/.test(optSrc));
   check('测试里覆盖的也是**命中的键名**（和后台同一处规矩）',
     optSrc.includes('{ ...vars, [mkey]: model }'));
   check('不轮换时徽章文案走 i18n（第 i 条拿到译文，后面 N 条没跑）',
@@ -6855,6 +6855,298 @@ section('缺陷修复回归（2026-12-17）');
     check('历史重翻焦点恢复在虚拟窗口外会先滚入视口再聚焦',
       /let nextBtn = idx >= 0[\s\S]{0,500}historyVList\.ensureKeyVisible\(historyEntryKey\(state\.history\[idx\]\)\);[\s\S]{0,120}historyVList\.renderNow\(\);/.test(optSrc));
   }
+}
+
+section('38. 文本筛选：忽略指定语言 + 忽略纯符号/数字选区');
+{
+  const html = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
+  const optSrc = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+  const contentSrc = readContentSrc();
+  const stateSrc = readFileSync(new URL('../lib/content-state.js', import.meta.url), 'utf8');
+  const langDetectSrc = readFileSync(new URL('../lib/lang-detect.js', import.meta.url), 'utf8');
+
+  eq('忽略字符默认开启', DEFAULT_SETTINGS.ignoreChars, true);
+  eq('默认不忽略任何语言', DEFAULT_SETTINGS.ignoreLangs, []);
+  check('content prefs 初值与 store 一致',
+    /\bignoreChars:\s*true\b/.test(stateSrc) && /ignoreLangs:\s*\[\]/.test(stateSrc));
+  check('忽略语言候选不含地区变体（同一文字特征不重复列）',
+    FILTER_LANGS.includes('ZH-HANS') && FILTER_LANGS.includes('EN') && FILTER_LANGS.includes('JA') &&
+    !FILTER_LANGS.includes('EN-US') && !FILTER_LANGS.includes('EN-GB') &&
+    !FILTER_LANGS.includes('PT-BR') && !FILTER_LANGS.includes('PT-PT'));
+
+  /* importState 的坏值归一化：大小写、重复、未知代码、非数组都不能带进运行态 */
+  {
+    const made = importState(JSON.stringify({
+      configs: [{ name: 't', request: 'curl https://example.com' }],
+      settings: { ignoreLangs: ['zh-hans', 'ZH-HANS', 'BOGUS', 'ja', null, 42] }
+    }));
+    eq('导入时忽略语言归一成大写、去重、滤掉不支持的代码',
+      made.settings.ignoreLangs, ['ZH-HANS', 'JA']);
+    eq('旧配置缺 ignoreChars 时默认开启', made.settings.ignoreChars, true);
+    const off = importState(JSON.stringify({
+      configs: [{ name: 't', request: 'curl https://example.com' }],
+      settings: { ignoreChars: false, ignoreLangs: 'not-array' }
+    }));
+    eq('导入时 ignoreChars=false 保持关闭', off.settings.ignoreChars, false);
+    eq('导入时 ignoreLangs 非数组回落为空数组', off.settings.ignoreLangs, []);
+  }
+
+  /* 直接跑 content-state.js / lib/lang-detect.js 里的真函数 */
+  const filterStart = stateSrc.indexOf('\n  const IGNORE_CHAR_RE');
+  const filterEnd = stateSrc.indexOf('\n  let configs = [];', filterStart);
+  const filterCode = stateSrc.slice(filterStart + 1, filterEnd);
+  const makeDetector = (chromeImpl) => new Function('chrome', langDetectSrc + `
+    return RTLangDetect;
+  `)(chromeImpl);
+  const makeFilter = (prefs, chromeImpl) => {
+    const det = makeDetector(chromeImpl);
+    return new Function('prefs', 'chrome', 'RTLangDetect', filterCode + `
+      return {
+        shouldIgnoreSelection, filterSelectionSync,
+        quickDetectFilterLang: RTLangDetect.quickDetectLang,
+        detectLatinFilterLang: RTLangDetect.detectLatinLang,
+        normalizeFilterLang: RTLangDetect.normalizeLang,
+        detectFilterLangWithBrowser: RTLangDetect.detectLangWithBrowser,
+        resolveTargetLang: RTLangDetect.resolveTargetLang,
+        matchesTargetLang: RTLangDetect.matchesTargetLang
+      };
+    `)(prefs, chromeImpl, det);
+  };
+  const sync = (api, text) => api.filterSelectionSync(text);
+
+  const charsOn = makeFilter({ ignoreChars: true, ignoreLangs: [] });
+  check('忽略字符：纯数字/点/括号/空格/横线/加号/圆点都不触发',
+    sync(charsOn, '123') === true && sync(charsOn, '3.14') === true &&
+    sync(charsOn, '(123)') === true && sync(charsOn, '- 1 + 2') === true &&
+    sync(charsOn, '123·456') === true && sync(charsOn, '（１２３）') === true);
+  check('忽略字符：混合了文字或普通标点就不该误杀',
+    sync(charsOn, 'Hello') === false && sync(charsOn, '123abc') === false &&
+    sync(charsOn, '你好') === false && sync(charsOn, 'a.b') === false &&
+    sync(charsOn, '__') === false && sync(charsOn, '123,456') === false);
+  const charsOff = makeFilter({ ignoreChars: false, ignoreLangs: [] });
+  check('关闭忽略字符后，数字/符号选区恢复正常',
+    sync(charsOff, '123.45') === false && sync(charsOff, '(123)') === false);
+
+  /* 文字体系：中日韩、西里尔、希腊、阿拉伯、泰文 */
+  const detector = makeFilter({ ignoreChars: false, ignoreLangs: [] });
+  eq('中文（简繁同形字）识别为 ZH', detector.quickDetectFilterLang('你好世界'), 'ZH');
+  eq('简体中文识别', detector.quickDetectFilterLang('简体中文测试'), 'ZH-HANS');
+  eq('繁体中文识别', detector.quickDetectFilterLang('繁體中文測試'), 'ZH-HANT');
+  eq('日语按假名识别', detector.quickDetectFilterLang('こんにちは世界'), 'JA');
+  eq('纯汉字不误判成日语', detector.quickDetectFilterLang('你好'), 'ZH');
+  eq('韩语识别', detector.quickDetectFilterLang('안녕하세요 세계'), 'KO');
+  eq('俄语识别', detector.quickDetectFilterLang('Привет, как дела?'), 'RU');
+  eq('乌克兰语按特征字母识别', detector.quickDetectFilterLang('Привіт, як справи?'), 'UK');
+  eq('阿拉伯语识别', detector.quickDetectFilterLang('مرحبا بالعالم'), 'AR');
+  eq('泰语识别', detector.quickDetectFilterLang('สวัสดีชาวโลก'), 'TH');
+  eq('希腊语识别', detector.quickDetectFilterLang('Γεια σου κόσμε'), 'EL');
+
+  /* 拉丁语系：常见词 + 特征变音符号计分，不再一锅端 */
+  const latinExamples = [
+    ['EN', 'Hello world'],
+    ['FR', 'Bonjour tout le monde, comment allez-vous?'],
+    ['DE', 'Hallo und herzlich willkommen!'],
+    ['ES', 'Hola, ¿cómo estás?'],
+    ['PT', 'Olá, tudo bem com você?'],
+    ['IT', 'Buongiorno, come stai oggi?'],
+    ['VI', 'Xin chào thế giới'],
+    ['ID', 'Selamat pagi dunia'],
+    ['TR', 'Merhaba dünya'],
+    ['NL', 'Goedemorgen wereld'],
+    ['PL', 'Cześć świecie'],
+    ['CS', 'Ahoj světe'],
+    ['SV', 'Hej världen'],
+    ['NB', 'Hei verden'],
+    ['DA', 'Godmorgen verden'],
+    ['FI', 'Hyvää päivää'],
+    ['HU', 'Szia világ'],
+    ['RO', 'Bună ziua']
+  ];
+  for (const [code, sample] of latinExamples) {
+    eq(`拉丁语系粗判 ${code}：${sample}`, detector.quickDetectFilterLang(sample), code);
+  }
+
+  const enOnly = makeFilter({ ignoreChars: false, ignoreLangs: ['EN'] });
+  check('勾英语只忽略英语，不再误伤法语/德语/西班牙语',
+    sync(enOnly, 'Hello world') === true &&
+    sync(enOnly, 'This is a simple English sentence for testing language detection.') === true &&
+    sync(enOnly, 'Bonjour tout le monde, comment allez-vous?') === false &&
+    sync(enOnly, 'Hallo und herzlich willkommen!') === false &&
+    sync(enOnly, 'Hola, ¿cómo estás?') === false);
+
+  const frOnly = makeFilter({ ignoreChars: false, ignoreLangs: ['FR'] });
+  check('勾法语只忽略法语，不误伤英语',
+    sync(frOnly, 'Bonjour') === true &&
+    sync(frOnly, 'Je suis très content de vous voir.') === true &&
+    sync(frOnly, 'Hello world') === false);
+
+  const zhOnly = makeFilter({ ignoreChars: false, ignoreLangs: ['ZH-HANS'] });
+  check('中文简繁按实际用字区分；简繁同形字命中任一中文选项',
+    sync(zhOnly, '简体中文') === true &&
+    sync(zhOnly, '繁體中文') === false &&
+    sync(zhOnly, '你好') === true &&
+    sync(zhOnly, 'Hello 123') === false &&
+    sync(zhOnly, 'Xylophone zephyr quizzical jukebox') === false);
+  const zhHant = makeFilter({ ignoreChars: false, ignoreLangs: ['ZH-HANT'] });
+  check('只勾繁体时忽略繁体文本与简繁同形字，不忽略纯简体文本',
+    sync(zhHant, '繁體中文') === true &&
+    sync(zhHant, '简体中文') === false &&
+    sync(zhHant, '你好') === true);
+
+  const jaOnly = makeFilter({ ignoreChars: false, ignoreLangs: ['JA'] });
+  check('忽略日语：假名命中；纯中文汉字不误判成日语',
+    sync(jaOnly, 'こんにちは') === true &&
+    sync(jaOnly, '日本語です') === true &&
+    sync(jaOnly, '你好') === false);
+  const koOnly = makeFilter({ ignoreChars: false, ignoreLangs: ['KO'] });
+  check('忽略韩语：韩文命中，英文不命中',
+    sync(koOnly, '안녕하세요') === true && sync(koOnly, 'Hello') === false);
+  const mixed = makeFilter({ ignoreChars: true, ignoreLangs: ['ZH-HANT', 'JA'] });
+  check('多选语言与忽略字符可同时生效',
+    sync(mixed, '繁體中文') === true && sync(mixed, 'テスト') === true &&
+    sync(mixed, '123.45') === true && sync(mixed, 'Hello world') === false);
+
+  /* 浏览器 CLD 异步兜底：粗判不出的较长文本、可靠性门槛、缓存、失败回落 */
+  {
+    const sample = 'zzzz aaaa bbbb cccc';
+    let calls = 0;
+    const mockChrome = {
+      i18n: {
+        detectLanguage: async () => {
+          calls += 1;
+          return { isReliable: false, languages: [{ language: 'fr', percentage: 100 }] };
+        }
+      }
+    };
+    const api = makeFilter({ ignoreChars: false, ignoreLangs: ['FR'] }, mockChrome);
+    eq('粗判不出的文本交给浏览器 CLD', api.quickDetectFilterLang(sample), '');
+    eq('CLD 较长文本高占比时命中忽略语言', await api.shouldIgnoreSelection(sample), true);
+    eq('第一次 CLD 调用计数', calls, 1);
+    await api.shouldIgnoreSelection(sample);
+    eq('CLD 结果使用缓存，不重复调用', calls, 1);
+
+    const enApi = makeFilter({ ignoreChars: false, ignoreLangs: ['EN'] }, mockChrome);
+    eq('CLD 检测为法语时不误伤勾选的英语', await enApi.shouldIgnoreSelection('yyy bbbb cccc dddd'), false);
+
+    const shortApi = makeFilter({ ignoreChars: false, ignoreLangs: ['FR'] }, mockChrome);
+    eq('短文本且 CLD 不可靠时不拦截', await shortApi.shouldIgnoreSelection('zzzz aaaa'), false);
+
+    const reliableApi = makeFilter({ ignoreChars: false, ignoreLangs: ['FR'] }, {
+      i18n: { detectLanguage: async () => ({ isReliable: true, languages: [{ language: 'fr', percentage: 100 }] }) }
+    });
+    eq('CLD 明确 reliable 时短文本也采纳', await reliableApi.shouldIgnoreSelection('zzzz'), true);
+
+    const zhApi = makeFilter({ ignoreChars: false, ignoreLangs: ['ZH-HANT'] }, {
+      i18n: { detectLanguage: async () => ({ isReliable: true, languages: [{ language: 'zh', percentage: 100 }] }) }
+    });
+    eq('CLD 返回泛 zh 时命中任一中文选项', await zhApi.shouldIgnoreSelection('नमस्ते दुनिया'), true);
+
+    const failApi = makeFilter({ ignoreChars: false, ignoreLangs: ['FR'] }, {
+      i18n: { detectLanguage: async () => { throw new Error('no cld'); } }
+    });
+    eq('CLD 抛错时安全放行', await failApi.shouldIgnoreSelection('qqqq wwww eeee rrrr'), false);
+    const noChromeApi = makeFilter({ ignoreChars: false, ignoreLangs: ['FR'] });
+    eq('没有 chrome.i18n 时安全放行', await noChromeApi.shouldIgnoreSelection('qqqq wwww eeee rrrr'), false);
+  }
+
+  check('updateTrigger 同步拦截命中项；粗判不出时先收起按钮再异步判定并防竞态',
+    contentSrc.includes('filterSelectionSync(found.text)') &&
+    contentSrc.includes('shouldIgnoreSelection(found.text).then(') &&
+    contentSrc.includes('seq !== triggerFilterSeq'));
+
+  /* 设置页接线：多选 + 勾选框都要进 SETTING_MAP，且标记 multiple 让绑定走 keepMultiValue */
+  check('设置页有「文本筛选」卡片、语言多选和忽略字符勾选框',
+    html.includes('id="s-ignore-langs"') && /id="s-ignore-langs"[^>]*\bmultiple\b/.test(html) &&
+    html.includes('id="s-ignore-chars"') && html.includes('opt_text_filter_title'));
+  check('SETTING_MAP 接入 ignoreLangs / ignoreChars',
+    /sel:\s*'#s-ignore-langs',\s*key:\s*'ignoreLangs'[\s\S]{0,120}cleanIgnoreLangs/.test(optSrc) &&
+    /sel:\s*'#s-ignore-chars',\s*key:\s*'ignoreChars'/.test(optSrc));
+  check('多选下拉使用 setMultiValue / keepMultiValue，不会被异步回声误保存',
+    optSrc.includes('setMultiValue(el, v)') && optSrc.includes('keepMultiValue(el)') &&
+    readFileSync(new URL('../lib/mdui-helpers.js', import.meta.url), 'utf8').includes('export function setMultiValue'));
+  check('忽略语言候选从 FILTER_LANGS 生成并复用语言显示名',
+    /function fillIgnoreLangOptions\(\)[\s\S]{0,400}FILTER_LANGS/.test(optSrc) &&
+    /function fillIgnoreLangOptions\(\)[\s\S]{0,400}targetDisplayOf/.test(optSrc));
+}
+
+section('39. 第二语言：源语言与目标语言相同时自动切换');
+{
+  const html = readFileSync(new URL('../options.html', import.meta.url), 'utf8');
+  const optSrc = readFileSync(new URL('../options.js', import.meta.url), 'utf8');
+  const bgSrc = readFileSync(new URL('../background.js', import.meta.url), 'utf8');
+  const popupSrc = readFileSync(new URL('../popup.js', import.meta.url), 'utf8');
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'));
+  const langDetectSrc = readFileSync(new URL('../lib/lang-detect.js', import.meta.url), 'utf8');
+  const D = new Function('chrome', langDetectSrc + '\nreturn RTLangDetect;')();
+
+  eq('默认第二语言是英语', DEFAULT_SETTINGS.secondLang, 'EN');
+  eq('默认目标语言仍是简体中文', DEFAULT_SETTINGS.targetLang, 'ZH-HANS');
+
+  eq('源语言=简体目标 -> 改用第二语言', D.resolveTargetLang('ZH-HANS', 'EN', 'ZH-HANS'), 'EN');
+  eq('源语言=简繁同形 ZH -> 改用第二语言', D.resolveTargetLang('ZH-HANS', 'EN', 'ZH'), 'EN');
+  eq('源语言繁体 != 简体目标 -> 保持目标', D.resolveTargetLang('ZH-HANS', 'EN', 'ZH-HANT'), 'ZH-HANS');
+  eq('源语言英语撞英语目标 -> 改用第二语言', D.resolveTargetLang('EN', 'ZH-HANS', 'EN-US'), 'ZH-HANS');
+  eq('关闭第二语言（off）不切换', D.resolveTargetLang('ZH-HANS', 'off', 'ZH-HANS'), 'ZH-HANS');
+  eq('未识别源语言不切换', D.resolveTargetLang('ZH-HANS', 'EN', ''), 'ZH-HANS');
+  eq('第二语言与目标相同时不切换', D.resolveTargetLang('ZH-HANS', 'ZH-HANS', 'ZH-HANS'), 'ZH-HANS');
+  check('目标语言匹配支持地区变体与未知中文',
+    D.matchesTargetLang('EN-GB', 'EN-US') === true &&
+    D.matchesTargetLang('ZH', 'ZH-HANT') === true &&
+    D.matchesTargetLang('ZH-HANT', 'ZH-HANS') === false &&
+    D.matchesTargetLang('JA', 'ZH-HANS') === false);
+
+  eq('detectLang 中文识别为简中', await D.detectLang('这是一段中文文本'), 'ZH-HANS');
+  eq('detectLang 英文识别为 EN', await D.detectLang('Hello world'), 'EN');
+  eq('detectLang 空文本返回空', await D.detectLang('   '), '');
+
+  const missing = importState(JSON.stringify({
+    configs: [{ name: 't', request: 'curl https://example.com' }], settings: {}
+  }));
+  eq('旧存档缺 secondLang 时默认英语', missing.settings.secondLang, 'EN');
+  const lower = importState(JSON.stringify({
+    configs: [{ name: 't', request: 'curl https://example.com' }], settings: { secondLang: 'ja' }
+  }));
+  eq('导入 secondLang 代码归一成大写', lower.settings.secondLang, 'JA');
+  const region = importState(JSON.stringify({
+    configs: [{ name: 't', request: 'curl https://example.com' }], settings: { secondLang: 'en-us' }
+  }));
+  eq('第二语言地区变体归并到基础语言', region.settings.secondLang, 'EN');
+  const off = importState(JSON.stringify({
+    configs: [{ name: 't', request: 'curl https://example.com' }], settings: { secondLang: 'off' }
+  }));
+  eq('导入 secondLang=off 保持关闭', off.settings.secondLang, 'off');
+  const bad = importState(JSON.stringify({
+    configs: [{ name: 't', request: 'curl https://example.com' }], settings: { secondLang: 'xx' }
+  }));
+  eq('导入非法 secondLang 回落关闭', bad.settings.secondLang, 'off');
+
+  const st = {
+    settings: { ...DEFAULT_SETTINGS, targetLang: 'ZH-HANS', secondLang: 'EN', targetNames: { EN: '英语', 'ZH-HANS': '简体中文' } },
+    vars: []
+  };
+  const normal = buildVars(st, 'Hello');
+  eq('buildVars 默认仍用主目标语言', normal.targetCode, 'ZH-HANS');
+  const switched = buildVars(st, 'Hello', {}, 'EN');
+  eq('buildVars 允许本次目标语言覆盖代码', switched.targetCode, 'EN');
+  eq('buildVars 目标语言覆盖后显示名同步', switched.target, '英语');
+
+  const cs = manifest.content_scripts[0].js;
+  check('manifest 在 content-state.js 之前加载 lang-detect.js',
+    cs.indexOf('lib/lang-detect.js') > cs.indexOf('lib/protocol.js') &&
+    cs.indexOf('lib/lang-detect.js') < cs.indexOf('lib/content-state.js'));
+  check('background 翻译链路按源语言切换目标并记录实际目标',
+    bgSrc.includes('RTLangDetect.resolveTargetLang') && /\blang:\s*effectiveTarget\b/.test(bgSrc) &&
+    !bgSrc.includes('applySecondTargetFallback'));
+  check('popup 翻译链路按源语言切换目标且不改模板字面量',
+    popupSrc.includes('RTLangDetect.resolveTargetLang') && popupSrc.includes('effectiveTarget') &&
+    !popupSrc.includes('applySecondTargetFallback'));
+  check('设置页有第二语言下拉并接入 SETTING_MAP 与选项渲染',
+    html.includes('id="s-second-lang"') &&
+    /sel:\s*'#s-second-lang',\s*key:\s*'secondLang'/.test(optSrc) &&
+    optSrc.includes('function fillSecondLangOptions') &&
+    optSrc.includes('function renderSecondLang') &&
+    optSrc.includes('fillSecondLangOptions();') && optSrc.includes('renderSecondLang();') &&
+    !optSrc.includes('applySecondTargetFallback'));
 }
 
 console.log('\n' + '='.repeat(46));
